@@ -1,6 +1,5 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from model.sms import SMSPayload
-from core.security import verify_api_key
 from services.decoder import decode_sms
 from services.dispatcher import handle_incident
 
@@ -8,8 +7,7 @@ router = APIRouter()
 
 @router.post("/ingress")
 def sms_ingress(
-    payload: SMSPayload,
-    auth=Depends(verify_api_key)
+    payload: SMSPayload
 ):
 
     ## sms  forwarded by android gateway

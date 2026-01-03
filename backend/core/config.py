@@ -6,7 +6,6 @@ class Settings(BaseSettings):
     API_PREFIX: str = "/api"
     debug: bool = False
     ALLOWED_ORIGINS: str = "http://localhost:3000"
-    API_KEY: str = "abcdefgh"
     DATABASE_URL: str = ""
 
     @property

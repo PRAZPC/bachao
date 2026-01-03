@@ -1,6 +1,5 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from model.sos import SOSRequest
-from core.security import verify_api_key
 from services.dispatcher import handle_incident
 from model.incident import Incident
 
@@ -8,8 +7,7 @@ router = APIRouter()
 
 @router.post("/")
 def create_sos(
-    payload: SOSRequest,
-    auth=Depends(verify_api_key)
+    payload: SOSRequest
 ):
 
     incident = Incident(
