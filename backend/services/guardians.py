@@ -1,5 +1,5 @@
 from typing import List
-from backend.model.guardians import *
+from model.guardians import *
 
 #demo
 GUARDIANS: List[Guardian] = [

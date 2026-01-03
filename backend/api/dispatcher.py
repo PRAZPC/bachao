@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
-from backend.core.security import verify_api_key
-from backend.services.dispatcher import INCIDENTS
+from core.security import verify_api_key
+from services.dispatcher import INCIDENTS
 
 router = APIRouter()
 

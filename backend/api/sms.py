@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends
-from backend.model.sms import SMSPayload
-from backend.core.security import verify_api_key
-from backend.services.decoder import decode_sms
-from backend.services.dispatcher import handle_incident
+from model.sms import SMSPayload
+from core.security import verify_api_key
+from services.decoder import decode_sms
+from services.dispatcher import handle_incident
 
 router = APIRouter()
 

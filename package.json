@@ -1,0 +1,36 @@
+{
+  "name": "bachau-integrated",
+  "version": "1.0.0",
+  "description": "Integrated emergency governance ecosystem with frontend and backend separation",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run backend:dev\" \"npm run frontend:dev\"",
+    "backend:dev": "cd backend && python run_server.py",
+    "frontend:dev": "cd frontend && npx expo start",
+    "build": "npm run backend:build && npm run frontend:build",
+    "backend:build": "cd backend && python -m pip install -r requirements.txt",
+    "frontend:build": "cd frontend && npx expo build",
+    "docker:up": "docker-compose up --build",
+    "docker:down": "docker-compose down",
+    "test": "npm run backend:test && npm run frontend:test",
+    "backend:test": "cd backend && python -m pytest",
+    "frontend:test": "cd frontend && npx expo test"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "keywords": [
+    "emergency",
+    "governance",
+    "react-native",
+    "fastapi",
+    "expo",
+    "python"
+  ],
+  "author": "Bachau Team",
+  "license": "MIT"
+}

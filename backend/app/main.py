@@ -1,9 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from backend.api import sms, sos, dispatcher
-from backend.ws import incidents
-from backend.core.config import settings
-from backend.ws import guardians
+from api import sms, sos, dispatcher
+from ws import incidents
+from core.config import settings
+from ws import guardians
 
 app = FastAPI(title="Bachao Backend", version="0.1")
 

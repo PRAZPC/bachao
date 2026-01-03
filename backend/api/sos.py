@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends
-from backend.model.sos import SOSRequest
-from backend.core.security import verify_api_key
-from backend.services.dispatcher import handle_incident
-from backend.model.incident import Incident
+from model.sos import SOSRequest
+from core.security import verify_api_key
+from services.dispatcher import handle_incident
+from model.incident import Incident
 
 router = APIRouter()
 

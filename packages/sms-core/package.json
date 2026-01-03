@@ -1,0 +1,25 @@
+{
+  "name": "@bachau/sms-core",
+  "version": "1.0.0",
+  "description": "Shared SMS encoding/decoding utilities for Bachau emergency system",
+  "main": "encode.js",
+  "types": "encode.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "jest"
+  },
+  "keywords": [
+    "emergency",
+    "sms",
+    "encoding",
+    "decoding",
+    "geohash"
+  ],
+  "author": "Bachau Team",
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "@types/jest": "^29.0.0",
+    "jest": "^29.0.0"
+  }
+}

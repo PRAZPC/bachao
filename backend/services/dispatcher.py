@@ -1,8 +1,8 @@
 from typing import List
-from backend.model.incident import Incident
-from backend.services.guardians import find_nearest_guardians
-from backend.ws.incidents import manager as incident_ws
-from backend.ws.guardians import manager as guardian_ws
+from model.incident import Incident
+from services.guardians import find_nearest_guardians
+from ws.incidents import manager as incident_ws
+from ws.guardians import manager as guardian_ws
 
 INCIDENTS: List[Incident] = []
 
