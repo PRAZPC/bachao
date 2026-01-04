@@ -1,6 +1,12 @@
 # Bachau Emergency Governance System
 
-An integrated emergency governance ecosystem with separated frontend and backend components.
+**Bachau** is a decentralized, offline-capable emergency governance ecosystem designed to connect citizens with official government emergency channels in high-friction environments. It enables immediate situational awareness, emergency reporting, and coordination through secure digital interfaces while providing auxiliary support via verified volunteer networks and NGO/INGO integration.
+
+<div align="center">
+  <img src="https://8upload.com/image/f3b7cdfaf15b64c0/bachau_screen_1.png" width="45%" />
+  <img src="https://8upload.com/image/e341329f4da919ff/bachau_screen_2.png" width="45%" />
+</div>
+
 
 ## Project Structure
 
@@ -94,10 +100,75 @@ npx expo start
 - **SMS**: `/sms` - SMS service integration
 - **Dispatcher**: `/dispatcher` - Emergency dispatch coordination
 
-## Features
-- Decentralized emergency reporting
-- Offline-capable operation
-- Government channel integration
-- Volunteer coordination network
-- Real-time incident tracking
-- SMS-based reporting for low-connectivity areas
+
+## **Core Functional Scope (MVP)**
+
+1. **User Management**
+
+   * Phone number authentication with OTP
+   * Profile setup for citizens and volunteers
+   * Verified KYC for professional responders (government channels, nurses, doctors)
+
+2. **Emergency Reporting and Coordination**
+
+   * Centralized dashboard aggregating incoming reports
+   * Geospatial mapping of emergency incidents and responders
+   * Routing to official government channels with optional volunteer support
+
+3. **Governance Integration**
+
+   * Provides actionable data to government emergency services
+   * Supports bridging communication with NGOs/INGOs for auxiliary support
+   * Offline-capable reporting mechanisms for low-connectivity regions
+
+4. **Supporting Features**
+
+   * Volunteer coordination network
+   * Optional SMS reporting and compressed messaging for low-bandwidth environments
+   * Search and mapping utilities
+
+---
+
+## **Future Scope**
+
+* Provide **public or private API endpoints** for government channels, NGOs, and third-party applications to access aggregated emergency data securely.
+* Support additional disaster-specific modules and integration with government applications.
+* Expand analytics and reporting tools for situational awareness and resource allocation.
+
+---
+
+## **Development Workflow**
+
+1. **Monorepo Initialization**
+
+   * Single repository contains all services, frontend, shared packages, infrastructure, and documentation.
+
+2. **Frontend Development**
+
+   * `apps/mobile` contains React Native Expo project
+   * Provides offline-capable emergency reporting, volunteer coordination, and geospatial tracking
+   * Placeholder modules for screens, services, and local storage
+
+3. **Backend Development**
+
+   * `services/api` contains FastAPI application
+   * Implements REST endpoints, authentication, SOS routing, volunteer matching, and geospatial utilities
+
+4. **Middleware Services**
+
+   * `services/sms-ingest` for low-connectivity or offline emergency reports
+   * Abstracts different communication protocols (SMS, Android device reports, SMPP)
+
+5. **Shared Modules**
+
+   * `packages/sms-core` for encoding/decoding messages
+   * `packages/geo` for geospatial computations
+   * `packages/types` for cross-service type consistency
+
+6. **Infrastructure**
+
+   * `infra/docker` for containerization
+   * `infra/nginx` for reverse proxy and load balancing
+   * `infra/env` for environment-specific configuration
+
+---
