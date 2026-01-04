@@ -4,7 +4,7 @@
 
 <div align="center">
   <img src="https://8upload.com/image/f3b7cdfaf15b64c0/bachau_screen_1.png" width="45%" />
-  <img src="https://8upload.com/image/f3b7cdfaf15b64c0/bachau_screen_2.png" width="45%" />
+  <img src="https://8upload.com/image/e341329f4da919ff/bachau_screen_2.png" width="45%" />
 </div>
 
 
