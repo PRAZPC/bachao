@@ -47,8 +47,14 @@ const SelectTypeScreen = () => {
   ];
 
   const handleContinue = () => {
-    // router.push('/(main)');
-  };
+  if (selectedType === 'citizen') {
+    router.push('/(auth)/(profile-forms)/civilian');
+  } else {
+    // For other user types, you can handle differently
+    // For now, just go to main
+    router.push('/(offline)/emergency-type');
+  }
+};
 
   return (
     <SafeAreaView style={styles.container}>
@@ -62,6 +68,7 @@ const SelectTypeScreen = () => {
         <View style={styles.progressIndicator}>
           <View style={styles.progressActive} />
           <View style={styles.progressActive} />
+          <View style={styles.progressInactive} />
         </View>
         
         <Text style={styles.title}>Choose your role</Text>
@@ -144,19 +151,22 @@ const SelectTypeScreen = () => {
         
         {/* Continue Button */}
         <TouchableOpacity
-          style={styles.continueButton}
-          onPress={handleContinue}
-          activeOpacity={0.95}
-        >
-          <Text style={styles.continueButtonText}>Confirm & Continue</Text>
-          <MaterialIcons
-            name="arrow-forward"
-            size={wp('5%')}
-            color="#FFFFFF"
-            style={styles.arrowIcon}
-          />
-        </TouchableOpacity>
-
+  style={[
+    styles.continueButton,
+    !selectedType && styles.continueButtonDisabled,
+  ]}
+  onPress={handleContinue}
+  disabled={!selectedType}
+  activeOpacity={0.95}
+>
+  <Text style={styles.continueButtonText}>Confirm & Continue</Text>
+  <MaterialIcons
+    name="arrow-forward"
+    size={wp('5%')}
+    color="#FFFFFF"
+    style={styles.arrowIcon}
+  />
+</TouchableOpacity>
         {/* Secondary Button */}
         <TouchableOpacity style={styles.secondaryButton}>
           <Text style={styles.secondaryButtonText}>What's the difference?</Text>
@@ -358,6 +368,10 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginTop: hp('2%'),
   },
+  continueButtonDisabled: {
+  backgroundColor: '#9CA3AF',
+  opacity: 0.7,
+},
 });
 
 export default SelectTypeScreen;

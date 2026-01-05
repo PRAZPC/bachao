@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
@@ -10,6 +9,9 @@ import {
   ScrollView,
   Platform,
   KeyboardAvoidingView,
+  Modal,
+  FlatList,
+  TextInput
 } from 'react-native';
 import {
   widthPercentageToDP as wp,
@@ -31,6 +33,9 @@ const CivilianProfileScreen = () => {
     medicalNotes: '',
   });
 
+  const [dropdownVisible, setDropdownVisible] = useState(false);
+  const [currentDropdown, setCurrentDropdown] = useState<'bloodGroup' | 'ageRange' | null>(null);
+
   const bloodGroups = [
     'A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'
   ];
@@ -51,9 +56,34 @@ const CivilianProfileScreen = () => {
     }));
   };
 
+  const showDropdown = (type: 'bloodGroup' | 'ageRange') => {
+    setCurrentDropdown(type);
+    setDropdownVisible(true);
+  };
+
+  const selectOption = (value: string) => {
+    if (currentDropdown) {
+      handleInputChange(currentDropdown, value);
+    }
+    setDropdownVisible(false);
+    setCurrentDropdown(null);
+  };
+
+  const getDropdownOptions = () => {
+    if (currentDropdown === 'bloodGroup') return bloodGroups;
+    if (currentDropdown === 'ageRange') return ageRanges;
+    return [];
+  };
+
+  const getDropdownTitle = () => {
+    if (currentDropdown === 'bloodGroup') return 'Select Blood Group';
+    if (currentDropdown === 'ageRange') return 'Select Age Range';
+    return 'Select';
+  };
+
   const handleSubmit = () => {
     // Save profile and navigate to main
-    // router.push('/(main)');
+    router.push('/(offline)/emergency-type');
   };
 
   const isFormValid = () => {
@@ -214,7 +244,11 @@ const CivilianProfileScreen = () => {
               {/* Blood Group */}
               <View style={styles.medicalInputGroup}>
                 <Text style={styles.inputLabel}>Blood Group</Text>
-                <View style={styles.dropdownContainer}>
+                <TouchableOpacity
+                  style={styles.dropdownContainer}
+                  onPress={() => showDropdown('bloodGroup')}
+                  activeOpacity={0.7}
+                >
                   <Text style={[
                     styles.dropdownText,
                     !formData.bloodGroup && styles.dropdownPlaceholder
@@ -226,13 +260,17 @@ const CivilianProfileScreen = () => {
                     size={wp('5%')}
                     color={Colors.textSecondary}
                   />
-                </View>
+                </TouchableOpacity>
               </View>
 
               {/* Age Range */}
               <View style={styles.medicalInputGroup}>
                 <Text style={styles.inputLabel}>Age Range</Text>
-                <View style={styles.dropdownContainer}>
+                <TouchableOpacity
+                  style={styles.dropdownContainer}
+                  onPress={() => showDropdown('ageRange')}
+                  activeOpacity={0.7}
+                >
                   <Text style={[
                     styles.dropdownText,
                     !formData.ageRange && styles.dropdownPlaceholder
@@ -244,7 +282,7 @@ const CivilianProfileScreen = () => {
                     size={wp('5%')}
                     color={Colors.textSecondary}
                   />
-                </View>
+                </TouchableOpacity>
               </View>
             </View>
 
@@ -289,8 +327,57 @@ const CivilianProfileScreen = () => {
             />
           </TouchableOpacity>
 
+          {/* Home Indicator */}
+          <View style={styles.homeIndicator} />
         </View>
       </KeyboardAvoidingView>
+
+      {/* Dropdown Modal */}
+      <Modal
+        visible={dropdownVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setDropdownVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setDropdownVisible(false)}
+        >
+          <View style={styles.dropdownModal}>
+            <View style={styles.dropdownHeader}>
+              <Text style={styles.dropdownHeaderText}>{getDropdownTitle()}</Text>
+              <TouchableOpacity onPress={() => setDropdownVisible(false)}>
+                <MaterialIcons
+                  name="close"
+                  size={wp('5%')}
+                  color={Colors.textSecondary}
+                />
+              </TouchableOpacity>
+            </View>
+            <FlatList
+              data={getDropdownOptions()}
+              keyExtractor={(item) => item}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.dropdownItem}
+                  onPress={() => selectOption(item)}
+                >
+                  <Text style={styles.dropdownItemText}>{item}</Text>
+                  {formData[currentDropdown!] === item && (
+                    <MaterialIcons
+                      name="check"
+                      size={wp('4.5%')}
+                      color={Colors.primary}
+                    />
+                  )}
+                </TouchableOpacity>
+              )}
+              showsVerticalScrollIndicator={false}
+            />
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -509,6 +596,48 @@ const styles = StyleSheet.create({
     borderRadius: wp('0.2%'),
     alignSelf: 'center',
     marginTop: hp('2%'),
+  },
+  // Dropdown Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dropdownModal: {
+    width: wp('80%'),
+    maxHeight: hp('50%'),
+    backgroundColor: Colors.white,
+    borderRadius: wp('4%'),
+    overflow: 'hidden',
+  },
+  dropdownHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: wp('5%'),
+    paddingVertical: hp('2%'),
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  dropdownHeaderText: {
+    fontFamily: 'PublicSans_600SemiBold',
+    fontSize: wp('4%'),
+    color: Colors.textPrimary,
+  },
+  dropdownItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: wp('5%'),
+    paddingVertical: hp('2%'),
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  dropdownItemText: {
+    fontFamily: 'PublicSans_500Medium',
+    fontSize: wp('4%'),
+    color: Colors.textPrimary,
   },
 });
 
