@@ -1,0 +1,177 @@
+from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, Text, ForeignKey, Enum as SQLEnum
+from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+from core.database import Base
+import enum
+from datetime import datetime
+
+class UserRole(enum.Enum):
+    USER = "user"
+    GUARDIAN = "guardian"
+    DISPATCHER = "dispatcher"
+    ADMIN = "admin"
+
+class IncidentStatus(enum.Enum):
+    ACTIVE = "active"
+    IN_PROGRESS = "in_progress"
+    RESOLVED = "resolved"
+    CANCELLED = "cancelled"
+
+class IncidentType(enum.Enum):
+    MEDICAL = "Medical"
+    POLICE = "Police"
+    FIRE = "Fire"
+    GENERAL = "General"
+    NATURAL_DISASTER = "Natural Disaster"
+    ACCIDENT = "Accident"
+
+class User(Base):
+    __tablename__ = "users"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    phone_number = Column(String(15), unique=True, index=True, nullable=False)
+    email = Column(String(255), unique=True, index=True, nullable=False)
+    name = Column(String(255), nullable=False)
+    age = Column(Integer, nullable=False)
+    nid = Column(String(50), nullable=True)
+    role = Column(SQLEnum(UserRole), default=UserRole.USER)
+    
+    # Profile photos (stored as file paths)
+    user_photo_path = Column(String(500), nullable=True)
+    citizenship_front_path = Column(String(500), nullable=True)
+    citizenship_back_path = Column(String(500), nullable=True)
+    
+    # Registration status
+    is_verified = Column(Boolean, default=False)
+    is_active = Column(Boolean, default=True)
+    
+    # Timestamps
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    
+    # Relationships
+    incidents_created = relationship("Incident", back_populates="creator", foreign_keys="Incident.creator_id")
+    guardian_profile = relationship("Guardian", back_populates="user")
+
+class Guardian(Base):
+    __tablename__ = "guardians"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    
+    # Guardian-specific fields
+    certificate_type = Column(String(100), nullable=False)  # e.g., "Medical", "Fire", "Police"
+    certificate_photo_path = Column(String(500), nullable=False)
+    is_available = Column(Boolean, default=True)
+    is_approved = Column(Boolean, default=False)  # Admin approval required
+    
+    # Location for dispatch
+    current_lat = Column(Float, nullable=True)
+    current_lng = Column(Float, nullable=True)
+    last_location_update = Column(DateTime(timezone=True), nullable=True)
+    
+    # Performance metrics
+    total_responses = Column(Integer, default=0)
+    successful_responses = Column(Integer, default=0)
+    average_response_time = Column(Float, nullable=True)  # in minutes
+    
+    # Timestamps
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    
+    # Relationships
+    user = relationship("User", back_populates="guardian_profile")
+    responses = relationship("GuardianResponse", back_populates="guardian")
+
+class Incident(Base):
+    __tablename__ = "incidents"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    external_id = Column(String(50), unique=True, index=True)  # UUID from your original model
+    
+    # Incident details
+    type = Column(SQLEnum(IncidentType), nullable=False)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    source = Column(String(50), nullable=False)  # "SMS", "APP", etc.
+    
+    # Reporter information
+    creator_id = Column(Integer, ForeignKey("users.id"), nullable=True)  # Nullable for SMS reports
+    sender_phone = Column(String(15), nullable=True)  # For SMS reports
+    
+    # Status and description
+    status = Column(SQLEnum(IncidentStatus), default=IncidentStatus.ACTIVE)
+    description = Column(Text, nullable=True)
+    notes = Column(Text, nullable=True)  # Internal notes from dispatchers
+    
+    # Response tracking
+    assigned_guardian_id = Column(Integer, ForeignKey("guardians.id"), nullable=True)
+    estimated_response_time = Column(Integer, nullable=True)  # in minutes
+    actual_response_time = Column(Integer, nullable=True)  # in minutes
+    
+    # Timestamps
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    
+    # Relationships
+    creator = relationship("User", back_populates="incidents_created", foreign_keys=[creator_id])
+    assigned_guardian = relationship("Guardian")
+    guardian_responses = relationship("GuardianResponse", back_populates="incident")
+
+class GuardianResponse(Base):
+    __tablename__ = "guardian_responses"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    incident_id = Column(Integer, ForeignKey("incidents.id"), nullable=False)
+    guardian_id = Column(Integer, ForeignKey("guardians.id"), nullable=False)
+    
+    # Response details
+    response_type = Column(String(50), nullable=False)  # "ACCEPTED", "DECLINED", "ARRIVED", "COMPLETED"
+    response_time = Column(DateTime(timezone=True), server_default=func.now())
+    estimated_arrival = Column(Integer, nullable=True)  # in minutes
+    actual_arrival = Column(DateTime(timezone=True), nullable=True)
+    
+    # Location when responded
+    response_lat = Column(Float, nullable=True)
+    response_lng = Column(Float, nullable=True)
+    
+    # Additional notes
+    notes = Column(Text, nullable=True)
+    
+    # Timestamps
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    
+    # Relationships
+    incident = relationship("Incident", back_populates="guardian_responses")
+    guardian = relationship("Guardian", back_populates="responses")
+
+class RegistrationSession(Base):
+    __tablename__ = "registration_sessions"
+    
+    id = Column(String(50), primary_key=True)  # UUID
+    phone_number = Column(String(15), nullable=False)
+    step = Column(Integer, default=1)
+    
+    # Step 2 data
+    name = Column(String(255), nullable=True)
+    age = Column(Integer, nullable=True)
+    email = Column(String(255), nullable=True)
+    nid = Column(String(50), nullable=True)
+    
+    # Step 3 data (file paths)
+    user_photo_path = Column(String(500), nullable=True)
+    citizenship_front_path = Column(String(500), nullable=True)
+    citizenship_back_path = Column(String(500), nullable=True)
+    
+    # Guardian registration data
+    certificate_type = Column(String(100), nullable=True)
+    certificate_photo_path = Column(String(500), nullable=True)
+    
+    # Status
+    is_completed = Column(Boolean, default=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    
+    # Timestamps
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
