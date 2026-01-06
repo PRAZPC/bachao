@@ -9,6 +9,7 @@ interface OpenStreetMapProps {
   longitude: number;
   zoom?: number;
   showUserLocation?: boolean;
+  showZoomControls?: boolean;
   markers?: Array<{
     lat: number;
     lon: number;
@@ -29,6 +30,7 @@ const OpenStreetMap: React.FC<OpenStreetMapProps> = ({
   markers = [],
   onMapReady,
   onMapClick,
+  showZoomControls = false,
   tileLayer = 'osm' // Default to standard OSM tiles
 }) => {
   const webViewRef = useRef<WebView>(null);
@@ -153,6 +155,11 @@ const OpenStreetMap: React.FC<OpenStreetMapProps> = ({
             top: -7px;
             animation: pulse 2s infinite;
           }
+
+          .leaflet-control-zoom {
+  display: none !important;
+}
+
         </style>
       </head>
       <body>
