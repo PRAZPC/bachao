@@ -1,3 +1,4 @@
+// frontend/app/expo-apps/app/(offline)/sub-emergency.tsx
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -18,270 +19,43 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../config/colors';
 import { BlurView } from 'expo-blur';
-import SearchBar from '../../components/SearchBar'; // Import the SearchBar component
+import SearchBar from '../../components/SearchBar';
+import { 
+  EMERGENCY_TYPES, 
+  SUB_EMERGENCY_TYPES, 
+  getEmergencyTypeById,
+  getSubEmergencyTypes,
+  filterSubEmergencyTypes,
+  type EmergencyTypeId 
+} from '../data/emergencyData';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const SubEmergencyScreen = () => {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const emergencyType = params.type as string;
+  const emergencyTypeId = params.type as EmergencyTypeId || 'medical';
   const [vibrationAnim, setVibrationAnim] = useState(0);
   const [isPressingCard, setIsPressingCard] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState(''); // Add search state
+  const [searchQuery, setSearchQuery] = useState('');
 
-  // Bounce animation for vibration icon
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setVibrationAnim(prev => (prev === 0 ? 1 : 0));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, []);
+  // Get emergency type details from centralized data
+  const emergencyType = getEmergencyTypeById(emergencyTypeId);
 
-  const getEmergencyType = () => {
-    switch (emergencyType) {
-      case 'medical':
-        return {
-          title: 'Medical',
-          color: Colors.medical.icon,
-          lightColor: Colors.medical.light,
-          icon: 'medical-services' as const,
-        };
-      case 'police':
-        return {
-          title: 'Police',
-          color: Colors.police.icon,
-          lightColor: Colors.police.light,
-          icon: 'local-police' as const,
-        };
-      case 'fire':
-        return {
-          title: 'Fire',
-          color: Colors.fire.icon,
-          lightColor: Colors.fire.light,
-          icon: 'local-fire-department' as const,
-        };
-      case 'guardian':
-        return {
-          title: 'Guardian',
-          color: Colors.guardian.icon,
-          lightColor: Colors.guardian.light,
-          icon: 'diversity-3' as const,
-        };
-      case 'disaster':
-        return {
-          title: 'Disaster',
-          color: Colors.disaster.icon,
-          lightColor: Colors.disaster.light,
-          icon: 'flood' as const,
-        };
-      case 'safety':
-        return {
-          title: 'Safety',
-          color: Colors.safety.icon,
-          lightColor: Colors.safety.light,
-          icon: 'shield' as const,
-        };
-      default:
-        return {
-          title: 'Emergency',
-          color: Colors.accentRed,
-          lightColor: Colors.surfaceLight,
-          icon: 'warning' as const,
-        };
-    }
-  };
+  // Get all sub-emergencies for this type
+  const allSubEmergencies = getSubEmergencyTypes(emergencyTypeId);
+  
+  // Filter based on search
+  const filteredSubEmergencies = filterSubEmergencyTypes(emergencyTypeId, searchQuery);
 
-  const emergency = getEmergencyType();
-
-  // Medical sub-emergencies
-  const medicalSubEmergencies = [
-    {
-      id: 'accident',
-      title: 'Vehicle Accident',
-      icon: 'car-crash' as const,
-      color: '#DC2626',
-      lightColor: '#FEF2F2',
-      borderColor: '#FECACA',
-    },
-    {
-      id: 'heart',
-      title: 'Heart Attack',
-      icon: 'monitor-heart' as const,
-      color: '#7C3AED',
-      lightColor: '#F5F3FF',
-      borderColor: '#DDD6FE',
-    },
-    {
-      id: 'injury',
-      title: 'Severe Injury',
-      icon: 'personal-injury' as const,
-      color: '#EA580C',
-      lightColor: '#FFEDD5',
-      borderColor: '#FED7AA',
-    },
-    {
-      id: 'maternity',
-      title: 'Maternity',
-      icon: 'pregnant-woman' as const,
-      color: '#DB2777',
-      lightColor: '#FCE7F3',
-      borderColor: '#FBCFE8',
-    },
-    {
-      id: 'breathing',
-      title: 'Breathing Difficulty',
-      icon: 'air' as const,
-      color: '#059669',
-      lightColor: '#ECFDF5',
-      borderColor: '#A7F3D0',
-    },
-    {
-      id: 'other',
-      title: 'Other',
-      icon: 'more-horiz' as const,
-      color: Colors.neutral[500],
-      lightColor: Colors.surfaceLight,
-      borderColor: Colors.neutral[200],
-    },
-  ];
-
-  // Police sub-emergencies
-  const policeSubEmergencies = [
-    {
-      id: 'assault',
-      title: 'Assault',
-      icon: 'security' as const,
-      color: '#2563EB',
-      lightColor: '#EFF6FF',
-      borderColor: '#BFDBFE',
-    },
-    {
-      id: 'robbery',
-      title: 'Robbery',
-      icon: 'money-off' as const,
-      color: '#7C3AED',
-      lightColor: '#F5F3FF',
-      borderColor: '#DDD6FE',
-    },
-    {
-      id: 'threat',
-      title: 'Threat',
-      icon: 'warning' as const,
-      color: '#DC2626',
-      lightColor: '#FEF2F2',
-      borderColor: '#FECACA',
-    },
-    {
-      id: 'missing',
-      title: 'Missing Person',
-      icon: 'person-search' as const,
-      color: '#059669',
-      lightColor: '#ECFDF5',
-      borderColor: '#A7F3D0',
-    },
-    {
-      id: 'traffic',
-      title: 'Traffic Accident',
-      icon: 'traffic' as const,
-      color: '#EA580C',
-      lightColor: '#FFEDD5',
-      borderColor: '#FED7AA',
-    },
-    {
-      id: 'other',
-      title: 'Other',
-      icon: 'more-horiz' as const,
-      color: Colors.neutral[500],
-      lightColor: Colors.surfaceLight,
-      borderColor: Colors.neutral[200],
-    },
-  ];
-
-  // Fire sub-emergencies
-  const fireSubEmergencies = [
-    { 
-      id: 'fire', 
-      title: 'Fire Outbreak', 
-      icon: 'local-fire-department' as const, 
-      color: '#EA580C',
-      lightColor: '#FFEDD5',
-      borderColor: '#FED7AA',
-    },
-    { 
-      id: 'rescue', 
-      title: 'Rescue', 
-      icon: 'emergency' as const, 
-      color: '#DC2626',
-      lightColor: '#FEF2F2',
-      borderColor: '#FECACA',
-    },
-    { 
-      id: 'explosion', 
-      title: 'Explosion', 
-      icon: 'explosion' as const, 
-      color: '#D97706',
-      lightColor: '#FEF3C7',
-      borderColor: '#FDE68A',
-    },
-    { 
-      id: 'gas', 
-      title: 'Gas Leak', 
-      icon: 'gas-meter' as const, 
-      color: '#7C3AED',
-      lightColor: '#F5F3FF',
-      borderColor: '#DDD6FE',
-    },
-    { 
-      id: 'electrical', 
-      title: 'Electrical Fire', 
-      icon: 'electrical-services' as const, 
-      color: '#059669',
-      lightColor: '#ECFDF5',
-      borderColor: '#A7F3D0',
-    },
-    { 
-      id: 'other', 
-      title: 'Other', 
-      icon: 'more-horiz' as const, 
-      color: Colors.neutral[500], 
-      lightColor: Colors.surfaceLight,
-      borderColor: Colors.neutral[200],
-    },
-  ];
-
-  const getSubEmergencies = () => {
-    switch (emergencyType) {
-      case 'medical':
-        return medicalSubEmergencies;
-      case 'police':
-        return policeSubEmergencies;
-      case 'fire':
-        return fireSubEmergencies;
-      case 'guardian':
-        // Add guardian sub-emergencies
-        return medicalSubEmergencies; // Default for now
-      case 'disaster':
-        // Add disaster sub-emergencies
-        return medicalSubEmergencies; // Default for now
-      case 'safety':
-        // Add safety sub-emergencies
-        return medicalSubEmergencies; // Default for now
-      default:
-        return medicalSubEmergencies;
-    }
-  };
-
-  // Get all sub-emergencies and filter based on search
-  const allSubEmergencies = getSubEmergencies();
-  const filteredSubEmergencies = searchQuery 
-    ? allSubEmergencies.filter(sub =>
-        sub.title.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : allSubEmergencies;
-
-  const handleSubEmergencySelect = (subType: string) => {
-    router.push(`/(offline)/sos-preview`);
+  const handleSubEmergencySelect = (subTypeId: string) => {
+    router.push({
+      pathname: '/(offline)/sos-preview',
+      params: { 
+        type: emergencyTypeId,
+        subtype: subTypeId 
+      }
+    });
   };
 
   const handleSOS = () => {
@@ -302,61 +76,65 @@ const SubEmergencyScreen = () => {
       <StatusBar barStyle="dark-content" backgroundColor="rgba(242, 242, 247, 0.8)" />
       
       {/* Header with blur effect */}
-      {Platform.OS === 'ios' ? (
-        <BlurView intensity={80} tint="light" style={styles.header}>
-          <View style={styles.headerContent}>
-            <View style={styles.headerLeft}>
-              <TouchableOpacity style={styles.backButton} onPress={handleBack}>
-                <MaterialIcons
-                  name="arrow-back"
-                  size={wp('5%')}
-                  color={Colors.textPrimary}
-                />
-              </TouchableOpacity>
-              <View>
-                <Text style={styles.emergencyTypeLabel}>{emergency.title.toUpperCase()}</Text>
-                <Text style={styles.appName}>Specifics</Text>
-              </View>
-            </View>
-            <View style={styles.shakeSosContainer}>
-              <MaterialIcons
-                name="vibration"
-                size={wp('4.5%')}
-                color={Colors.neutral[500]}
-                style={{ transform: [{ translateY: vibrationAnim * -2 }] }}
-              />
-              <Text style={styles.shakeSosText}>Shake to SOS</Text>
-            </View>
-          </View>
-        </BlurView>
-      ) : (
-        <View style={[styles.header, styles.androidHeader]}>
-          <View style={styles.headerContent}>
-            <View style={styles.headerLeft}>
-              <TouchableOpacity style={styles.backButton} onPress={handleBack}>
-                <MaterialIcons
-                  name="arrow-back"
-                  size={wp('5%')}
-                  color={Colors.textPrimary}
-                />
-              </TouchableOpacity>
-              <View>
-                <Text style={styles.emergencyTypeLabel}>{emergency.title.toUpperCase()}</Text>
-                <Text style={styles.appName}>Specifics</Text>
-              </View>
-            </View>
-            <View style={styles.shakeSosContainer}>
-              <MaterialIcons
-                name="vibration"
-                size={wp('4.5%')}
-                color={Colors.neutral[500]}
-                style={{ transform: [{ translateY: vibrationAnim * -2 }] }}
-              />
-              <Text style={styles.shakeSosText}>Shake to SOS</Text>
-            </View>
-          </View>
+{Platform.OS === 'ios' ? (
+  <BlurView intensity={80} tint="light" style={styles.header}>
+    <View style={styles.headerContent}>
+      <View style={styles.headerLeft}>
+        <TouchableOpacity style={styles.backButton} onPress={handleBack}>
+          <MaterialIcons
+            name="arrow-back"
+            size={wp('5%')}
+            color={Colors.textPrimary}
+          />
+        </TouchableOpacity>
+        <View>
+          <Text style={styles.emergencyTypeLabel}>
+            {emergencyType ? emergencyType.title.toUpperCase() : 'EMERGENCY'}
+          </Text>
+          <Text style={styles.appName}>Specifics</Text>
         </View>
-      )}
+      </View>
+      <View style={styles.shakeSosContainer}>
+        <MaterialIcons
+          name="vibration"
+          size={wp('4.5%')}
+          color={Colors.neutral[500]}
+          style={{ transform: [{ translateY: vibrationAnim * -2 }] }}
+        />
+        <Text style={styles.shakeSosText}>Shake to SOS</Text>
+      </View>
+    </View>
+  </BlurView>
+) : (
+  <View style={[styles.header, styles.androidHeader]}>
+    <View style={styles.headerContent}>
+      <View style={styles.headerLeft}>
+        <TouchableOpacity style={styles.backButton} onPress={handleBack}>
+          <MaterialIcons
+            name="arrow-back"
+            size={wp('5%')}
+            color={Colors.textPrimary}
+          />
+        </TouchableOpacity>
+        <View>
+          <Text style={styles.emergencyTypeLabel}>
+            {emergencyType ? emergencyType.title.toUpperCase() : 'EMERGENCY'}
+          </Text>
+          <Text style={styles.appName}>Specifics</Text>
+        </View>
+      </View>
+      <View style={styles.shakeSosContainer}>
+        <MaterialIcons
+          name="vibration"
+          size={wp('4.5%')}
+          color={Colors.neutral[500]}
+          style={{ transform: [{ translateY: vibrationAnim * -2 }] }}
+        />
+        <Text style={styles.shakeSosText}>Shake to SOS</Text>
+      </View>
+    </View>
+  </View>
+)}
 
       {/* Main Content */}
       <ScrollView 
@@ -366,50 +144,50 @@ const SubEmergencyScreen = () => {
       >
 
         {/* Search and Section Header */}
-        <View style={styles.searchSection}>
-          <SearchBar
-            placeholder={`Search ${emergency.title.toLowerCase()} specifics...`}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            style={styles.searchBar}
-          />
-        </View>
+ <View style={styles.searchSection}>
+        <SearchBar
+          placeholder={`Search ${emergencyType?.title.toLowerCase() || 'emergency'} specifics...`}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          style={styles.searchBar}
+        />
+      </View>
         
         {/* Sub-Emergency Types Grid */}
-        {filteredSubEmergencies.length > 0 ? (
-          <View style={[styles.gridContainer, { width: CARD_CONTAINER_WIDTH }]}>
-            {filteredSubEmergencies.map((sub) => (
-              <TouchableOpacity
-                key={sub.id}
-                style={[
-                  styles.subEmergencyCard, 
-                  { 
-                    width: CARD_WIDTH,
-                    height: CARD_HEIGHT,
-                    transform: [{ scale: isPressingCard === sub.id ? 0.98 : 1 }]
-                  }
-                ]}
-                onPressIn={() => setIsPressingCard(sub.id)}
-                onPressOut={() => setIsPressingCard(null)}
-                onPress={() => handleSubEmergencySelect(sub.id)}
-                activeOpacity={1}
-              >
-                <View style={[
-                  styles.iconCircle, 
-                  { backgroundColor: sub.lightColor }
-                ]}>
-                  <MaterialIcons
-                    name={sub.icon as any}
-                    size={wp('5.5%')}
-                    color={sub.color}
-                  />
-                </View>
-                <View style={styles.emergencyTextContainer}>
-                  <Text style={styles.emergencyTitle}>{sub.title}</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
+      {filteredSubEmergencies.length > 0 ? (
+        <View style={[styles.gridContainer, { width: CARD_CONTAINER_WIDTH }]}>
+          {filteredSubEmergencies.map((sub) => (
+            <TouchableOpacity
+              key={sub.id}
+              style={[
+                styles.subEmergencyCard, 
+                { 
+                  width: CARD_WIDTH,
+                  height: CARD_HEIGHT,
+                  transform: [{ scale: isPressingCard === sub.id ? 0.98 : 1 }]
+                }
+              ]}
+              onPressIn={() => setIsPressingCard(sub.id)}
+              onPressOut={() => setIsPressingCard(null)}
+              onPress={() => handleSubEmergencySelect(sub.id)}
+              activeOpacity={1}
+            >
+              <View style={[
+                styles.iconCircle, 
+                { backgroundColor: sub.lightColor }
+              ]}>
+                <MaterialIcons
+                  name={sub.icon as any}
+                  size={wp('5.5%')}
+                  color={sub.color}
+                />
+              </View>
+              <View style={styles.emergencyTextContainer}>
+                <Text style={styles.emergencyTitle}>{sub.title}</Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
         ) : (
           <View style={styles.noResultsContainer}>
             <MaterialIcons

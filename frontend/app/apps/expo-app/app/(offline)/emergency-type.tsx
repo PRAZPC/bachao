@@ -1,3 +1,4 @@
+// frontend/app/expo-apps/app/(offline)/emergency-type.tsx
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -20,7 +21,13 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../config/colors';
 import { BlurView } from 'expo-blur';
 import SearchBar from '../../components/SearchBar';
-
+import { 
+  EMERGENCY_TYPES, 
+  filterEmergencyTypes,
+  type EmergencyTypeId 
+} from '../data/emergencyData';
+import { LocationService, type CachedLocation } from '../services/locationService';
+import { useNetworkStatus } from '../hooks/useNetworkStatus';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -28,11 +35,11 @@ const EmergencyTypeScreen = () => {
   const router = useRouter();
   const [vibrationAnim, setVibrationAnim] = useState(0);
   const [isPressingCard, setIsPressingCard] = useState<string | null>(null);
-
   const [searchQuery, setSearchQuery] = useState('');
-
-
-
+  const [currentLocation, setCurrentLocation] = useState<CachedLocation | null>(null);
+  const [isLoadingLocation, setIsLoadingLocation] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState<string>('');
+  const { isOnline } = useNetworkStatus();
 
   // Bounce animation for vibration icon
   useEffect(() => {
@@ -42,85 +49,93 @@ const EmergencyTypeScreen = () => {
     return () => clearInterval(interval);
   }, []);
 
-  const emergencyTypes = [
-    {
-      id: 'medical',
-      title: 'Medical',
-      subtitle: 'Ambulance',
-      icon: 'medical-services' as const,
-      color: Colors.medical.icon,
-      lightColor: Colors.medical.light,
-      borderColor: '#FECACA',
-    },
-    {
-      id: 'police',
-      title: 'Police',
-      subtitle: 'Security',
-      icon: 'local-police' as const,
-      color: Colors.police.icon,
-      lightColor: Colors.police.light,
-      borderColor: '#BFDBFE',
-    },
-    {
-      id: 'fire',
-      title: 'Fire',
-      subtitle: 'Rescue',
-      icon: 'local-fire-department' as const,
-      color: Colors.fire.icon,
-      lightColor: Colors.fire.light,
-      borderColor: '#FED7AA',
-    },
-    {
-      id: 'guardian',
-      title: 'Guardian',
-      subtitle: 'Community',
-      icon: 'diversity-3' as const,
-      color: Colors.guardian.icon,
-      lightColor: Colors.guardian.light,
-      borderColor: '#DDD6FE',
-    },
-    {
-      id: 'disaster',
-      title: 'Disaster',
-      subtitle: 'Flood/Quake',
-      icon: 'flood' as const,
-      color: Colors.disaster.icon,
-      lightColor: Colors.disaster.light,
-      borderColor: '#FDE68A',
-    },
-    {
-      id: 'safety',
-      title: 'Safety',
-      subtitle: 'Harassment',
-      icon: 'shield' as const,
-      color: Colors.safety.icon,
-      lightColor: Colors.safety.light,
-      borderColor: '#FBCFE8',
-    },
-  ];
+  // Load location on component mount
+  useEffect(() => {
+    loadLocation();
+  }, []);
 
-  const handleEmergencySelect = (typeId: string) => {
-    router.push(`/(offline)/sub-emergency`);
+  // Refresh location when coming back online
+  useEffect(() => {
+    if (isOnline) {
+      console.log('Online, refreshing location cache');
+      loadLocation(true); // Force refresh when online
+    }
+  }, [isOnline]);
+
+  const loadLocation = async (forceRefresh = false) => {
+    try {
+      setIsLoadingLocation(true);
+      
+      let location: CachedLocation;
+      if (forceRefresh && isOnline) {
+        // Force refresh when online
+        location = await LocationService.forceUpdateLocation();
+      } else {
+        // Use cached location with smart logic
+        location = await LocationService.getCurrentLocation();
+      }
+      
+      setCurrentLocation(location);
+      updateLastUpdatedText(location.timestamp);
+      
+    } catch (error) {
+      console.error('Error loading location:', error);
+      const defaultLocation = LocationService.getDefaultLocation();
+      setCurrentLocation(defaultLocation);
+      updateLastUpdatedText(defaultLocation.timestamp);
+    } finally {
+      setIsLoadingLocation(false);
+    }
+  };
+
+  const updateLastUpdatedText = (timestamp: number) => {
+    const now = Date.now();
+    const diff = now - timestamp;
+    const minutes = Math.floor(diff / 60000);
+    const hours = Math.floor(minutes / 60);
+    const days = Math.floor(hours / 24);
+
+    if (minutes < 1) {
+      setLastUpdated('Just now');
+    } else if (minutes < 60) {
+      setLastUpdated(`${minutes}m ago`);
+    } else if (hours < 24) {
+      setLastUpdated(`${hours}h ago`);
+    } else if (days < 7) {
+      setLastUpdated(`${days}d ago`);
+    } else {
+      setLastUpdated('A while ago');
+    }
+  };
+
+  const handleEmergencySelect = (typeId: EmergencyTypeId) => {
+    router.push({
+      pathname: '/(offline)/sub-emergency',
+      params: { type: typeId }
+    });
+  };
+
+  const handleRefreshLocation = async () => {
+    if (isOnline) {
+      await loadLocation(true);
+    } else {
+      // Show message that refresh requires internet
+      console.log('Refresh requires internet connection');
+    }
   };
 
   // Filter emergency types based on search
-const filteredEmergencyTypes = emergencyTypes.filter(type =>
-  type.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-  type.subtitle.toLowerCase().includes(searchQuery.toLowerCase())
-);
+  const filteredEmergencyTypes = filterEmergencyTypes(searchQuery);
 
-  const handleSOS = () => {
-    router.push('/(offline)/sos-preview');
-  };
+  // Calculate card dimensions
+  const CARD_CONTAINER_WIDTH = SCREEN_WIDTH - wp('6%') * 2;
+  const CARD_WIDTH = (CARD_CONTAINER_WIDTH - wp('3%')) / 2;
+  const CARD_HEIGHT = CARD_WIDTH;
 
-  const handleEditLocation = () => {
-    // Handle location edit
-  };
-
-  // Calculate card dimensions - 2 cards per row with 12px gap
-  const CARD_CONTAINER_WIDTH = SCREEN_WIDTH - wp('6%') * 2; // 24px total padding
-  const CARD_WIDTH = (CARD_CONTAINER_WIDTH - wp('3%')) / 2; // 12px gap
-  const CARD_HEIGHT = CARD_WIDTH; // Square cards
+  // Get location display info
+  const locationDisplay = currentLocation 
+    ? LocationService.getLocationDisplay(currentLocation)
+    : { displayText: 'Getting location...', showCoordinates: false, accuracy: 'Unknown' };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -133,8 +148,23 @@ const filteredEmergencyTypes = emergencyTypes.filter(type =>
             <View>
               <Text style={styles.appName}>Bachau<Text style={styles.appNameDot}>.</Text></Text>
               <View style={styles.offlineIndicator}>
-                <View style={[styles.offlineDot, { transform: [{ scale: vibrationAnim === 0 ? 1 : 1.2 }] }]} />
-                <Text style={styles.offlineText}>Offline Mode</Text>
+                <View style={[styles.offlineDot, { 
+                  backgroundColor: isOnline ? '#10B981' : '#F59E0B',
+                  transform: [{ scale: vibrationAnim === 0 ? 1 : 1.2 }] 
+                }]} />
+                <Text style={[styles.offlineText, { color: isOnline ? '#10B981' : Colors.neutral[500] }]}>
+                  {isOnline ? 'Online' : 'Offline Mode'}
+                </Text>
+                {isOnline && (
+                  <View style={styles.syncStatus}>
+                    <MaterialIcons
+                      name="sync"
+                      size={wp('2.5%')}
+                      color="#10B981"
+                    />
+                    <Text style={styles.syncText}>Syncing</Text>
+                  </View>
+                )}
               </View>
             </View>
             <View style={styles.shakeSosContainer}>
@@ -154,8 +184,23 @@ const filteredEmergencyTypes = emergencyTypes.filter(type =>
             <View>
               <Text style={styles.appName}>Bachau<Text style={styles.appNameDot}>.</Text></Text>
               <View style={styles.offlineIndicator}>
-                <View style={[styles.offlineDot, { transform: [{ scale: vibrationAnim === 0 ? 1 : 1.2 }] }]} />
-                <Text style={styles.offlineText}>Offline Mode</Text>
+                <View style={[styles.offlineDot, { 
+                  backgroundColor: isOnline ? '#10B981' : '#F59E0B',
+                  transform: [{ scale: vibrationAnim === 0 ? 1 : 1.2 }] 
+                }]} />
+                <Text style={[styles.offlineText, { color: isOnline ? '#10B981' : Colors.neutral[500] }]}>
+                  {isOnline ? 'Online' : 'Offline Mode'}
+                </Text>
+                {isOnline && (
+                  <View style={styles.syncStatus}>
+                    <MaterialIcons
+                      name="sync"
+                      size={wp('2.5%')}
+                      color="#10B981"
+                    />
+                    <Text style={styles.syncText}>Syncing</Text>
+                  </View>
+                )}
               </View>
             </View>
             <View style={styles.shakeSosContainer}>
@@ -187,50 +232,60 @@ const filteredEmergencyTypes = emergencyTypes.filter(type =>
           >
             <View style={styles.locationGradient} />
             <View style={styles.locationContent}>
-              <View>
-                <Text style={styles.locationLabel}>Current Location</Text>
+              <View style={styles.locationLeft}>
+                <View style={styles.locationHeader}>
+                  <Text style={styles.locationLabel}>Current Location</Text>
+                  <TouchableOpacity 
+                    onPress={handleRefreshLocation}
+                    disabled={!isOnline || isLoadingLocation}
+                    style={styles.refreshButton}
+                  >
+                    <MaterialIcons
+                      name="refresh"
+                      size={wp('3.5%')}
+                      color={isOnline ? Colors.white : Colors.neutral[400]}
+                      style={isLoadingLocation ? styles.refreshSpinning : undefined}
+                    />
+                  </TouchableOpacity>
+                </View>
                 <View style={styles.locationRow}>
                   <MaterialIcons
-                    name="location-on"
+                    name={locationDisplay.showCoordinates ? "gps-fixed" : "location-on"}
                     size={wp('3.5%')}
                     color={Colors.accentRed}
                   />
-                  <Text style={styles.locationText}>Thamel, Kathmandu</Text>
+                  <View style={styles.locationTextContainer}>
+                    <Text style={styles.locationText} numberOfLines={2}>
+                      {isLoadingLocation ? 'Getting location...' : locationDisplay.displayText}
+                    </Text>
+                    {!isLoadingLocation && (
+                      <View style={styles.locationMeta}>
+                        <Text style={styles.lastUpdated}>
+                          {lastUpdated} • {locationDisplay.accuracy}
+                        </Text>
+                            
+                      </View>
+                    )}
+                  </View>
                 </View>
               </View>
-              <TouchableOpacity 
-                style={styles.editLocationButton} 
-                onPress={handleEditLocation}
-                activeOpacity={0.8}
-              >
-                <View style={styles.editButtonInner}>
-                  <MaterialIcons
-                    name="edit"
-                    size={wp('5%')}
-                    color={Colors.white}
-                  />
-                </View>
-              </TouchableOpacity>
             </View>
           </ImageBackground>
         </View>
 
-      
-
-
         {/* Emergency Types */}
         <View style={styles.searchSection}>
-  <Text style={styles.sectionTitle}>Select Emergency</Text>
-  <SearchBar
-    placeholder="Search emergency types..."
-    value={searchQuery}
-    onChangeText={setSearchQuery}
-    style={styles.searchBar}
-  />
-</View>
+          <Text style={styles.sectionTitle}>Select Emergency</Text>
+          <SearchBar
+            placeholder="Search emergency types..."
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            style={styles.searchBar}
+          />
+        </View>
         
         <View style={[styles.gridContainer, { width: CARD_CONTAINER_WIDTH }]}>
-          {emergencyTypes.map((type) => (
+          {filteredEmergencyTypes.map((type) => (
             <TouchableOpacity
               key={type.id}
               style={[
@@ -265,10 +320,8 @@ const filteredEmergencyTypes = emergencyTypes.filter(type =>
         </View>
       </ScrollView>
 
-      {/* Bottom Navigation & SOS Slider */}
+      {/* Bottom Navigation */}
       <View style={styles.bottomContainer}>
-
-        {/* Bottom Navigation */}
         <View style={styles.bottomNav}>
           <TouchableOpacity style={styles.navItem}>
             <MaterialIcons
@@ -296,7 +349,6 @@ const filteredEmergencyTypes = emergencyTypes.filter(type =>
           </TouchableOpacity>
         </View>
         
-        {/* Safe area bottom */}
         <View style={styles.safeAreaBottom} />
       </View>
     </SafeAreaView>
@@ -320,7 +372,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   androidHeader: {
-    backgroundColor: Colors.backgroundLight + 'CC', // 80% opacity
+    backgroundColor: Colors.backgroundLight + 'CC',
   },
   headerContent: {
     flexDirection: 'row',
@@ -347,14 +399,26 @@ const styles = StyleSheet.create({
     width: wp('1.8%'),
     height: wp('1.8%'),
     borderRadius: wp('0.9%'),
-    backgroundColor: '#F59E0B',
   },
   offlineText: {
     fontSize: wp('2.8%'),
     fontFamily: 'PublicSans_700Bold',
-    color: Colors.neutral[500],
     textTransform: 'uppercase',
     letterSpacing: 0.8,
+  },
+  syncStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    paddingHorizontal: wp('1.5%'),
+    paddingVertical: hp('0.2%'),
+    borderRadius: wp('1%'),
+    gap: wp('0.5%'),
+  },
+  syncText: {
+    fontSize: wp('2.2%'),
+    fontFamily: 'PublicSans_600SemiBold',
+    color: '#10B981',
   },
   shakeSosContainer: {
     flexDirection: 'row',
@@ -386,7 +450,7 @@ const styles = StyleSheet.create({
     paddingBottom: hp('30%'),
   },
   locationCard: {
-    height: hp('14%'),
+    height: hp('18%'),
     borderRadius: wp('5%'),
     overflow: 'hidden',
     marginTop: hp('1%'),
@@ -415,40 +479,106 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: wp('5%'),
   },
+  locationLeft: {
+    flex: 1,
+  },
+  locationHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: hp('1%'),
+  },
   locationLabel: {
     fontSize: wp('3%'),
     fontFamily: 'PublicSans_500Medium',
     color: Colors.neutral[300],
-    marginBottom: hp('0.5%'),
+  },
+  refreshButton: {
+    padding: wp('1%'),
+  },
+  refreshSpinning: {
+    transform: [{ rotate: '360deg' }],
   },
   locationRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: wp('1.5%'),
+    alignItems: 'flex-start',
+    gap: wp('2%'),
+  },
+  locationTextContainer: {
+    flex: 1,
   },
   locationText: {
     fontSize: wp('4.5%'),
     fontFamily: 'PublicSans_700Bold',
     color: Colors.white,
     letterSpacing: -0.3,
+    lineHeight: hp('2.8%'),
+    marginBottom: hp('0.5%'),
   },
-  editLocationButton: {
-    width: wp('10%'),
-    height: wp('10%'),
-    borderRadius: wp('5%'),
-    overflow: 'hidden',
+  locationMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: wp('2%'),
   },
-  editButtonInner: {
-    flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  lastUpdated: {
+    fontSize: wp('2.5%'),
+    fontFamily: 'PublicSans_400Regular',
+    color: Colors.neutral[300],
+  },
+  coordinatesBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 158, 11, 0.2)',
+    paddingHorizontal: wp('1.5%'),
+    paddingVertical: hp('0.3%'),
+    borderRadius: wp('1%'),
+    gap: wp('0.5%'),
+  },
+  coordinatesBadgeText: {
+    fontSize: wp('2.2%'),
+    fontFamily: 'PublicSans_600SemiBold',
+    color: '#F59E0B',
+  },
+  locationStatus: {
     alignItems: 'center',
     justifyContent: 'center',
-    backdropFilter: 'blur(10px)',
+  },
+  onlineStatus: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    paddingHorizontal: wp('2%'),
+    paddingVertical: hp('0.5%'),
+    borderRadius: wp('2%'),
+  },
+  onlineStatusText: {
+    fontSize: wp('2.2%'),
+    fontFamily: 'PublicSans_600SemiBold',
+    color: '#10B981',
+    marginTop: hp('0.2%'),
+  },
+  offlineStatus: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    paddingHorizontal: wp('2%'),
+    paddingVertical: hp('0.5%'),
+    borderRadius: wp('2%'),
+  },
+  offlineStatusText: {
+    fontSize: wp('2.2%'),
+    fontFamily: 'PublicSans_600SemiBold',
+    color: '#F59E0B',
+    marginTop: hp('0.2%'),
   },
   sectionTitle: {
     fontSize: wp('4.5%'),
     fontFamily: 'PublicSans_700Bold',
     color: Colors.textPrimary,
+    marginBottom: hp('2%'),
+  },
+  searchSection: {
+    marginBottom: hp('2%'),
+  },
+  searchBar: {
     marginBottom: hp('2%'),
   },
   gridContainer: {
@@ -502,97 +632,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.neutral[200],
   },
-  gradientOverlay: {
-    position: 'absolute',
-    top: -hp('6%'),
-    left: 0,
-    right: 0,
-    height: hp('6%'),
-    backgroundColor: Colors.backgroundLight,
-  },
-  sosSliderContainer: {
-    marginHorizontal: wp('6%'),
-    height: hp('8%'),
-    borderRadius: wp('50%'),
-    marginTop: hp('2%'),
-    marginBottom: hp('1%'),
-    overflow: 'hidden',
-  },
-  sosSliderInner: {
-    flex: 1,
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('50%'),
-    borderWidth: 1,
-    borderColor: Colors.neutral[200],
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 20,
-    elevation: 5,
-  },
-  sosTrack: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  sosText: {
-    fontSize: wp('3.5%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.neutral[400],
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginRight: wp('1%'),
-  },
-  chevronContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  chevronMiddle: {
-    marginLeft: -wp('0.8%'),
-    opacity: 0.6,
-  },
-  chevronLast: {
-    marginLeft: -wp('0.8%'),
-    opacity: 0.3,
-  },
-  sosButton: {
-    position: 'absolute',
-    left: wp('1.2%'),
-    top: wp('1.2%'),
-    bottom: wp('1.2%'),
-    aspectRatio: 1,
-    borderRadius: wp('50%'),
-    overflow: 'hidden',
-  },
-  sosButtonInner: {
-    flex: 1,
-    backgroundColor: Colors.accentRed,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sosButtonGlow: {
-    position: 'absolute',
-    left: wp('1.2%'),
-    top: wp('1.2%'),
-    bottom: wp('1.2%'),
-    aspectRatio: 1,
-    borderRadius: wp('50%'),
-    backgroundColor: Colors.accentRed,
-    opacity: 0.3,
-    shadowColor: Colors.accentRed,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 20,
-    elevation: 10,
-  },
-  sosHint: {
-    textAlign: 'center',
-    fontSize: wp('2.8%'),
-    fontFamily: 'PublicSans_500Medium',
-    color: Colors.neutral[400],
-    marginBottom: hp('1%'),
-  },
   bottomNav: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -625,28 +664,6 @@ const styles = StyleSheet.create({
     height: Platform.OS === 'ios' ? hp('2%') : 0,
     backgroundColor: Colors.surfaceLight,
   },
-  sectionHeader: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  marginBottom: hp('1.5%'),
-},
-filterButton: {
-  width: wp('9%'),
-  height: wp('9%'),
-  borderRadius: wp('2.5%'),
-  backgroundColor: Colors.surfaceLight,
-  borderWidth: 1,
-  borderColor: Colors.neutral[200],
-  alignItems: 'center',
-  justifyContent: 'center',
-},
-searchBar: {
-  marginBottom: hp('2%'),
-},
-searchSection: {
-  marginBottom: hp('2%'),
-},
 });
 
 export default EmergencyTypeScreen;
