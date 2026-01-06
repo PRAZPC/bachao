@@ -64,6 +64,7 @@ const DocumentUploadScreen = () => {
         <View style={styles.progressIndicator}>
           <View style={styles.progressActive} />
           <View style={styles.progressInactive} />
+          <View style={styles.progressInactive} />
         </View>
         
         <Text style={styles.title}>Submit documents</Text>

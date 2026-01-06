@@ -33,6 +33,8 @@ const CivilianProfileScreen = () => {
     medicalNotes: '',
   });
 
+  
+
   const [dropdownVisible, setDropdownVisible] = useState(false);
   const [currentDropdown, setCurrentDropdown] = useState<'bloodGroup' | 'ageRange' | null>(null);
 
@@ -83,7 +85,7 @@ const CivilianProfileScreen = () => {
 
   const handleSubmit = () => {
     // Save profile and navigate to main
-    router.push('/(offline)/emergency-type');
+    router.push('/(online)/home');
   };
 
   const isFormValid = () => {
@@ -95,7 +97,7 @@ const CivilianProfileScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLight} />
+      <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLightAlt} />
       
       {/* Status Bar Spacer */}
       <View style={styles.statusBarSpacer} />
@@ -149,7 +151,6 @@ const CivilianProfileScreen = () => {
 
           {/* Personal Details */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Personal Details</Text>
             
             {/* Full Name */}
             <View style={styles.inputGroup}>
@@ -188,7 +189,7 @@ const CivilianProfileScreen = () => {
               <MaterialIcons
                 name="home"
                 size={wp('5%')}
-                color={Colors.accentRed}
+                color={Colors.textSecondary}
               />
               <Text style={styles.sectionTitle}>Emergency Contact</Text>
             </View>
@@ -328,7 +329,7 @@ const CivilianProfileScreen = () => {
           </TouchableOpacity>
 
           {/* Home Indicator */}
-          <View style={styles.homeIndicator} />
+          
         </View>
       </KeyboardAvoidingView>
 
@@ -385,11 +386,11 @@ const CivilianProfileScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.backgroundLight,
+    backgroundColor: Colors.backgroundLightAlt,
   },
   statusBarSpacer: {
     height: hp('3%'),
-    backgroundColor: Colors.backgroundLight,
+    backgroundColor: Colors.backgroundLightAlt,
   },
   keyboardView: {
     flex: 1,
@@ -397,7 +398,7 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: wp('6%'),
     paddingBottom: hp('2%'),
-    backgroundColor: Colors.backgroundLight,
+    backgroundColor: Colors.backgroundLightAlt,
   },
   progressIndicator: {
     flexDirection: 'row',
@@ -559,7 +560,7 @@ const styles = StyleSheet.create({
     right: 0,
     padding: wp('6%'),
     paddingBottom: hp('2%'),
-    backgroundColor: Colors.backgroundLight,
+    backgroundColor: Colors.backgroundLightAlt,
     borderTopWidth: 1,
     borderTopColor: Colors.borderLight,
   },

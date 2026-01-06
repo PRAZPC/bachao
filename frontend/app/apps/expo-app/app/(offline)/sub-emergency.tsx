@@ -1,13 +1,15 @@
-import React, { useState } from 'react';
+// frontend/app/expo-apps/app/(offline)/sub-emergency.tsx
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
   SafeAreaView,
   ScrollView,
+  Dimensions,
+  Platform,
 } from 'react-native';
 import {
   widthPercentageToDP as wp,
@@ -16,102 +18,44 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../config/colors';
+import { BlurView } from 'expo-blur';
+import SearchBar from '../../components/SearchBar';
+import { 
+  EMERGENCY_TYPES, 
+  SUB_EMERGENCY_TYPES, 
+  getEmergencyTypeById,
+  getSubEmergencyTypes,
+  filterSubEmergencyTypes,
+  type EmergencyTypeId 
+} from '../data/emergencyData';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const SubEmergencyScreen = () => {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const emergencyType = params.type as string;
+  const emergencyTypeId = params.type as EmergencyTypeId || 'medical';
+  const [vibrationAnim, setVibrationAnim] = useState(0);
+  const [isPressingCard, setIsPressingCard] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const getEmergencyType = () => {
-    switch (emergencyType) {
-      case 'medical':
-        return {
-          title: 'Medical',
-          color: Colors.medical.icon,
-          bgColor: Colors.medical.light,
-          icon: 'medical-services',
-        };
-      case 'police':
-        return {
-          title: 'Police',
-          color: Colors.police.icon,
-          bgColor: Colors.police.light,
-          icon: 'local-police',
-        };
-      case 'fire':
-        return {
-          title: 'Fire',
-          color: Colors.fire.icon,
-          bgColor: Colors.fire.light,
-          icon: 'local-fire-department',
-        };
-      case 'personal':
-        return {
-          title: 'Personal Threat',
-          color: Colors.personal.icon,
-          bgColor: Colors.personal.light,
-          icon: 'shield-person',
-        };
-      default:
-        return {
-          title: 'Emergency',
-          color: Colors.primary,
-          bgColor: Colors.surfaceLight,
-          icon: 'warning',
-        };
-    }
-  };
+  // Get emergency type details from centralized data
+  const emergencyType = getEmergencyTypeById(emergencyTypeId);
 
-  const emergency = getEmergencyType();
+  // Get all sub-emergencies for this type
+  const allSubEmergencies = getSubEmergencyTypes(emergencyTypeId);
+  
+  // Filter based on search
+  const filteredSubEmergencies = filterSubEmergencyTypes(emergencyTypeId, searchQuery);
 
-  const subEmergencies = [
-    {
-      id: 'accident',
-      title: 'Vehicle\nAccident',
-      icon: 'car-crash',
-      color: Colors.medical.icon,
-      bgColor: Colors.medical.light,
-    },
-    {
-      id: 'heart',
-      title: 'Heart /\nChest',
-      icon: 'ecg-heart',
-      color: Colors.police.icon,
-      bgColor: Colors.police.light,
-    },
-    {
-      id: 'injury',
-      title: 'Severe\nInjury',
-      icon: 'personal-injury',
-      color: Colors.fire.icon,
-      bgColor: Colors.fire.light,
-    },
-    {
-      id: 'maternity',
-      title: 'Maternity',
-      icon: 'pregnant-woman',
-      color: Colors.personal.icon,
-      bgColor: Colors.personal.light,
-    },
-    {
-      id: 'breathing',
-      title: 'Breathing',
-      icon: 'air',
-      color: Colors.operator.icon,
-      bgColor: Colors.operator.light,
-    },
-    {
-      id: 'other',
-      title: 'Other',
-      icon: 'more-horiz',
-      color: Colors.textTertiary,
-      bgColor: Colors.surfaceLight,
-    },
-  ];
-
-  const handleSubEmergencySelect = (subType: string) => {
-    router.push(`/(offline)/sos-preview`);
+  const handleSubEmergencySelect = (subTypeId: string) => {
+    router.push({
+      pathname: '/(offline)/sos-preview',
+      params: { 
+        type: emergencyTypeId,
+        subtype: subTypeId 
+      }
+    });
   };
 
   const handleSOS = () => {
@@ -122,130 +66,178 @@ const SubEmergencyScreen = () => {
     router.back();
   };
 
+  // Calculate card dimensions - 2 cards per row with 12px gap
+  const CARD_CONTAINER_WIDTH = SCREEN_WIDTH - wp('6%') * 2; // 24px total padding
+  const CARD_WIDTH = (CARD_CONTAINER_WIDTH - wp('3%')) / 2; // 12px gap
+  const CARD_HEIGHT = CARD_WIDTH; // Square cards
+
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLight} />
+      <StatusBar barStyle="dark-content" backgroundColor="rgba(242, 242, 247, 0.8)" />
       
-      {/* Status Bar Spacer */}
-      <View style={styles.statusBarSpacer} />
-      
-      {/* Header */}
-      <View style={styles.header}>
-        {/* Offline Mode Indicator */}
-
-        
-        {/* Back Button and Title */}
-        <View style={styles.titleContainer}>
-          <TouchableOpacity style={styles.backButton} onPress={handleBack}>
-            <MaterialIcons
-              name="arrow-back"
-              size={wp('5.5%')}
-              color={Colors.textSecondary}
-            />
-          </TouchableOpacity>
-          <View style={styles.titleContent}>
-            <Text style={styles.emergencyTypeLabel}>{emergency.title}</Text>
-            <Text style={styles.title}>Select Specifics</Text>
-          </View>
-        </View>
-        
-        {/* Search Bar */}
-        <View style={styles.searchContainer}>
+      {/* Header with blur effect */}
+{Platform.OS === 'ios' ? (
+  <BlurView intensity={80} tint="light" style={styles.header}>
+    <View style={styles.headerContent}>
+      <View style={styles.headerLeft}>
+        <TouchableOpacity style={styles.backButton} onPress={handleBack}>
           <MaterialIcons
-            name="search"
-            size={wp('4.5%')}
-            color={Colors.textTertiary}
-            style={styles.searchIcon}
+            name="arrow-back"
+            size={wp('5%')}
+            color={Colors.textPrimary}
           />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search (e.g. chest pain)..."
-            placeholderTextColor={Colors.textTertiary}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
+        </TouchableOpacity>
+        <View>
+          <Text style={styles.emergencyTypeLabel}>
+            {emergencyType ? emergencyType.title.toUpperCase() : 'EMERGENCY'}
+          </Text>
+          <Text style={styles.appName}>Specifics</Text>
         </View>
       </View>
+      <View style={styles.shakeSosContainer}>
+        <MaterialIcons
+          name="vibration"
+          size={wp('4.5%')}
+          color={Colors.neutral[500]}
+          style={{ transform: [{ translateY: vibrationAnim * -2 }] }}
+        />
+        <Text style={styles.shakeSosText}>Shake to SOS</Text>
+      </View>
+    </View>
+  </BlurView>
+) : (
+  <View style={[styles.header, styles.androidHeader]}>
+    <View style={styles.headerContent}>
+      <View style={styles.headerLeft}>
+        <TouchableOpacity style={styles.backButton} onPress={handleBack}>
+          <MaterialIcons
+            name="arrow-back"
+            size={wp('5%')}
+            color={Colors.textPrimary}
+          />
+        </TouchableOpacity>
+        <View>
+          <Text style={styles.emergencyTypeLabel}>
+            {emergencyType ? emergencyType.title.toUpperCase() : 'EMERGENCY'}
+          </Text>
+          <Text style={styles.appName}>Specifics</Text>
+        </View>
+      </View>
+      <View style={styles.shakeSosContainer}>
+        <MaterialIcons
+          name="vibration"
+          size={wp('4.5%')}
+          color={Colors.neutral[500]}
+          style={{ transform: [{ translateY: vibrationAnim * -2 }] }}
+        />
+        <Text style={styles.shakeSosText}>Shake to SOS</Text>
+      </View>
+    </View>
+  </View>
+)}
 
-      {/* Scrollable Content */}
+      {/* Main Content */}
       <ScrollView 
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Sub-Emergency Type Grid */}
-        <View style={styles.gridContainer}>
-          {subEmergencies.map((sub) => (
+
+        {/* Search and Section Header */}
+ <View style={styles.searchSection}>
+        <SearchBar
+          placeholder={`Search ${emergencyType?.title.toLowerCase() || 'emergency'} specifics...`}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          style={styles.searchBar}
+        />
+      </View>
+        
+        {/* Sub-Emergency Types Grid */}
+      {filteredSubEmergencies.length > 0 ? (
+        <View style={[styles.gridContainer, { width: CARD_CONTAINER_WIDTH }]}>
+          {filteredSubEmergencies.map((sub) => (
             <TouchableOpacity
               key={sub.id}
               style={[
-                styles.subEmergencyCard,
-                { backgroundColor: sub.bgColor }
+                styles.subEmergencyCard, 
+                { 
+                  width: CARD_WIDTH,
+                  height: CARD_HEIGHT,
+                  transform: [{ scale: isPressingCard === sub.id ? 0.98 : 1 }]
+                }
               ]}
+              onPressIn={() => setIsPressingCard(sub.id)}
+              onPressOut={() => setIsPressingCard(null)}
               onPress={() => handleSubEmergencySelect(sub.id)}
-              activeOpacity={0.8}
+              activeOpacity={1}
             >
-              <View style={[styles.iconCircle, { backgroundColor: Colors.white }]}>
+              <View style={[
+                styles.iconCircle, 
+                { backgroundColor: sub.lightColor }
+              ]}>
                 <MaterialIcons
                   name={sub.icon as any}
-                  size={wp('6%')}
+                  size={wp('5.5%')}
                   color={sub.color}
                 />
               </View>
-              <Text style={styles.subEmergencyTitle}>
-                {sub.title}
-              </Text>
+              <View style={styles.emergencyTextContainer}>
+                <Text style={styles.emergencyTitle}>{sub.title}</Text>
+              </View>
             </TouchableOpacity>
           ))}
         </View>
+        ) : (
+          <View style={styles.noResultsContainer}>
+            <MaterialIcons
+              name="search-off"
+              size={wp('10%')}
+              color={Colors.neutral[400]}
+              style={styles.noResultsIcon}
+            />
+            <Text style={styles.noResultsText}>No results found</Text>
+            <Text style={styles.noResultsSubtext}>
+              Try searching for something else
+            </Text>
+          </View>
+        )}
       </ScrollView>
 
-      {/* Sticky Bottom Action Area */}
-      <View style={styles.bottomActionArea}>
-        {/* Slide for SOS */}
-        <View style={styles.sosContainer}>
-          <View style={styles.sosTrack}>
-            <Text style={styles.sosText}>Slide for Immediate SOS</Text>
-            <View style={styles.chevronContainer}>
-              <MaterialIcons
-                name="chevron-right"
-                size={wp('3.5%')}
-                color={Colors.textTertiary}
-              />
-              <MaterialIcons
-                name="chevron-right"
-                size={wp('3.5%')}
-                color={Colors.textTertiary}
-                style={styles.chevronMiddle}
-              />
-              <MaterialIcons
-                name="chevron-right"
-                size={wp('3.5%')}
-                color={Colors.textTertiary}
-                style={styles.chevronLast}
-              />
-            </View>
-          </View>
-          <TouchableOpacity
-            style={styles.sosButton}
-            onPress={handleSOS}
-            activeOpacity={0.9}
-          >
+      {/* Bottom Navigation & SOS Slider */}
+      <View style={styles.bottomContainer}>
+
+
+        {/* Bottom Navigation */}
+        <View style={styles.bottomNav}>
+          <TouchableOpacity style={styles.navItem}>
             <MaterialIcons
-              name="sos"
+              name="home"
               size={wp('6%')}
-              color={Colors.white}
+              color={Colors.neutral[400]}
             />
+            <Text style={styles.navText}>Home</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.navItem}>
+            <MaterialIcons
+              name="history"
+              size={wp('6%')}
+              color={Colors.neutral[400]}
+            />
+            <Text style={styles.navText}>Activity</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.navItem}>
+            <MaterialIcons
+              name="person"
+              size={wp('6%')}
+              color={Colors.neutral[400]}
+            />
+            <Text style={styles.navText}>Profile</Text>
           </TouchableOpacity>
         </View>
-
-        {/* Back Button */}
-        <TouchableOpacity style={styles.backToCategoriesButton} onPress={handleBack}>
-          <Text style={styles.backButtonText}>Back to Categories</Text>
-        </TouchableOpacity>
-
-        {/* Home Indicator */}
-        <View style={styles.homeIndicator} />
+        
+        {/* Safe area bottom */}
+        <View style={styles.safeAreaBottom} />
       </View>
     </SafeAreaView>
   );
@@ -256,141 +248,230 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.backgroundLight,
   },
-  statusBarSpacer: {
-    height: hp('3%'),
-    backgroundColor: Colors.backgroundLight,
-  },
   header: {
-    paddingHorizontal: wp('5%'),
-    paddingBottom: hp('2%'),
-    backgroundColor: Colors.backgroundLight,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    paddingTop: Platform.OS === 'ios' ? 56 : 20,
+    paddingBottom: 8,
+    paddingHorizontal: wp('6%'),
+    overflow: 'hidden',
   },
-  offlineIndicator: {
+  androidHeader: {
+    backgroundColor: Colors.backgroundLight + 'CC', // 80% opacity
+  },
+  headerContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: wp('50%'),
-    paddingHorizontal: wp('3%'),
-    paddingVertical: hp('0.6%'),
-    marginBottom: hp('2%'),
+    justifyContent: 'space-between',
   },
-  offlineText: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('2.8%'),
-    color: Colors.accentRed,
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
-    marginLeft: wp('1.2%'),
-  },
-  titleContainer: {
+  headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: hp('2.5%'),
+    gap: wp('3%'),
   },
   backButton: {
-    marginRight: wp('2.5%'),
-  },
-  titleContent: {
-    flex: 1,
+    width: wp('8%'),
+    height: wp('8%'),
+    borderRadius: wp('4%'),
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceLight,
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
   },
   emergencyTypeLabel: {
-    fontFamily: 'PublicSans_700Bold',
     fontSize: wp('2.8%'),
+    fontFamily: 'PublicSans_700Bold',
     color: Colors.accentRed,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
-    marginBottom: hp('0.5%'),
   },
-  title: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('6.5%'),
+  appName: {
+    fontSize: wp('5%'),
+    fontFamily: 'PublicSans_800ExtraBold',
     color: Colors.textPrimary,
-    lineHeight: hp('4%'),
+    letterSpacing: -0.3,
+    lineHeight: wp('5.5%'),
   },
-  searchContainer: {
+  shakeSosContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('3%'),
-    paddingHorizontal: wp('3.5%'),
-    height: hp('5.5%'),
+    paddingHorizontal: wp('3%'),
+    paddingVertical: hp('1%'),
+    borderRadius: wp('50%'),
+    borderWidth: 1,
+    borderColor: Colors.neutral[200],
+    gap: wp('2%'),
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
   },
-  searchIcon: {
-    marginRight: wp('2%'),
-  },
-  searchInput: {
-    flex: 1,
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('3.8%'),
-    color: Colors.textPrimary,
+  shakeSosText: {
+    fontSize: wp('3.2%'),
+    fontFamily: 'PublicSans_600SemiBold',
+    color: Colors.neutral[600],
   },
   scrollView: {
     flex: 1,
+    marginTop: Platform.OS === 'ios' ? 100 : 80,
   },
   scrollContent: {
-    paddingHorizontal: wp('5%'),
-    paddingBottom: hp('20%'),
+    paddingHorizontal: wp('6%'),
+    paddingBottom: hp('30%'),
+  },
+  emergencyTypeIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: wp('4%'),
+    paddingVertical: hp('1.5%'),
+    borderRadius: wp('3%'),
+    marginTop: hp('1%'),
+    marginBottom: hp('4%'),
+  },
+  emergencyTypeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: wp('3%'),
+  },
+  emergencyTypeIcon: {
+    width: wp('8%'),
+    height: wp('8%'),
+    borderRadius: wp('4%'),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emergencyTypeText: {
+    fontSize: wp('3%'),
+    fontFamily: 'PublicSans_500Medium',
+    color: Colors.neutral[500],
+    marginBottom: hp('0.3%'),
+  },
+  emergencyTypeName: {
+    fontSize: wp('4%'),
+    fontFamily: 'PublicSans_700Bold',
+    color: Colors.textPrimary,
+  },
+  changeText: {
+    fontSize: wp('3.2%'),
+    fontFamily: 'PublicSans_600SemiBold',
+    color: Colors.accentRed,
+  },
+  searchSection: {
+    marginBottom: hp('2%'),
+  },
+  sectionTitle: {
+    fontSize: wp('4.5%'),
+    fontFamily: 'PublicSans_700Bold',
+    color: Colors.textPrimary,
+    marginBottom: hp('1.5%'),
+  },
+  searchBar: {
+    marginBottom: hp('1%'),
   },
   gridContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: hp('1.5%'),
   },
   subEmergencyCard: {
-    width: wp('43%'),
-    height: wp('43%'),
+    backgroundColor: Colors.surfaceLight,
     borderRadius: wp('4%'),
+    padding: wp('4%'),
+    marginBottom: hp('1.5%'),
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    alignItems: 'center',
+    borderColor: 'transparent',
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 1,
+    alignItems: 'flex-start',
     justifyContent: 'center',
-    padding: wp('3%'),
   },
   iconCircle: {
-    width: wp('11%'),
-    height: wp('11%'),
-    borderRadius: wp('5.5%'),
+    width: wp('10%'),
+    height: wp('10%'),
+    borderRadius: wp('5%'),
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: hp('1.5%'),
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
+    marginBottom: hp('2%'),
   },
-  subEmergencyTitle: {
+  emergencyTextContainer: {
+    alignItems: 'flex-start',
+  },
+  emergencyTitle: {
+    fontSize: wp('4%'),
     fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('3.6%'),
     color: Colors.textPrimary,
-    textAlign: 'center',
-    lineHeight: hp('2.2%'),
+    lineHeight: hp('2.5%'),
   },
-  bottomActionArea: {
+  noResultsContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: hp('10%'),
+  },
+  noResultsIcon: {
+    marginBottom: hp('2%'),
+    opacity: 0.5,
+  },
+  noResultsText: {
+    fontSize: wp('4%'),
+    fontFamily: 'PublicSans_600SemiBold',
+    color: Colors.neutral[600],
+    marginBottom: hp('1%'),
+  },
+  noResultsSubtext: {
+    fontSize: wp('3.2%'),
+    fontFamily: 'PublicSans_400Regular',
+    color: Colors.neutral[500],
+    textAlign: 'center',
+  },
+  bottomContainer: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    padding: wp('5%'),
-    paddingBottom: hp('2%'),
     backgroundColor: Colors.backgroundLight,
     borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
+    borderTopColor: Colors.neutral[200],
   },
-  sosContainer: {
-    width: '100%',
-    height: hp('7%'),
+  gradientOverlay: {
+    position: 'absolute',
+    top: -hp('6%'),
+    left: 0,
+    right: 0,
+    height: hp('6%'),
+    backgroundColor: Colors.backgroundLight,
+  },
+  sosSliderContainer: {
+    marginHorizontal: wp('6%'),
+    height: hp('8%'),
+    borderRadius: wp('50%'),
+    marginTop: hp('2%'),
+    marginBottom: hp('1%'),
+    overflow: 'hidden',
+  },
+  sosSliderInner: {
+    flex: 1,
     backgroundColor: Colors.surfaceLight,
     borderRadius: wp('50%'),
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    marginBottom: hp('1.5%'),
-    overflow: 'hidden',
-    position: 'relative',
+    borderColor: Colors.neutral[200],
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 20,
+    elevation: 5,
   },
   sosTrack: {
     flex: 1,
@@ -399,11 +480,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   sosText: {
+    fontSize: wp('3.5%'),
     fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('3%'),
-    color: Colors.textTertiary,
+    color: Colors.neutral[400],
     textTransform: 'uppercase',
-    letterSpacing: 0.8,
+    letterSpacing: 1,
     marginRight: wp('1%'),
   },
   chevronContainer: {
@@ -411,12 +492,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   chevronMiddle: {
-    opacity: 0.6,
     marginLeft: -wp('0.8%'),
+    opacity: 0.6,
   },
   chevronLast: {
-    opacity: 0.3,
     marginLeft: -wp('0.8%'),
+    opacity: 0.3,
   },
   sosButton: {
     position: 'absolute',
@@ -425,32 +506,71 @@ const styles = StyleSheet.create({
     bottom: wp('1.2%'),
     aspectRatio: 1,
     borderRadius: wp('50%'),
+    overflow: 'hidden',
+  },
+  sosButtonInner: {
+    flex: 1,
     backgroundColor: Colors.accentRed,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  sosButtonGlow: {
+    position: 'absolute',
+    left: wp('1.2%'),
+    top: wp('1.2%'),
+    bottom: wp('1.2%'),
+    aspectRatio: 1,
+    borderRadius: wp('50%'),
+    backgroundColor: Colors.accentRed,
+    opacity: 0.3,
     shadowColor: Colors.accentRed,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  sosHint: {
+    textAlign: 'center',
+    fontSize: wp('2.8%'),
+    fontFamily: 'PublicSans_500Medium',
+    color: Colors.neutral[400],
+    marginBottom: hp('1%'),
   },
   backToCategoriesButton: {
     width: '100%',
     alignItems: 'center',
-    paddingVertical: hp('0.8%'),
+    paddingVertical: hp('1%'),
   },
   backButtonText: {
+    fontSize: wp('3.2%'),
     fontFamily: 'PublicSans_600SemiBold',
-    fontSize: wp('3.3%'),
-    color: Colors.textTertiary,
+    color: Colors.neutral[500],
   },
-  homeIndicator: {
-    width: wp('32%'),
-    height: hp('0.4%'),
-    backgroundColor: Colors.borderLight,
-    borderRadius: wp('0.2%'),
-    alignSelf: 'center',
-    marginTop: hp('1.5%'),
+  bottomNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    height: hp('8%'),
+    borderTopWidth: 1,
+    borderTopColor: Colors.neutral[200],
+    backgroundColor: Colors.surfaceLight,
+    paddingHorizontal: wp('2%'),
+  },
+  navItem: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 1,
+    paddingVertical: hp('1%'),
+  },
+  navText: {
+    fontSize: wp('2.8%'),
+    fontFamily: 'PublicSans_400Regular',
+    color: Colors.neutral[400],
+    marginTop: hp('0.3%'),
+  },
+  safeAreaBottom: {
+    height: Platform.OS === 'ios' ? hp('2%') : 0,
+    backgroundColor: Colors.surfaceLight,
   },
 });
 

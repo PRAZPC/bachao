@@ -1,4 +1,6 @@
-import React from 'react';
+// frontend/app/expo-apps/app/(offline)/sos-preview.tsx
+
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,6 +9,10 @@ import {
   StatusBar,
   SafeAreaView,
   ScrollView,
+  Dimensions,
+  Platform,
+  Alert,
+  Linking,
 } from 'react-native';
 import {
   widthPercentageToDP as wp,
@@ -15,225 +21,584 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../config/colors';
+import { BlurView } from 'expo-blur';
+import { setStringAsync } from 'expo-clipboard';
+import { 
+  getEmergencyTypeById,
+  getSubEmergencyTypeById,
+  getSubTypeDisplayName,
+  getEmergencyNumber,
+  type EmergencyTypeId 
+} from '../data/emergencyData';
+import { 
+  encodeSMS, 
+  type IncidentData,
+  FrontendToBackendTypeMap,
+  getForwardingReceiver  
+} from '../utils/smsEncoder';
+import { LocationService, type CachedLocation } from '../services/locationService';
+import { useNetworkStatus } from '../hooks/useNetworkStatus';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const SOSPreviewScreen = () => {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const emergencyType = params.type as string || 'medical';
-  const subType = params.subtype as string || 'heart';
+  const emergencyTypeId = params.type as EmergencyTypeId || 'medical';
+  const subTypeId = params.subtype as string || 'accident';
+  const [countdown, setCountdown] = useState(5);
+  const [currentLocation, setCurrentLocation] = useState<CachedLocation | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [smsMessage, setSmsMessage] = useState('');
+  const [lastUpdated, setLastUpdated] = useState<string>('');
+  const [locationAccuracy, setLocationAccuracy] = useState<string>('Unknown');
+  const [showCoordinates, setShowCoordinates] = useState(false);
+  const { isOnline } = useNetworkStatus();
 
-  const getEmergencyDetails = () => {
-    switch (emergencyType) {
-      case 'medical':
-        return {
-          type: 'Medical',
-          subType: 'Chest Pain / Heart Issue',
-          color: Colors.medical.icon,
-          bgColor: Colors.medical.light,
-          icon: 'heart',
-        };
-      case 'police':
-        return {
-          type: 'Police',
-          subType: 'Police Assistance Required',
-          color: Colors.police.icon,
-          bgColor: Colors.police.light,
-          icon: 'local-police',
-        };
-      case 'fire':
-        return {
-          type: 'Fire',
-          subType: 'Fire Emergency',
-          color: Colors.fire.icon,
-          bgColor: Colors.fire.light,
-          icon: 'local-fire-department',
-        };
-      default:
-        return {
-          type: 'Emergency',
-          subType: 'Emergency Assistance Required',
-          color: Colors.primary,
-          bgColor: Colors.surfaceLight,
-          icon: 'warning',
-        };
+  // Get emergency type and sub-type details
+  const emergencyType = getEmergencyTypeById(emergencyTypeId);
+  const subEmergencyType = getSubEmergencyTypeById(emergencyTypeId, subTypeId);
+
+  // Load location on component mount
+  useEffect(() => {
+    loadLocation();
+  }, []);
+
+  // Update SMS message when location is available
+  useEffect(() => {
+    if (currentLocation) {
+      generateSMSMessage();
+    }
+  }, [currentLocation, emergencyTypeId, subTypeId]);
+
+  const loadLocation = async () => {
+    try {
+      setIsLoading(true);
+      
+      // Use LocationService with smart caching logic
+      const location = await LocationService.getCurrentLocation();
+      
+      setCurrentLocation(location);
+      updateLocationDisplay(location);
+      updateLastUpdatedText(location.timestamp);
+      
+    } catch (error) {
+      console.error('Error loading location:', error);
+      // Fallback to default location
+      const defaultLocation = LocationService.getDefaultLocation();
+      setCurrentLocation(defaultLocation);
+      updateLocationDisplay(defaultLocation);
+      updateLastUpdatedText(defaultLocation.timestamp);
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  const emergency = getEmergencyDetails();
+  const updateLocationDisplay = (location: CachedLocation) => {
+    const displayInfo = LocationService.getLocationDisplay(location);
+    setShowCoordinates(displayInfo.showCoordinates);
+    setLocationAccuracy(displayInfo.accuracy);
+  };
 
-  const handleSendSOS = () => {
-    // Navigate to SMS app or show success message
-    // router.push('/(main)');
+  const updateLastUpdatedText = (timestamp: number) => {
+    const now = Date.now();
+    const diff = now - timestamp;
+    const minutes = Math.floor(diff / 60000);
+    const hours = Math.floor(minutes / 60);
+    const days = Math.floor(hours / 24);
+
+    if (minutes < 1) {
+      setLastUpdated('Just now');
+    } else if (minutes < 60) {
+      setLastUpdated(`${minutes}m ago`);
+    } else if (hours < 24) {
+      setLastUpdated(`${hours}h ago`);
+    } else if (days < 7) {
+      setLastUpdated(`${days}d ago`);
+    } else {
+      setLastUpdated('A while ago');
+    }
+  };
+
+  const generateSMSMessage = () => {
+    if (!currentLocation) return;
+
+    try {
+      // Map frontend ID to backend type
+      const backendType = FrontendToBackendTypeMap[emergencyTypeId] || 'General';
+      
+      const message = encodeSMS({
+        type: backendType,
+        subType: subTypeId,
+        latitude: currentLocation.latitude,
+        longitude: currentLocation.longitude,
+      });
+
+      setSmsMessage(message);
+    } catch (error) {
+      console.error('Error generating SMS:', error);
+      // Create a fallback message
+      const fallbackMessage = `SMS-${emergencyTypeId.charAt(0).toUpperCase()}-kathmandu-EMG${Date.now().toString().slice(-6)}`;
+      setSmsMessage(fallbackMessage);
+    }
+  };
+
+  const getEmergencyDetails = () => {
+    if (!emergencyType) {
+      return {
+        type: 'Emergency',
+        subType: 'Emergency Assistance',
+        color: Colors.accentRed,
+        lightColor: Colors.surfaceLight,
+        icon: 'warning' as const,
+      };
+    }
+
+    return {
+      type: emergencyType.title,
+      subType: getSubTypeDisplayName(emergencyTypeId, subTypeId),
+      color: emergencyType.color,
+      lightColor: emergencyType.lightColor,
+      icon: emergencyType.icon,
+    };
+  };
+
+  // Countdown timer
+  useEffect(() => {
+    if (countdown > 0) {
+      const timer = setTimeout(() => {
+        setCountdown(countdown - 1);
+      }, 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [countdown]);
+
+const handleSendSOS = async () => {
+  if (!smsMessage || !currentLocation) {
+    Alert.alert('Error', 'Unable to generate emergency message. Please try again.');
+    return;
+  }
+
+  // Use forwarding receiver instead of actual emergency number
+  const targetNumber = getForwardingReceiver();
+  
+  // Create SMS URL - IMPORTANT: Use tel: scheme for phone numbers
+  // Remove spaces from phone number for proper URL formatting
+  const cleanNumber = targetNumber.replace(/\s+/g, '');
+  const smsUrl = `sms:${cleanNumber}?body=${encodeURIComponent(smsMessage)}`;
+  
+  console.log('Sending SMS to:', cleanNumber, 'Message:', smsMessage);
+  
+  try {
+    // First check if we can open SMS app
+    const canOpen = await Linking.canOpenURL(smsUrl);
+    
+    if (canOpen) {
+      // Open SMS app with pre-filled message
+      await Linking.openURL(smsUrl);
+      
+      // Show success message
+      Alert.alert(
+        'SMS Alert Ready',
+        'Your emergency alert has been prepared. Please check your SMS app to send the message.',
+        [
+          {
+            text: 'OK',
+            onPress: () => {
+              router.push({
+                pathname: '/(online)/home',
+                params: { 
+                  emergencySent: 'true',
+                  emergencyType: emergencyTypeId,
+                  subType: subTypeId 
+                }
+              });
+            }
+          }
+        ]
+      );
+    } else {
+      // Fallback - show message to copy and send manually
+      Alert.alert(
+        'Cannot Open SMS',
+        `Please manually send this message to ${targetNumber}:\n\n${smsMessage}`,
+        [
+          { text: 'Copy Message', onPress: () => setStringAsync(smsMessage) },
+          { text: 'OK', onPress: () => {
+            router.push({
+              pathname: '/(online)/home',
+              params: { 
+                emergencySent: 'true',
+                emergencyType: emergencyTypeId,
+                subType: subTypeId 
+              }
+            });
+          }}
+        ]
+      );
+    }
+  } catch (error) {
+    console.error('Error opening SMS:', error);
+    Alert.alert(
+      'Error',
+      `Failed to open SMS app. Please send this message manually to ${targetNumber}:\n\n${smsMessage}`
+    );
+  }
+};
+
+  const handleCancel = () => {
+    router.back();
   };
 
   const handleBack = () => {
     router.back();
   };
 
-  const handleEdit = () => {
-    // Navigate back to edit
-    router.back();
+  const handleRefreshLocation = async () => {
+    if (isOnline) {
+      try {
+        setIsLoading(true);
+        const freshLocation = await LocationService.forceUpdateLocation();
+        setCurrentLocation(freshLocation);
+        updateLocationDisplay(freshLocation);
+        updateLastUpdatedText(freshLocation.timestamp);
+      } catch (error) {
+        console.error('Error refreshing location:', error);
+        Alert.alert('Error', 'Could not refresh location. Using cached location.');
+      } finally {
+        setIsLoading(false);
+      }
+    } else {
+      Alert.alert('Offline', 'Location refresh requires internet connection.');
+    }
   };
+
+  const emergency = getEmergencyDetails();
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLight} />
       
-      {/* Status Bar Spacer */}
-      <View style={styles.statusBarSpacer} />
-      
-      {/* Header */}
-      <View style={styles.header}>
-
-        
-        {/* Back Button and Title */}
-        <View style={styles.titleContainer}>
-          <TouchableOpacity style={styles.backButton} onPress={handleBack}>
-            <MaterialIcons
-              name="arrow-back"
-              size={wp('6%')}
-              color={Colors.textSecondary}
-            />
-          </TouchableOpacity>
-          <View style={styles.titleContent}>
-            <Text style={styles.finalReviewLabel}>Final Review</Text>
-            <Text style={styles.title}>Confirm SOS</Text>
+      {/* Header with blur effect */}
+      {Platform.OS === 'ios' ? (
+        <BlurView intensity={80} tint="light" style={styles.header}>
+          <View style={styles.headerContent}>
+            <View style={styles.headerLeft}>
+              <TouchableOpacity style={styles.backButton} onPress={handleBack}>
+                <MaterialIcons
+                  name="arrow-back"
+                  size={wp('5%')}
+                  color={Colors.textPrimary}
+                />
+              </TouchableOpacity>
+              <View>
+                <Text style={styles.finalReviewLabel}>REVIEW & SEND</Text>
+                <Text style={styles.appName}>SOS Alert</Text>
+              </View>
+            </View>
+            <View style={styles.networkStatus}>
+              <MaterialIcons
+                name={isOnline ? "wifi" : "wifi-off"}
+                size={wp('4%')}
+                color={isOnline ? "#10B981" : "#F59E0B"}
+              />
+              <Text style={[styles.networkStatusText, { color: isOnline ? "#10B981" : "#F59E0B" }]}>
+                {isOnline ? 'Online' : 'Offline'}
+              </Text>
+            </View>
+          </View>
+        </BlurView>
+      ) : (
+        <View style={[styles.header, styles.androidHeader]}>
+          <View style={styles.headerContent}>
+            <View style={styles.headerLeft}>
+              <TouchableOpacity style={styles.backButton} onPress={handleBack}>
+                <MaterialIcons
+                  name="arrow-back"
+                  size={wp('5%')}
+                  color={Colors.textPrimary}
+                />
+              </TouchableOpacity>
+              <View>
+                <Text style={styles.finalReviewLabel}>REVIEW & SEND</Text>
+                <Text style={styles.appName}>SOS Alert</Text>
+              </View>
+            </View>
+            <View style={styles.networkStatus}>
+              <MaterialIcons
+                name={isOnline ? "wifi" : "wifi-off"}
+                size={wp('4%')}
+                color={isOnline ? "#10B981" : "#F59E0B"}
+              />
+              <Text style={[styles.networkStatusText, { color: isOnline ? "#10B981" : "#F59E0B" }]}>
+                {isOnline ? 'Online' : 'Offline'}
+              </Text>
+            </View>
           </View>
         </View>
-      </View>
+      )}
 
-      {/* Scrollable Content */}
+      {/* Main Content */}
       <ScrollView 
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         {/* Emergency Type Card */}
-        <View style={[styles.emergencyCard, { backgroundColor: emergency.bgColor }]}>
+        <View style={[styles.emergencyCard, { backgroundColor: emergency.lightColor }]}>
           <View style={styles.emergencyCardContent}>
+            <View style={[styles.emergencyIcon, { backgroundColor: Colors.white }]}>
+              <MaterialIcons
+                name={emergency.icon}
+                size={wp('7%')}
+                color={emergency.color}
+              />
+            </View>
             <View style={styles.emergencyTextContainer}>
-              <Text style={styles.emergencyTypeLabel}>Sub-Emergency Type</Text>
+              <Text style={styles.emergencyTypeLabel}>{emergency.type.toUpperCase()}</Text>
               <Text style={styles.emergencySubType}>{emergency.subType}</Text>
-              <Text style={styles.emergencyCategory}>{emergency.type} Category</Text>
             </View>
           </View>
         </View>
 
-        {/* Location and ID Cards */}
-        <View style={styles.infoGrid}>
-          {/* Location Card */}
-          <View style={styles.infoCard}>
-            <View style={styles.infoHeader}>
+        {/* Location Information */}
+        <View style={styles.locationContainer}>
+          <View style={styles.locationHeader}>
+            <Text style={styles.locationTitle}>Your Location</Text>
+            <TouchableOpacity 
+              onPress={handleRefreshLocation}
+              disabled={!isOnline || isLoading}
+              style={styles.refreshLocationButton}
+            >
               <MaterialIcons
-                name="near-me"
-                size={wp('5%')}
-                color={Colors.textTertiary}
+                name="refresh"
+                size={wp('4%')}
+                color={isOnline ? Colors.accentRed : Colors.neutral[400]}
+                style={isLoading ? styles.refreshSpinning : undefined}
               />
-              <Text style={styles.infoLabel}>Location</Text>
-            </View>
-            <Text style={styles.coordinate}>27.717° N</Text>
-            <Text style={styles.coordinate}>85.324° E</Text>
-            <View style={styles.gpsStatus}>
-              <View style={styles.gpsDot} />
-              <Text style={styles.gpsText}>GPS Locked (&lt; 5m)</Text>
-            </View>
+              <Text style={[styles.refreshText, { color: isOnline ? Colors.accentRed : Colors.neutral[400] }]}>
+                Refresh
+              </Text>
+            </TouchableOpacity>
           </View>
+          
+          <View style={styles.locationCard}>
+            <View style={styles.locationTopRow}>
+              <View style={styles.locationAddressContainer}>
+                <MaterialIcons
+                  name={showCoordinates ? "gps-fixed" : "location-on"}
+                  size={wp('5%')}
+                  color={showCoordinates ? "#F59E0B" : Colors.accentRed}
+                  style={styles.locationIcon}
+                />
+                <View style={styles.locationTextContainer}>
+                  <Text style={styles.locationArea}>
+                    {isLoading ? 'Getting location...' : 
+                     showCoordinates ? 'GPS Coordinates' : currentLocation?.area || 'Unknown Area'}
+                  </Text>
+                  <Text style={styles.locationAddress}>
+                    {isLoading ? 'Please wait...' : 
+                     showCoordinates ? 
+                       `${currentLocation?.latitude.toFixed(6)}°, ${currentLocation?.longitude.toFixed(6)}°` : 
+                       currentLocation?.address || 'Location unknown'}
+                  </Text>
+                </View>
+              </View>
+              <View style={[
+                styles.accuracyBadge,
+                { backgroundColor: locationAccuracy === 'High Accuracy' ? '#ECFDF5' : 
+                                 locationAccuracy === 'Good' ? '#F0F9FF' :
+                                 locationAccuracy === 'Approximate' ? '#FEFCE8' : '#FEF2F2' }
+              ]}>
+                <MaterialIcons
+                  name={showCoordinates ? "warning" : "gps-fixed"}
+                  size={wp('3.5%')}
+                  color={showCoordinates ? "#F59E0B" : "#059669"}
+                />
+                <Text style={[
+                  styles.accuracyText,
+                  { color: showCoordinates ? "#F59E0B" : "#059669" }
+                ]}>
+                  {showCoordinates ? 'Coordinates' : locationAccuracy}
+                </Text>
+              </View>
+            </View>
 
-          {/* ID Card */}
-          <View style={styles.infoCard}>
-            <View style={styles.infoHeader}>
+            <View style={styles.coordinatesSection}>
+              <View style={styles.coordinateRow}>
+                <View style={styles.coordinateLabelContainer}>
+                  <MaterialIcons
+                    name="north"
+                    size={wp('3.5%')}
+                    color={Colors.neutral[500]}
+                  />
+                  <Text style={styles.coordinateLabel}>Latitude</Text>
+                </View>
+                <Text style={styles.coordinateValue}>
+                  {isLoading ? '...' : currentLocation?.latitude.toFixed(6) || '27.6710'}°
+                </Text>
+              </View>
+              
+              <View style={styles.coordinateDivider} />
+              
+              <View style={styles.coordinateRow}>
+                <View style={styles.coordinateLabelContainer}>
+                  <MaterialIcons
+                    name="east"
+                    size={wp('3.5%')}
+                    color={Colors.neutral[500]}
+                  />
+                  <Text style={styles.coordinateLabel}>Longitude</Text>
+                </View>
+                <Text style={styles.coordinateValue}>
+                  {isLoading ? '...' : currentLocation?.longitude.toFixed(6) || '85.3240'}°
+                </Text>
+              </View>
+
+              <View style={styles.coordinateDivider} />
+              
+              <View style={styles.coordinateRow}>
+                <View style={styles.coordinateLabelContainer}>
+                  <MaterialIcons
+                    name="history"
+                    size={wp('3.5%')}
+                    color={Colors.neutral[500]}
+                  />
+                  <Text style={styles.coordinateLabel}>Last Updated</Text>
+                </View>
+                <Text style={styles.coordinateValue}>
+                  {lastUpdated || 'Just now'}
+                </Text>
+              </View>
+            </View>
+
+            {showCoordinates && (
+              <View style={styles.coordinatesWarning}>
+                <MaterialIcons
+                  name="info"
+                  size={wp('4%')}
+                  color="#F59E0B"
+                />
+                <Text style={styles.coordinatesWarningText}>
+                  Showing GPS coordinates due to low location accuracy or significant distance from cached location
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* SMS Message Preview */}
+        <View style={styles.smsContainer}>
+          <Text style={styles.smsTitle}>SMS Message</Text>
+          <View style={styles.smsCard}>
+            <View style={styles.smsHeader}>
               <MaterialIcons
-                name="fingerprint"
-                size={wp('5%')}
-                color={Colors.textTertiary}
+                name="sms"
+                size={wp('4.5%')}
+                color={Colors.neutral[500]}
               />
-              <Text style={styles.infoLabel}>ID & Status</Text>
+              <Text style={styles.smsHeaderText}>Emergency Alert</Text>
             </View>
-            <Text style={styles.userId}>USR-928X</Text>
-            <Text style={styles.statusText}>Battery: 42%</Text>
-            <Text style={styles.statusText}>Storage: Encrypted</Text>
+            <View style={styles.smsMessageContainer}>
+              <Text style={styles.smsMessageLabel}>Encoded Message:</Text>
+              <View style={styles.smsMessageBox}>
+                <Text style={styles.smsMessageText} selectable={true}>
+                  {smsMessage || 'Generating emergency alert...'}
+                </Text>
+              </View>
+              <Text style={styles.smsHint}>
+                This message will be sent to emergency services via SMS. No internet required.
+              </Text>
+            </View>
           </View>
         </View>
 
-        {/* Generated Message Payload */}
-        <View style={styles.payloadContainer}>
-          <View style={styles.payloadHeader}>
-            <Text style={styles.payloadLabel}>Generated Message Payload</Text>
-            <MaterialIcons
-              name="lock"
-              size={wp('4%')}
-              color={Colors.textTertiary}
-            />
-          </View>
-          <View style={styles.payloadCode}>
-            <Text style={styles.codeText}>
-              <Text style={styles.codeRed}>SOS:MED:HRT</Text>
-              //LOC:27.71,85.32//T:140522//BAT:42//UID:928X//V:2.1
-            </Text>
-          </View>
-          <Text style={styles.payloadNote}>
-            This compact string ensures delivery over 2G/SMS.
-          </Text>
-        </View>
-
-        {/* Dual-Dispatch Target */}
+        {/* Dual Dispatch */}
         <View style={styles.dispatchContainer}>
-          <Text style={styles.dispatchLabel}>Dual-Dispatch Target</Text>
-          <View style={styles.dispatchGrid}>
-            <View style={[styles.dispatchCard, { backgroundColor: Colors.police.light }]}>
-              <MaterialIcons
-                name="local-police"
-                size={wp('6%')}
-                color={Colors.police.icon}
-              />
-              <View style={styles.dispatchText}>
-                <Text style={styles.dispatchTitle}>Official</Text>
-                <Text style={styles.dispatchSubtitle}>Police Ctrl</Text>
+          <Text style={styles.dispatchTitle}>Alert Will Be Sent To</Text>
+          <View style={styles.dispatchCards}>
+            <View style={[styles.dispatchCard, { backgroundColor: Colors.surfaceLight }]}>
+              <View style={styles.dispatchIconContainer}>
+                <MaterialIcons
+                  name="local-police"
+                  size={wp('6%')}
+                  color="#2563EB"
+                />
+              </View>
+              <View style={styles.dispatchTextContainer}>
+                <Text style={styles.dispatchName}>Emergency Services</Text>
+                <Text style={styles.dispatchDescription}>
+                  {getEmergencyNumber(emergencyTypeId)} • Nearest authorities
+                </Text>
               </View>
             </View>
-            <View style={[styles.dispatchCard, { backgroundColor: Colors.fire.light }]}>
-              <MaterialIcons
-                name="diversity-1"
-                size={wp('6%')}
-                color={Colors.fire.icon}
-              />
-              <View style={styles.dispatchText}>
-                <Text style={styles.dispatchTitle}>Guardians</Text>
-                <Text style={styles.dispatchSubtitle}>3 Nearby</Text>
+            <View style={[styles.dispatchCard, { backgroundColor: Colors.surfaceLight }]}>
+              <View style={styles.dispatchIconContainer}>
+                <MaterialIcons
+                  name="group"
+                  size={wp('6%')}
+                  color="#059669"
+                />
+              </View>
+              <View style={styles.dispatchTextContainer}>
+                <Text style={styles.dispatchName}>Guardians Nearby</Text>
+                <Text style={styles.dispatchDescription}>
+                  Community responders within 500m radius
+                </Text>
               </View>
             </View>
           </View>
+        </View>
+
+        {/* Information Note */}
+        <View style={styles.noteContainer}>
+          <MaterialIcons
+            name="info"
+            size={wp('4.5%')}
+            color={Colors.neutral[500]}
+          />
+          <Text style={styles.noteText}>
+            Your alert includes exact location coordinates and emergency type. 
+            Response typically takes 2-5 minutes. Emergency services will receive this alert even without internet.
+          </Text>
         </View>
       </ScrollView>
 
-      {/* Sticky Bottom Action Area */}
-      <View style={styles.bottomActionArea}>
-        {/* Send SOS Button */}
+      {/* Bottom Action Area */}
+      <View style={styles.bottomContainer}>
+        {/* Countdown Timer */}
+        {countdown > 0 && (
+          <View style={styles.countdownContainer}>
+          </View>
+        )}
+
+        {/* SMS Send Button */}
         <TouchableOpacity
-          style={styles.sendSOSButton}
+          style={[styles.sendSOSButton, countdown === 0 && styles.sendSOSButtonActive]}
           onPress={handleSendSOS}
+          disabled={countdown > 0 || isLoading || !smsMessage}
           activeOpacity={0.9}
         >
-          <MaterialIcons
-            name="broadcast-on-personal"
-            size={wp('7%')}
-            color={Colors.white}
-          />
-          <Text style={styles.sendSOSText}>SEND SOS NOW</Text>
+          <View style={styles.sendSOSButtonInner}>
+            <MaterialIcons
+              name="send"
+              size={wp('6%')}
+              color={Colors.white}
+              style={styles.sendIcon}
+            />
+            <Text style={styles.sendSOSText}>
+              {isLoading ? 'Preparing alert...' : 
+               countdown > 0 ? `Review the details... (${countdown})` : 'SEND SMS ALERT'}
+            </Text>
+          </View>
         </TouchableOpacity>
 
-        {/* Edit Details Button */}
-        <TouchableOpacity style={styles.editButton} onPress={handleEdit}>
-          <MaterialIcons
-            name="edit"
-            size={wp('4%')}
-            color={Colors.textTertiary}
-          />
-          <Text style={styles.editButtonText}>Edit Details</Text>
+        <TouchableOpacity
+          style={styles.cancelButton}
+          onPress={handleCancel}
+        >
+          <Text style={styles.cancelButtonText}>Cancel</Text>
         </TouchableOpacity>
-
-        {/* Home Indicator */}
-        <View style={styles.homeIndicator} />
       </View>
     </SafeAreaView>
   );
@@ -244,302 +609,440 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.backgroundLight,
   },
-  statusBarSpacer: {
-    height: hp('3%'),
-    backgroundColor: Colors.backgroundLight,
-  },
   header: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    paddingTop: Platform.OS === 'ios' ? 56 : 20,
+    paddingBottom: 8,
     paddingHorizontal: wp('6%'),
-    paddingBottom: hp('2%'),
-    backgroundColor: Colors.backgroundLight,
+    overflow: 'hidden',
   },
-  offlineIndicator: {
+  androidHeader: {
+    backgroundColor: Colors.backgroundLight + 'CC',
+  },
+  headerContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: wp('50%'),
-    paddingHorizontal: wp('3%'),
-    paddingVertical: hp('0.8%'),
-    marginBottom: hp('2%'),
+    justifyContent: 'space-between',
   },
-  offlineText: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('3%'),
-    color: Colors.accentRed,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginLeft: wp('1.5%'),
-  },
-  titleContainer: {
+  headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: wp('3%'),
   },
   backButton: {
-    marginRight: wp('3%'),
-  },
-  titleContent: {
-    flex: 1,
+    width: wp('8%'),
+    height: wp('8%'),
+    borderRadius: wp('4%'),
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceLight,
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
   },
   finalReviewLabel: {
+    fontSize: wp('2.8%'),
     fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('3%'),
-    color: Colors.textTertiary,
+    color: Colors.accentRed,
     textTransform: 'uppercase',
     letterSpacing: 1,
-    marginBottom: hp('0.5%'),
   },
-  title: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('7%'),
+  appName: {
+    fontSize: wp('5%'),
+    fontFamily: 'PublicSans_800ExtraBold',
     color: Colors.textPrimary,
-    lineHeight: hp('4.5%'),
+    letterSpacing: -0.3,
+    lineHeight: wp('5.5%'),
+  },
+  networkStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceLight,
+    paddingHorizontal: wp('2.5%'),
+    paddingVertical: hp('0.8%'),
+    borderRadius: wp('2%'),
+    gap: wp('1%'),
+    borderWidth: 1,
+    borderColor: Colors.neutral[200],
+  },
+  networkStatusText: {
+    fontSize: wp('2.8%'),
+    fontFamily: 'PublicSans_600SemiBold',
   },
   scrollView: {
     flex: 1,
+    marginTop: Platform.OS === 'ios' ? 100 : 80,
   },
   scrollContent: {
     paddingHorizontal: wp('6%'),
-    paddingBottom: hp('25%'),
+    paddingBottom: hp('30%'),
   },
   emergencyCard: {
-    borderRadius: wp('6%'),
+    borderRadius: wp('5%'),
     padding: wp('5%'),
-    marginBottom: hp('3%'),
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
+    marginBottom: hp('4%'),
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
   },
   emergencyCardContent: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: wp('4%'),
   },
   emergencyIcon: {
-    width: wp('14%'),
-    height: wp('14%'),
-    borderRadius: wp('4%'),
+    width: wp('12%'),
+    height: wp('12%'),
+    borderRadius: wp('6%'),
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: wp('4%'),
   },
   emergencyTextContainer: {
     flex: 1,
   },
   emergencyTypeLabel: {
+    fontSize: wp('2.8%'),
     fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('3%'),
-    color: Colors.accentRed,
+    color: Colors.neutral[500],
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.8,
     marginBottom: hp('0.5%'),
   },
   emergencySubType: {
-    fontFamily: 'PublicSans_700Bold',
     fontSize: wp('5%'),
+    fontFamily: 'PublicSans_700Bold',
     color: Colors.textPrimary,
-    marginBottom: hp('0.5%'),
+    marginBottom: hp('1%'),
   },
-  emergencyCategory: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('3.5%'),
-    color: Colors.textSecondary,
+  locationContainer: {
+    marginBottom: hp('4%'),
   },
-  infoGrid: {
-    flexDirection: 'row',
-    gap: wp('3%'),
-    marginBottom: hp('3%'),
-  },
-  infoCard: {
-    flex: 1,
-    backgroundColor: Colors.white,
-    borderRadius: wp('4%'),
-    padding: wp('4%'),
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  infoHeader: {
+  locationHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: hp('1.5%'),
-    gap: wp('2%'),
   },
-  infoLabel: {
+  locationTitle: {
+    fontSize: wp('4%'),
     fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('2.8%'),
-    color: Colors.textTertiary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  coordinate: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('3.5%'),
     color: Colors.textPrimary,
-    marginBottom: hp('0.5%'),
   },
-  gpsStatus: {
+  refreshLocationButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: hp('0.5%'),
+    paddingHorizontal: wp('3%'),
+    paddingVertical: hp('0.8%'),
+    borderRadius: wp('2%'),
+    backgroundColor: Colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: Colors.neutral[200],
     gap: wp('1%'),
   },
-  gpsDot: {
-    width: wp('1%'),
-    height: wp('1%'),
-    borderRadius: wp('0.5%'),
-    backgroundColor: Colors.success,
+  refreshText: {
+    fontSize: wp('2.8%'),
+    fontFamily: 'PublicSans_600SemiBold',
   },
-  gpsText: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('2.5%'),
-    color: Colors.success,
+  refreshSpinning: {
+    transform: [{ rotate: '360deg' }],
   },
-  userId: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('3.5%'),
-    color: Colors.textPrimary,
-    marginBottom: hp('0.5%'),
-  },
-  statusText: {
-    fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('2.5%'),
-    color: Colors.textSecondary,
-  },
-  payloadContainer: {
+  locationCard: {
     backgroundColor: Colors.surfaceLight,
+    borderRadius: wp('5%'),
+    padding: wp('5%'),
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  locationTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: hp('3%'),
+  },
+  locationAddressContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: wp('2.5%'),
+    flex: 1,
+  },
+  locationIcon: {
+    marginTop: hp('0.3%'),
+  },
+  locationTextContainer: {
+    flex: 1,
+  },
+  locationArea: {
+    fontSize: wp('3.5%'),
+    fontFamily: 'PublicSans_600SemiBold',
+    color: Colors.neutral[600],
+    marginBottom: hp('0.3%'),
+  },
+  locationAddress: {
+    fontSize: wp('4%'),
+    fontFamily: 'PublicSans_700Bold',
+    color: Colors.textPrimary,
+    lineHeight: hp('2.5%'),
+  },
+  accuracyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: wp('2.5%'),
+    paddingVertical: hp('0.6%'),
+    borderRadius: wp('2%'),
+    gap: wp('1%'),
+  },
+  accuracyText: {
+    fontSize: wp('2.8%'),
+    fontFamily: 'PublicSans_600SemiBold',
+  },
+  coordinatesSection: {
+    backgroundColor: '#F8FAFC',
     borderRadius: wp('4%'),
     padding: wp('4%'),
     marginBottom: hp('3%'),
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
   },
-  payloadHeader: {
+  coordinateRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: hp('2%'),
+    justifyContent: 'space-between',
+    marginVertical: hp('0.5%'),
   },
-  payloadLabel: {
+  coordinateLabelContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: wp('1.5%'),
+  },
+  coordinateLabel: {
+    fontSize: wp('3.2%'),
+    fontFamily: 'PublicSans_500Medium',
+    color: Colors.neutral[600],
+  },
+  coordinateValue: {
+    fontSize: wp('3.8%'),
     fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('2.8%'),
-    color: Colors.textTertiary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    color: Colors.textPrimary,
+    letterSpacing: 0.3,
   },
-  payloadCode: {
-    backgroundColor: Colors.white,
+  coordinateDivider: {
+    height: 1,
+    backgroundColor: Colors.neutral[200],
+    marginVertical: hp('1%'),
+  },
+  coordinatesWarning: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#FEFCE8',
     borderRadius: wp('3%'),
     padding: wp('3%'),
+    gap: wp('2%'),
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: '#FDE68A',
   },
-  codeText: {
+  coordinatesWarningText: {
+    flex: 1,
+    fontSize: wp('2.8%'),
     fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('3%'),
-    color: Colors.textSecondary,
+    color: '#92400E',
+    lineHeight: hp('2.2%'),
   },
-  codeRed: {
-    color: Colors.accentRed,
+  smsContainer: {
+    marginBottom: hp('4%'),
+  },
+  smsTitle: {
+    fontSize: wp('4%'),
     fontFamily: 'PublicSans_700Bold',
+    color: Colors.textPrimary,
+    marginBottom: hp('1.5%'),
   },
-  payloadNote: {
-    fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('2.5%'),
-    color: Colors.textTertiary,
-    textAlign: 'center',
+  smsCard: {
+    backgroundColor: Colors.surfaceLight,
+    borderRadius: wp('5%'),
+    padding: wp('5%'),
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  smsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: hp('2%'),
+    gap: wp('2%'),
+  },
+  smsHeaderText: {
+    fontSize: wp('3.5%'),
+    fontFamily: 'PublicSans_600SemiBold',
+    color: Colors.neutral[600],
+  },
+  smsMessageContainer: {
     marginTop: hp('1%'),
   },
-  dispatchContainer: {
-    marginBottom: hp('3%'),
-  },
-  dispatchLabel: {
-    fontFamily: 'PublicSans_700Bold',
+  smsMessageLabel: {
     fontSize: wp('3%'),
-    color: Colors.textTertiary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: hp('1.5%'),
-    paddingLeft: wp('1%'),
+    fontFamily: 'PublicSans_500Medium',
+    color: Colors.neutral[500],
+    marginBottom: hp('1%'),
   },
-  dispatchGrid: {
-    flexDirection: 'row',
+  smsMessageBox: {
+    backgroundColor: Colors.white,
+    borderRadius: wp('3%'),
+    padding: wp('4%'),
+    borderWidth: 1,
+    borderColor: Colors.neutral[200],
+    marginBottom: hp('1%'),
+  },
+  smsMessageText: {
+    fontSize: wp('3.2%'),
+    fontFamily: 'PublicSans_500Medium',
+    color: Colors.textPrimary,
+    lineHeight: hp('2.5%'),
+  },
+  smsHint: {
+    fontSize: wp('2.8%'),
+    fontFamily: 'PublicSans_400Regular',
+    color: Colors.neutral[500],
+    fontStyle: 'italic',
+  },
+  dispatchContainer: {
+    marginBottom: hp('4%'),
+  },
+  dispatchTitle: {
+    fontSize: wp('4%'),
+    fontFamily: 'PublicSans_700Bold',
+    color: Colors.textPrimary,
+    marginBottom: hp('1.5%'),
+  },
+  dispatchCards: {
     gap: wp('3%'),
   },
   dispatchCard: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: wp('3%'),
-    padding: wp('3%'),
-    gap: wp('2%'),
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderRadius: wp('5%'),
+    padding: wp('4%'),
+    gap: wp('3%'),
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  dispatchText: {
+  dispatchIconContainer: {
+    width: wp('10%'),
+    height: wp('10%'),
+    borderRadius: wp('5%'),
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dispatchTextContainer: {
     flex: 1,
   },
-  dispatchTitle: {
-    fontFamily: 'PublicSans_700Bold',
+  dispatchName: {
     fontSize: wp('3.5%'),
+    fontFamily: 'PublicSans_700Bold',
     color: Colors.textPrimary,
+    marginBottom: hp('0.3%'),
   },
-  dispatchSubtitle: {
+  dispatchDescription: {
+    fontSize: wp('2.8%'),
     fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('2.5%'),
-    color: Colors.textSecondary,
+    color: Colors.neutral[500],
   },
-  bottomActionArea: {
+  noteContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: Colors.surfaceLight,
+    borderRadius: wp('4%'),
+    padding: wp('4%'),
+    gap: wp('3%'),
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  noteText: {
+    flex: 1,
+    fontSize: wp('3%'),
+    fontFamily: 'PublicSans_400Regular',
+    color: Colors.neutral[600],
+    lineHeight: hp('2.2%'),
+  },
+  bottomContainer: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    padding: wp('6%'),
-    paddingBottom: hp('2%'),
     backgroundColor: Colors.backgroundLight,
     borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
+    borderTopColor: Colors.neutral[200],
+    paddingHorizontal: wp('6%'),
+    paddingTop: hp('2%'),
+    paddingBottom: Platform.OS === 'ios' ? hp('4%') : hp('2%'),
   },
-  sendSOSButton: {
-    width: '100%',
-    backgroundColor: Colors.accentRed,
-    borderRadius: wp('4%'),
-    paddingVertical: hp('3%'),
+  countdownContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: wp('3%'),
+    marginBottom: hp('1.5%'),
+    gap: wp('1%'),
+  },
+  countdownText: {
+    fontSize: wp('3%'),
+    fontFamily: 'PublicSans_500Medium',
+    color: Colors.accentRed,
+  },
+  sendSOSButton: {
+    backgroundColor: Colors.neutral[300],
+    borderRadius: wp('4%'),
+    marginBottom: hp('2%'),
+    overflow: 'hidden',
+  },
+  sendSOSButtonActive: {
+    backgroundColor: Colors.accentRed,
     shadowColor: Colors.accentRed,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
-    marginBottom: hp('2%'),
+    shadowRadius: 10,
+    elevation: 8,
   },
-  sendSOSText: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('4.5%'),
-    color: Colors.white,
-    letterSpacing: 0.5,
-  },
-  editButton: {
+  sendSOSButtonInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: wp('1%'),
+    paddingVertical: hp('2.5%'),
+    gap: wp('3%'),
+  },
+  sendIcon: {
+    marginBottom: -hp('0.3%'),
+  },
+  sendSOSText: {
+    fontSize: wp('4%'),
+    fontFamily: 'PublicSans_700Bold',
+    color: Colors.white,
+    letterSpacing: 0.5,
+  },
+  cancelButton: {
+    alignItems: 'center',
     paddingVertical: hp('1%'),
   },
-  editButtonText: {
+  cancelButtonText: {
+    fontSize: wp('3.2%'),
     fontFamily: 'PublicSans_600SemiBold',
-    fontSize: wp('3.5%'),
-    color: Colors.textTertiary,
-  },
-  homeIndicator: {
-    width: wp('32%'),
-    height: hp('0.4%'),
-    backgroundColor: Colors.borderLight,
-    borderRadius: wp('0.2%'),
-    alignSelf: 'center',
-    marginTop: hp('2%'),
+    color: Colors.neutral[500],
   },
 });
 

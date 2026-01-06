@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "expo-app",
-    "slug": "expo-app",
+    "name": "Bachau Emergency",
+    "slug": "bachau-emergency",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "com.supabase",
+    "scheme": "com.bachau",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": false,
     "splash": {
@@ -15,29 +15,39 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.expo.expo-app"
+      "bundleIdentifier": "com.bachau.emergency",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Bachau needs your location to show you on the map and send help during emergencies",
+        "NSLocationAlwaysUsageDescription": "Bachau needs your location to provide accurate emergency assistance even when the app is in background",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Bachau needs your location to provide accurate emergency assistance."
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "com.yourcompany.bachau"
-    },
-    "web": {
-      "bundler": "metro",
-      "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "package": "com.bachau.emergency",
+      "permissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.INTERNET"
+      ]
     },
     "plugins": [
       "expo-router",
       [
-        "expo-splash-screen",
+        "expo-location",
         {
-          "image": "./assets/images/splash.png",
-          "imageWidth": 200,
-          "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "locationAlwaysAndWhenInUsePermission": "Allow Bachau to access your location for emergency services."
+        }
+      ],
+      [
+        "@rnmapbox/maps",
+        {
+          "RNMapboxMapsImpl": "mapbox",
+          "RNMapboxMapsDownloadToken": "sk.YOUR_SECRET_DOWNLOAD_TOKEN_HERE"
         }
       ]
     ],

@@ -44,15 +44,31 @@ const SelectTypeScreen = () => {
       iconColor: '#3B82F6',
       iconBg: '#EFF6FF',
     },
+        {
+      id: 'organization',
+      title: 'Organization',
+      description: 'We are a verified NGO or emergency service provider.',
+      icon: 'apartment',
+      iconColor: '#f63b86ff',
+      iconBg: '#ffeff0ff',
+    },
   ];
 
-  const handleContinue = () => {
+const handleContinue = () => {
   if (selectedType === 'citizen') {
     router.push('/(auth)/(profile-forms)/civilian');
-  } else {
-    // For other user types, you can handle differently
-    // For now, just go to main
-    router.push('/(offline)/emergency-type');
+  } else if (selectedType === 'organization') {
+    router.push('/(auth)/(profile-forms)/organization');
+  } 
+   else if (selectedType === 'guardian') {
+    router.push('/(auth)/(profile-forms)/guardian');
+  } 
+   else if (selectedType === 'volunteer') {
+    router.push('/(auth)/(profile-forms)/volunteer-kyc');
+  }
+  else {
+    // For guardian/volunteer, you can add other routes later
+    router.push('/(online)/home');
   }
 };
 
@@ -182,7 +198,7 @@ const SelectTypeScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#fff',
   },
   statusBarSpacer: {
     height: hp('3%'),

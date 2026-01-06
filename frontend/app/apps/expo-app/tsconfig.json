@@ -3,8 +3,11 @@
   "compilerOptions": {
     "strict": true,
     "moduleResolution": "bundler",
-    "paths": {},
-    "tsBuildInfoFile": "node_modules/.cache/tsbuildinfo.json"
+    "paths": {
+      "@rnmapbox/maps": ["../../node_modules/@rnmapbox/maps"]
+    },
+    "tsBuildInfoFile": "node_modules/.cache/tsbuildinfo.json",
+    
   },
   "include": [
     "**/*.ts",
@@ -14,5 +17,6 @@
     "nativewind-env.d.ts",
     "../../packages/features/account/src/lib/hooks/use-update-password.ts",
     "../../packages/features/account/src/components/update-password-form.tsx"
-  ]
+  ],
+  
 }
