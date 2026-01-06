@@ -1,3 +1,5 @@
+// @ts-nocheck
+
 import React, { useState } from 'react';
 import {
   View,
@@ -73,14 +75,17 @@ const SignInScreen = () => {
             {/* Top Section */}
             <View style={styles.topSection}>
               {/* Offline Mode Indicator */}
-              <View style={styles.offlineIndicator}>
-                <MaterialIcons
-                  name="wifi-off"
-                  size={wp('4.5%')}
-                  color="#16a34a"
-                />
-                <Text style={styles.offlineText}>Offline Ready</Text>
-              </View>
+          <View 
+              style={styles.offlineIndicator}
+              onTouchEnd={() => router.push('/(offline)/emergency-type')}
+            >
+              <MaterialIcons
+                name="wifi-off"
+                size={wp('4.5%')}
+                color="#16a34a"
+              />
+              <Text style={styles.offlineText}>Offline Ready</Text>
+            </View>
 
               {/* Logo */}
               <View style={styles.logoContainer}>

@@ -1,0 +1,191 @@
+from typing import Optional
+from fastapi import APIRouter, Form, File, UploadFile, HTTPException, Depends
+from fastapi.security import HTTPBearer
+from sqlalchemy.orm import Session
+from model.user import PhoneVerification, BasicInfo
+from services.user_service import UserService
+from core.database import get_db
+from core.auth import get_current_user
+from model.database_models import User
+import os
+import uuid
+import shutil
+
+router = APIRouter()
+security = HTTPBearer()
+
+# Create uploads directory if it doesn't exist
+UPLOAD_DIR = "uploads"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+async def save_uploaded_file(file: UploadFile, directory: str) -> str:
+    """Save uploaded file and return the file path"""
+    # Create directory if it doesn't exist
+    full_dir = os.path.join(UPLOAD_DIR, directory)
+    os.makedirs(full_dir, exist_ok=True)
+    
+    # Generate unique filename
+    file_extension = file.filename.split('.')[-1] if '.' in file.filename else ''
+    unique_filename = f"{uuid.uuid4()}.{file_extension}"
+    file_path = os.path.join(full_dir, unique_filename)
+    
+    # Save file
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+    
+    return file_path
+
+@router.post("/register/step1")
+async def register_step1(data: PhoneVerification, db: Session = Depends(get_db)):
+    """Step 1: Phone number verification"""
+    try:
+        # Simple OTP validation (in production, use real OTP service)
+        if data.otp != 1234:
+            raise HTTPException(status_code=400, detail="Invalid OTP")
+        
+        session_id = UserService.create_registration_session(data.phone_number, db)
+        
+        return {
+            "message": "Phone number verified successfully",
+            "session_id": session_id,
+            "next_step": 2
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@router.post("/register/step2")
+async def register_step2(
+        session_id: str = Form(...),
+        name: str = Form(...),
+        age: int = Form(...),
+        email: str = Form(...),
+        nid: Optional[str] = Form(None),
+        db: Session = Depends(get_db)
+):
+    try:
+        # Validate data using Pydantic model
+        basic_info = BasicInfo(
+            name=name,
+            age=age,
+            email=email,
+            nid=nid
+        )
+        
+        UserService.update_registration_step2(
+            session_id, name, age, email, nid or "", db
+        )
+        
+        return {
+            "message": "Basic information saved successfully",
+            "session_id": session_id,
+            "next_step": 3
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Validation error: {str(e)}")
+
+@router.post("/register/step3")
+async def register_step3(
+        session_id: str = Form(...),
+        user_photo: UploadFile = File(...),
+        citizenship_photo_front: UploadFile = File(...),
+        citizenship_photo_back: UploadFile = File(...),
+        db: Session = Depends(get_db)
+):
+    """Step 3: Photo uploads and account completion"""
+    try:
+        # Validate image types
+        allowed_types = ["image/jpeg", "image/png", "image/jpg"]
+        
+        for photo, field_name in [
+            (user_photo, "user_photo"),
+            (citizenship_photo_front, "citizenship_photo_front"),
+            (citizenship_photo_back, "citizenship_photo_back")
+        ]:
+            if photo.content_type not in allowed_types:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{field_name} must be a JPEG or PNG image"
+                )
+        
+        # Save uploaded files
+        user_photo_path = await save_uploaded_file(user_photo, "user_photos")
+        citizenship_front_path = await save_uploaded_file(citizenship_photo_front, "citizenship")
+        citizenship_back_path = await save_uploaded_file(citizenship_photo_back, "citizenship")
+        
+        # Update registration session
+        UserService.update_registration_step3(
+            session_id, user_photo_path, citizenship_front_path, citizenship_back_path, db
+        )
+        
+        # Complete registration and create user
+        user = UserService.complete_user_registration(session_id, db)
+        
+        # Create access token
+        access_token = UserService.create_user_token(user)
+        
+        return {
+            "message": "Registration completed successfully",
+            "access_token": access_token,
+            "token_type": "bearer",
+            "user": {
+                "id": user.id,
+                "name": user.name,
+                "email": user.email,
+                "phone_number": user.phone_number,
+                "role": user.role.value
+            }
+        }
+        
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Registration failed: {str(e)}")
+
+@router.post("/login")
+async def login(
+        phone_number: str = Form(...),
+        otp: int = Form(...),
+        db: Session = Depends(get_db)
+):
+    """User login with OTP"""
+    try:
+        # Simple OTP validation (in production, use real OTP service)
+        if otp != 1234:
+            raise HTTPException(status_code=400, detail="Invalid OTP")
+        
+        user = UserService.authenticate_user_by_phone(phone_number, db)
+        if not user:
+            raise HTTPException(status_code=401, detail="User not found")
+        
+        access_token = UserService.create_user_token(user)
+        
+        return {
+            "access_token": access_token,
+            "token_type": "bearer",
+            "user": {
+                "id": user.id,
+                "name": user.name,
+                "email": user.email,
+                "phone_number": user.phone_number,
+                "role": user.role.value
+            }
+        }
+        
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@router.get("/profile")
+async def get_user_profile(current_user: User = Depends(get_current_user)):
+    """Get current user profile"""
+    return {
+        "id": current_user.id,
+        "name": current_user.name,
+        "email": current_user.email,
+        "phone_number": current_user.phone_number,
+        "age": current_user.age,
+        "role": current_user.role.value,
+        "is_verified": current_user.is_verified,
+        "created_at": current_user.created_at
+    }

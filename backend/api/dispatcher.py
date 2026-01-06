@@ -1,9 +1,64 @@
-from fastapi import APIRouter
-from services.dispatcher import INCIDENTS
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from services.incident_service import IncidentService
+from core.database import get_db
+from core.auth import get_current_user
+from model.database_models import User, UserRole
 
 router = APIRouter()
 
 @router.get("/incidents")
-def list_incidents():
+def list_incidents(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Get all incidents (requires authentication)"""
+    
+    # Only dispatchers and admins can view all incidents
+    if current_user.role in [UserRole.DISPATCHER, UserRole.ADMIN]:
+        incidents = IncidentService.get_all_incidents(db)
+    elif current_user.role == UserRole.GUARDIAN:
+        # Guardians can see active incidents
+        incidents = IncidentService.get_active_incidents(db)
+    else:
+        # Regular users can only see their own incidents
+        incidents = IncidentService.get_incidents_for_user(current_user.id, db)
+    
+    return [
+        {
+            "id": incident.id,
+            "external_id": incident.external_id,
+            "type": incident.type.value,
+            "latitude": incident.latitude,
+            "longitude": incident.longitude,
+            "source": incident.source,
+            "status": incident.status.value,
+            "creator": incident.creator.name if incident.creator else None,
+            "sender_phone": incident.sender_phone,
+            "created_at": incident.created_at.isoformat(),
+            "updated_at": incident.updated_at.isoformat() if incident.updated_at else None
+        }
+        for incident in incidents
+    ]
 
-    return INCIDENTS
+@router.get("/incidents/active")
+def list_active_incidents(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Get active incidents"""
+    incidents = IncidentService.get_active_incidents(db)
+    
+    return [
+        {
+            "id": incident.id,
+            "external_id": incident.external_id,
+            "type": incident.type.value,
+            "latitude": incident.latitude,
+            "longitude": incident.longitude,
+            "source": incident.source,
+            "creator": incident.creator.name if incident.creator else None,
+            "created_at": incident.created_at.isoformat()
+        }
+        for incident in incidents
+    ]

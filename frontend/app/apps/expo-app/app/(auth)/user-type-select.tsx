@@ -44,11 +44,33 @@ const SelectTypeScreen = () => {
       iconColor: '#3B82F6',
       iconBg: '#EFF6FF',
     },
+        {
+      id: 'organization',
+      title: 'Organization',
+      description: 'We are a verified NGO or emergency service provider.',
+      icon: 'apartment',
+      iconColor: '#f63b86ff',
+      iconBg: '#ffeff0ff',
+    },
   ];
 
-  const handleContinue = () => {
-    // router.push('/(main)');
-  };
+const handleContinue = () => {
+  if (selectedType === 'citizen') {
+    router.push('/(auth)/(profile-forms)/civilian');
+  } else if (selectedType === 'organization') {
+    router.push('/(auth)/(profile-forms)/organization');
+  } 
+   else if (selectedType === 'guardian') {
+    router.push('/(auth)/(profile-forms)/guardian');
+  } 
+   else if (selectedType === 'volunteer') {
+    router.push('/(auth)/(profile-forms)/volunteer-kyc');
+  }
+  else {
+    // For guardian/volunteer, you can add other routes later
+    router.push('/(online)/home');
+  }
+};
 
   return (
     <SafeAreaView style={styles.container}>
@@ -62,6 +84,7 @@ const SelectTypeScreen = () => {
         <View style={styles.progressIndicator}>
           <View style={styles.progressActive} />
           <View style={styles.progressActive} />
+          <View style={styles.progressInactive} />
         </View>
         
         <Text style={styles.title}>Choose your role</Text>
@@ -144,19 +167,22 @@ const SelectTypeScreen = () => {
         
         {/* Continue Button */}
         <TouchableOpacity
-          style={styles.continueButton}
-          onPress={handleContinue}
-          activeOpacity={0.95}
-        >
-          <Text style={styles.continueButtonText}>Confirm & Continue</Text>
-          <MaterialIcons
-            name="arrow-forward"
-            size={wp('5%')}
-            color="#FFFFFF"
-            style={styles.arrowIcon}
-          />
-        </TouchableOpacity>
-
+  style={[
+    styles.continueButton,
+    !selectedType && styles.continueButtonDisabled,
+  ]}
+  onPress={handleContinue}
+  disabled={!selectedType}
+  activeOpacity={0.95}
+>
+  <Text style={styles.continueButtonText}>Confirm & Continue</Text>
+  <MaterialIcons
+    name="arrow-forward"
+    size={wp('5%')}
+    color="#FFFFFF"
+    style={styles.arrowIcon}
+  />
+</TouchableOpacity>
         {/* Secondary Button */}
         <TouchableOpacity style={styles.secondaryButton}>
           <Text style={styles.secondaryButtonText}>What's the difference?</Text>
@@ -172,7 +198,7 @@ const SelectTypeScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#fff',
   },
   statusBarSpacer: {
     height: hp('3%'),
@@ -358,6 +384,10 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginTop: hp('2%'),
   },
+  continueButtonDisabled: {
+  backgroundColor: '#9CA3AF',
+  opacity: 0.7,
+},
 });
 
 export default SelectTypeScreen;
