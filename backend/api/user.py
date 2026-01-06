@@ -40,7 +40,7 @@ async def register_step1(data: PhoneVerification, db: Session = Depends(get_db))
     """Step 1: Phone number verification"""
     try:
         # Simple OTP validation (in production, use real OTP service)
-        if data.otp != 1234:
+        if data.otp != 123456:
             raise HTTPException(status_code=400, detail="Invalid OTP")
         
         session_id = UserService.create_registration_session(data.phone_number, db)

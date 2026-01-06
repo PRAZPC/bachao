@@ -1,0 +1,1360 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Bachao Emergency Backend",
+    "description": "Emergency response system with SMS ingress, guardian dispatch, and real-time coordination",
+    "version": "1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Health",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/register/step1": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Register Step1",
+        "description": "Step 1: Phone number verification",
+        "operationId": "register_step1_api_users_register_step1_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneVerification"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/register/step2": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Register Step2",
+        "operationId": "register_step2_api_users_register_step2_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_register_step2_api_users_register_step2_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/register/step3": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Register Step3",
+        "description": "Step 3: Photo uploads and account completion",
+        "operationId": "register_step3_api_users_register_step3_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_register_step3_api_users_register_step3_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/login": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Login",
+        "description": "User login with OTP",
+        "operationId": "login_api_users_login_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_login_api_users_login_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/profile": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Get User Profile",
+        "description": "Get current user profile",
+        "operationId": "get_user_profile_api_users_profile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/guardians/register": {
+      "post": {
+        "tags": [
+          "Guardians"
+        ],
+        "summary": "Register Guardian",
+        "description": "Register user as a guardian (requires completed user registration)",
+        "operationId": "register_guardian_api_guardians_register_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_register_guardian_api_guardians_register_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/guardians/profile": {
+      "get": {
+        "tags": [
+          "Guardians"
+        ],
+        "summary": "Get Guardian Profile",
+        "description": "Get current user's guardian profile",
+        "operationId": "get_guardian_profile_api_guardians_profile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/guardians/respond/{incident_id}": {
+      "post": {
+        "tags": [
+          "Guardians"
+        ],
+        "summary": "Respond To Incident",
+        "description": "Guardian response to an incident",
+        "operationId": "respond_to_incident_api_guardians_respond__incident_id__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_respond_to_incident_api_guardians_respond__incident_id__post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/guardians/location": {
+      "post": {
+        "tags": [
+          "Guardians"
+        ],
+        "summary": "Update Location",
+        "description": "Update guardian's current location",
+        "operationId": "update_location_api_guardians_location_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_update_location_api_guardians_location_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/guardians/availability": {
+      "post": {
+        "tags": [
+          "Guardians"
+        ],
+        "summary": "Set Availability",
+        "description": "Set guardian availability status",
+        "operationId": "set_availability_api_guardians_availability_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_set_availability_api_guardians_availability_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/guardians/pending": {
+      "get": {
+        "tags": [
+          "Guardians"
+        ],
+        "summary": "Get Pending Guardians",
+        "description": "Get pending guardian applications (admin only)",
+        "operationId": "get_pending_guardians_api_guardians_pending_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/guardians/approve/{guardian_id}": {
+      "post": {
+        "tags": [
+          "Guardians"
+        ],
+        "summary": "Approve Guardian",
+        "description": "Approve a guardian application (admin only)",
+        "operationId": "approve_guardian_api_guardians_approve__guardian_id__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "guardian_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Guardian Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sms/ingress": {
+      "post": {
+        "tags": [
+          "SMS"
+        ],
+        "summary": "Sms Ingress",
+        "description": "SMS ingress from Android gateway",
+        "operationId": "sms_ingress_api_sms_ingress_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SMSPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sos/": {
+      "post": {
+        "tags": [
+          "SOS"
+        ],
+        "summary": "Create Sos",
+        "description": "Create SOS incident from mobile app",
+        "operationId": "create_sos_api_sos__post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SOSRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/dispatch/incidents": {
+      "get": {
+        "tags": [
+          "Dispatcher"
+        ],
+        "summary": "List Incidents",
+        "description": "Get all incidents (requires authentication)",
+        "operationId": "list_incidents_api_dispatch_incidents_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/dispatch/incidents/active": {
+      "get": {
+        "tags": [
+          "Dispatcher"
+        ],
+        "summary": "List Active Incidents",
+        "description": "Get active incidents",
+        "operationId": "list_active_incidents_api_dispatch_incidents_active_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/backend-dashboard": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get Backend Dashboard",
+        "description": "Backend administrative dashboard - no authentication required\nShows system overview, statistics, and administrative functions",
+        "operationId": "get_backend_dashboard_api_backend_dashboard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/stats": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get Backend Stats",
+        "description": "API endpoint to get backend dashboard statistics - no auth required",
+        "operationId": "get_backend_stats_api_backend_dashboard_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/incidents": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get Backend Incidents",
+        "description": "Get all incidents for backend monitoring - no auth required",
+        "operationId": "get_backend_incidents_api_backend_dashboard_incidents_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/users": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get Backend Users",
+        "description": "Get recent users for backend monitoring - no auth required",
+        "operationId": "get_backend_users_api_backend_dashboard_users_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/guardians": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get Backend Guardians",
+        "description": "Get all guardians for backend monitoring - no auth required",
+        "operationId": "get_backend_guardians_api_backend_dashboard_guardians_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/incoming-reports": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get Incoming Reports",
+        "description": "Show all incidents in incoming reports view",
+        "operationId": "get_incoming_reports_api_backend_dashboard_incoming_reports_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/assign-guardian": {
+      "post": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Assign Guardian To Incident",
+        "description": "Assign a guardian to an incident",
+        "operationId": "assign_guardian_to_incident_api_backend_dashboard_assign_guardian_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_assign_guardian_to_incident_api_backend_dashboard_assign_guardian_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/unassign-guardian": {
+      "post": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Unassign Guardian From Incident",
+        "description": "Remove guardian assignment from incident",
+        "operationId": "unassign_guardian_from_incident_api_backend_dashboard_unassign_guardian_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_unassign_guardian_from_incident_api_backend_dashboard_unassign_guardian_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/incident/{incident_id}": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get Incident Details",
+        "description": "Get complete incident details including all related information",
+        "operationId": "get_incident_details_api_backend_dashboard_incident__incident_id__get",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics": {
+      "get": {
+        "tags": [
+          "Metrics"
+        ],
+        "summary": "Get Api Metrics",
+        "description": "Get overall API metrics",
+        "operationId": "get_api_metrics_api_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/endpoint/{endpoint}": {
+      "get": {
+        "tags": [
+          "Metrics"
+        ],
+        "summary": "Get Endpoint Metrics",
+        "description": "Get metrics for a specific endpoint",
+        "operationId": "get_endpoint_metrics_api_metrics_endpoint__endpoint__get",
+        "parameters": [
+          {
+            "name": "endpoint",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Endpoint"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/summary": {
+      "get": {
+        "tags": [
+          "Metrics"
+        ],
+        "summary": "Get Metrics Summary",
+        "description": "Get public metrics summary",
+        "operationId": "get_metrics_summary_api_metrics_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "summary": "Root",
+        "operationId": "root__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_assign_guardian_to_incident_api_backend_dashboard_assign_guardian_post": {
+        "properties": {
+          "incident_id": {
+            "type": "integer",
+            "title": "Incident Id"
+          },
+          "guardian_id": {
+            "type": "integer",
+            "title": "Guardian Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id",
+          "guardian_id"
+        ],
+        "title": "Body_assign_guardian_to_incident_api_backend_dashboard_assign_guardian_post"
+      },
+      "Body_login_api_users_login_post": {
+        "properties": {
+          "phone_number": {
+            "type": "string",
+            "title": "Phone Number"
+          },
+          "otp": {
+            "type": "integer",
+            "title": "Otp"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone_number",
+          "otp"
+        ],
+        "title": "Body_login_api_users_login_post"
+      },
+      "Body_register_guardian_api_guardians_register_post": {
+        "properties": {
+          "certificate_type": {
+            "type": "string",
+            "title": "Certificate Type"
+          },
+          "certificate_photo": {
+            "type": "string",
+            "format": "binary",
+            "title": "Certificate Photo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "certificate_type",
+          "certificate_photo"
+        ],
+        "title": "Body_register_guardian_api_guardians_register_post"
+      },
+      "Body_register_step2_api_users_register_step2_post": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "age": {
+            "type": "integer",
+            "title": "Age"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "nid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "name",
+          "age",
+          "email"
+        ],
+        "title": "Body_register_step2_api_users_register_step2_post"
+      },
+      "Body_register_step3_api_users_register_step3_post": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "user_photo": {
+            "type": "string",
+            "format": "binary",
+            "title": "User Photo"
+          },
+          "citizenship_photo_front": {
+            "type": "string",
+            "format": "binary",
+            "title": "Citizenship Photo Front"
+          },
+          "citizenship_photo_back": {
+            "type": "string",
+            "format": "binary",
+            "title": "Citizenship Photo Back"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "user_photo",
+          "citizenship_photo_front",
+          "citizenship_photo_back"
+        ],
+        "title": "Body_register_step3_api_users_register_step3_post"
+      },
+      "Body_respond_to_incident_api_guardians_respond__incident_id__post": {
+        "properties": {
+          "response_type": {
+            "type": "string",
+            "title": "Response Type"
+          },
+          "estimated_arrival": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Arrival"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "response_type"
+        ],
+        "title": "Body_respond_to_incident_api_guardians_respond__incident_id__post"
+      },
+      "Body_set_availability_api_guardians_availability_post": {
+        "properties": {
+          "is_available": {
+            "type": "boolean",
+            "title": "Is Available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "is_available"
+        ],
+        "title": "Body_set_availability_api_guardians_availability_post"
+      },
+      "Body_unassign_guardian_from_incident_api_backend_dashboard_unassign_guardian_post": {
+        "properties": {
+          "incident_id": {
+            "type": "integer",
+            "title": "Incident Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id"
+        ],
+        "title": "Body_unassign_guardian_from_incident_api_backend_dashboard_unassign_guardian_post"
+      },
+      "Body_update_location_api_guardians_location_post": {
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          }
+        },
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "Body_update_location_api_guardians_location_post"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "PhoneVerification": {
+        "properties": {
+          "phone_number": {
+            "type": "string",
+            "maxLength": 13,
+            "minLength": 10,
+            "title": "Phone Number"
+          },
+          "otp": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Otp"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone_number",
+          "otp"
+        ],
+        "title": "PhoneVerification"
+      },
+      "SMSPayload": {
+        "properties": {
+          "sender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sender"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          }
+        },
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "title": "SMSPayload"
+      },
+      "SOSRequest": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lng": {
+            "type": "number",
+            "title": "Lng"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "lat",
+          "lng",
+          "device_id"
+        ],
+        "title": "SOSRequest"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

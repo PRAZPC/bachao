@@ -205,6 +205,28 @@ export class ApiClient {
     }
 
     /**
+     * POST request with x-www-form-urlencoded
+     */
+    static async postForm<T>(endpoint: string, data: Record<string, any>): Promise<T> {
+        const searchParams = new URLSearchParams();
+        Object.entries(data).forEach(([key, value]) => {
+            if (value !== undefined && value !== null) {
+                searchParams.append(key, String(value));
+            }
+        });
+
+        const headers = await this.buildHeaders();
+        // Override Content-Type
+        (headers as any)['Content-Type'] = 'application/x-www-form-urlencoded';
+
+        return this.request<T>(endpoint, {
+            method: 'POST',
+            headers,
+            body: searchParams.toString(),
+        });
+    }
+
+    /**
      * PUT request
      */
     static async put<T>(endpoint: string, data?: any): Promise<T> {

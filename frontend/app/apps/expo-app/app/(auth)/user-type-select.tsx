@@ -12,7 +12,7 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from 'react-native-responsive-screen';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 const SelectTypeScreen = () => {
@@ -44,7 +44,7 @@ const SelectTypeScreen = () => {
       iconColor: '#3B82F6',
       iconBg: '#EFF6FF',
     },
-        {
+    {
       id: 'organization',
       title: 'Organization',
       description: 'We are a verified NGO or emergency service provider.',
@@ -54,31 +54,36 @@ const SelectTypeScreen = () => {
     },
   ];
 
-const handleContinue = () => {
-  if (selectedType === 'citizen') {
-    router.push('/(auth)/(profile-forms)/civilian');
-  } else if (selectedType === 'organization') {
-    router.push('/(auth)/(profile-forms)/organization');
-  } 
-   else if (selectedType === 'guardian') {
-    router.push('/(auth)/(profile-forms)/guardian');
-  } 
-   else if (selectedType === 'volunteer') {
-    router.push('/(auth)/(profile-forms)/volunteer-kyc');
-  }
-  else {
-    // For guardian/volunteer, you can add other routes later
-    router.push('/(online)/home');
-  }
-};
+  const { session_id } = useLocalSearchParams<{ session_id: string }>();
+
+  const handleContinue = () => {
+    // Pass session_id to the next screen
+    const params = session_id ? { session_id } : {};
+
+    if (selectedType === 'citizen') {
+      router.push({ pathname: '/(auth)/(profile-forms)/civilian', params });
+    } else if (selectedType === 'organization') {
+      router.push({ pathname: '/(auth)/(profile-forms)/organization', params });
+    }
+    else if (selectedType === 'guardian') {
+      router.push({ pathname: '/(auth)/(profile-forms)/guardian', params });
+    }
+    else if (selectedType === 'volunteer') {
+      router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params });
+    }
+    else {
+      // For guardian/volunteer, you can add other routes later
+      router.push('/(online)/home');
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
+
       {/* Status Bar Spacer */}
       <View style={styles.statusBarSpacer} />
-      
+
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.progressIndicator}>
@@ -86,7 +91,7 @@ const handleContinue = () => {
           <View style={styles.progressActive} />
           <View style={styles.progressInactive} />
         </View>
-        
+
         <Text style={styles.title}>Choose your role</Text>
         <Text style={styles.subtitle}>
           To provide the best emergency support, we need to know how you fit into the network.
@@ -94,7 +99,7 @@ const handleContinue = () => {
       </View>
 
       {/* Scrollable Content */}
-      <ScrollView 
+      <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -164,32 +169,32 @@ const handleContinue = () => {
       <View style={styles.bottomActionArea}>
         {/* Gradient Overlay */}
         <View style={styles.gradientOverlay} />
-        
+
         {/* Continue Button */}
         <TouchableOpacity
-  style={[
-    styles.continueButton,
-    !selectedType && styles.continueButtonDisabled,
-  ]}
-  onPress={handleContinue}
-  disabled={!selectedType}
-  activeOpacity={0.95}
->
-  <Text style={styles.continueButtonText}>Confirm & Continue</Text>
-  <MaterialIcons
-    name="arrow-forward"
-    size={wp('5%')}
-    color="#FFFFFF"
-    style={styles.arrowIcon}
-  />
-</TouchableOpacity>
+          style={[
+            styles.continueButton,
+            !selectedType && styles.continueButtonDisabled,
+          ]}
+          onPress={handleContinue}
+          disabled={!selectedType}
+          activeOpacity={0.95}
+        >
+          <Text style={styles.continueButtonText}>Confirm & Continue</Text>
+          <MaterialIcons
+            name="arrow-forward"
+            size={wp('5%')}
+            color="#FFFFFF"
+            style={styles.arrowIcon}
+          />
+        </TouchableOpacity>
         {/* Secondary Button */}
         <TouchableOpacity style={styles.secondaryButton}>
           <Text style={styles.secondaryButtonText}>What's the difference?</Text>
         </TouchableOpacity>
 
         {/* Home Indicator */}
-        
+
       </View>
     </SafeAreaView>
   );
@@ -385,9 +390,9 @@ const styles = StyleSheet.create({
     marginTop: hp('2%'),
   },
   continueButtonDisabled: {
-  backgroundColor: '#9CA3AF',
-  opacity: 0.7,
-},
+    backgroundColor: '#9CA3AF',
+    opacity: 0.7,
+  },
 });
 
 export default SelectTypeScreen;

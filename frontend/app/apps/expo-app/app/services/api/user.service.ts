@@ -29,17 +29,16 @@ export class UserService {
      * Step 2: Submit basic information
      */
     static async registerStep2(data: RegisterStep2Request): Promise<RegisterStep2Response> {
-        // Convert to FormData to match backend expectation
-        const formData = new FormData();
-        formData.append('session_id', data.session_id);
-        formData.append('name', data.name);
-        formData.append('age', data.age.toString());
-        formData.append('email', data.email);
-        if (data.nid) {
-            formData.append('nid', data.nid);
-        }
+        // Use x-www-form-urlencoded as expected by backend
+        const formData = {
+            session_id: data.session_id,
+            name: data.name,
+            age: data.age,
+            email: data.email,
+            ...(data.nid ? { nid: data.nid } : {}),
+        };
 
-        return ApiClient.upload<RegisterStep2Response>(
+        return ApiClient.postForm<RegisterStep2Response>(
             API_ENDPOINTS.USERS.REGISTER_STEP2,
             formData
         );

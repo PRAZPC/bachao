@@ -17,12 +17,15 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from 'react-native-responsive-screen';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../../config/colors';
+import { UserService } from '../../services/api';
 
 const CivilianProfileScreen = () => {
   const router = useRouter();
+  const { session_id } = useLocalSearchParams<{ session_id: string }>();
+
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -32,8 +35,6 @@ const CivilianProfileScreen = () => {
     ageRange: '',
     medicalNotes: '',
   });
-
-  
 
   const [dropdownVisible, setDropdownVisible] = useState(false);
   const [currentDropdown, setCurrentDropdown] = useState<'bloodGroup' | 'ageRange' | null>(null);
@@ -83,25 +84,48 @@ const CivilianProfileScreen = () => {
     return 'Select';
   };
 
-  const handleSubmit = () => {
-    // Save profile and navigate to main
-    router.push('/(online)/home');
+  const handleSubmit = async () => {
+    if (!session_id) {
+      alert('Session ID missing. Please restart registration.');
+      return;
+    }
+
+    if (!isFormValid()) return;
+
+    try {
+      await UserService.registerStep2({
+        session_id: session_id,
+        name: formData.fullName,
+        age: parseInt(formData.ageRange.split(' ')[0]) || 25, // Basic parsing, improve as needed
+        email: formData.email,
+        nid: '', // Optional
+      });
+
+      // Navigate to document upload
+      router.push({
+        pathname: '/(auth)/document-upload',
+        params: { session_id }
+      });
+    } catch (error) {
+      console.error('Profile save failed:', error);
+      alert('Failed to save profile');
+    }
   };
 
   const isFormValid = () => {
-    return formData.fullName && 
-           formData.email && 
-           formData.emergencyContactName && 
-           formData.emergencyContactPhone;
+    return formData.fullName &&
+      formData.email &&
+      formData.emergencyContactName &&
+      formData.emergencyContactPhone;
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLightAlt} />
-      
+
       {/* Status Bar Spacer */}
       <View style={styles.statusBarSpacer} />
-      
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -113,7 +137,7 @@ const CivilianProfileScreen = () => {
             <View style={styles.progressActive} />
             <View style={styles.progressActive} />
           </View>
-          
+
           <Text style={styles.title}>Civilian Profile</Text>
           <Text style={styles.subtitle}>
             These details help responders assist you faster. You can{' '}
@@ -123,7 +147,7 @@ const CivilianProfileScreen = () => {
         </View>
 
         {/* Scrollable Content */}
-        <ScrollView 
+        <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -151,7 +175,7 @@ const CivilianProfileScreen = () => {
 
           {/* Personal Details */}
           <View style={styles.section}>
-            
+
             {/* Full Name */}
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>
@@ -329,7 +353,7 @@ const CivilianProfileScreen = () => {
           </TouchableOpacity>
 
           {/* Home Indicator */}
-          
+
         </View>
       </KeyboardAvoidingView>
 

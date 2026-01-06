@@ -11,6 +11,7 @@ import {
   Platform,
   KeyboardAvoidingView,
   Animated,
+  ActivityIndicator
 } from 'react-native';
 import {
   widthPercentageToDP as wp,
@@ -19,13 +20,19 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { UserService } from '../services/api';
+import { RegisterStep1Response } from '../services/api/types';
 
 const OTPVerificationScreen = () => {
   const router = useRouter();
   const params = useLocalSearchParams();
+  const phoneNumber = params.phoneNumber as string;
+
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [resendTimer, setResendTimer] = useState(30);
   const [isResendEnabled, setIsResendEnabled] = useState(false);
+  const [loading, setLoading] = useState(false);
+
   const inputRefs = useRef<Array<TextInput | null>>([]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -61,7 +68,8 @@ const OTPVerificationScreen = () => {
 
     // Auto-submit if all fields are filled
     if (newOtp.every(digit => digit !== '') && index === 5) {
-      handleSubmit();
+      // Optional: Auto submit here
+      // handleSubmit();
     }
   };
 
@@ -75,13 +83,42 @@ const OTPVerificationScreen = () => {
     if (isResendEnabled) {
       setResendTimer(30);
       setIsResendEnabled(false);
-      // Here you would typically resend OTP
+      // Here you would typically resend OTP via API
     }
   };
 
-  const handleSubmit = () => {
-    // Navigate to document upload screen
-    router.push('/(auth)/document-upload');
+  const handleSubmit = async () => {
+    if (!phoneNumber) {
+      console.error('No phone number provided');
+      return;
+    }
+
+    const otpString = otp.join('');
+    const otpNum = parseInt(otpString);
+
+    if (isNaN(otpNum)) {
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response: RegisterStep1Response = await UserService.registerStep1({
+        phone_number: phoneNumber,
+        otp: otpNum,
+      });
+
+      // Navigate to user type selection with session_id
+      router.push({
+        pathname: '/(auth)/user-type-select',
+        params: { session_id: response.session_id }
+      });
+    } catch (error) {
+      console.error('Verification failed:', error);
+      // Add alert/toast here
+      alert('Verification failed. Use OTP 123456 for testing.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const BackgroundPattern = () => (
@@ -113,9 +150,9 @@ const OTPVerificationScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
+
       <BackgroundPattern />
-      
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -141,7 +178,7 @@ const OTPVerificationScreen = () => {
             <View style={styles.header}>
               <Text style={styles.title}>Verify Your Number</Text>
               <Text style={styles.subtitle}>
-                Enter the 6-digit code sent to +977 98XXXXXXX
+                Enter the 6-digit code sent to {phoneNumber || '+977...'}
               </Text>
             </View>
 
@@ -161,6 +198,7 @@ const OTPVerificationScreen = () => {
                   keyboardType="number-pad"
                   maxLength={1}
                   selectTextOnFocus
+                  editable={!loading}
                 />
               ))}
             </View>
@@ -190,19 +228,25 @@ const OTPVerificationScreen = () => {
               <TouchableOpacity
                 style={[
                   styles.verifyButton,
-                  !otp.every(digit => digit) && styles.verifyButtonDisabled,
+                  (!otp.every(digit => digit) || loading) && styles.verifyButtonDisabled,
                 ]}
                 onPress={handleSubmit}
-                disabled={!otp.every(digit => digit)}
+                disabled={!otp.every(digit => digit) || loading}
                 activeOpacity={0.95}
               >
-                <Text style={styles.verifyButtonText}>Verify & Continue</Text>
-                <MaterialIcons
-                  name="arrow-forward"
-                  size={wp('5%')}
-                  color="#FFFFFF"
-                  style={styles.buttonIcon}
-                />
+                {loading ? (
+                  <Text style={styles.verifyButtonText}>Verifying...</Text>
+                ) : (
+                  <>
+                    <Text style={styles.verifyButtonText}>Verify & Continue</Text>
+                    <MaterialIcons
+                      name="arrow-forward"
+                      size={wp('5%')}
+                      color="#FFFFFF"
+                      style={styles.buttonIcon}
+                    />
+                  </>
+                )}
               </TouchableOpacity>
             </View>
 

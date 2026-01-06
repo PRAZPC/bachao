@@ -26,8 +26,15 @@ const SignInScreen = () => {
   const [phoneNumber, setPhoneNumber] = useState('');
 
   const handleContinue = () => {
-    // Navigate to OTP screen
-    router.push('/(auth)/otp-verify');
+    if (!phoneNumber || phoneNumber.length < 10) {
+      // You could add a toast/alert here
+      return;
+    }
+    // Navigate to OTP screen with phone number
+    router.push({
+      pathname: '/(auth)/otp-verify',
+      params: { phoneNumber }
+    });
   };
 
   // Background Pattern Component
@@ -60,9 +67,9 @@ const SignInScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
+
       <BackgroundPattern />
-      
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -75,17 +82,17 @@ const SignInScreen = () => {
             {/* Top Section */}
             <View style={styles.topSection}>
               {/* Offline Mode Indicator */}
-          <View 
-              style={styles.offlineIndicator}
-              onTouchEnd={() => router.push('/(offline)/emergency-type')}
-            >
-              <MaterialIcons
-                name="wifi-off"
-                size={wp('4.5%')}
-                color="#16a34a"
-              />
-              <Text style={styles.offlineText}>Offline Ready</Text>
-            </View>
+              <View
+                style={styles.offlineIndicator}
+                onTouchEnd={() => router.push('/(offline)/emergency-type')}
+              >
+                <MaterialIcons
+                  name="wifi-off"
+                  size={wp('4.5%')}
+                  color="#16a34a"
+                />
+                <Text style={styles.offlineText}>Offline Ready</Text>
+              </View>
 
               {/* Logo */}
               <View style={styles.logoContainer}>
@@ -101,7 +108,7 @@ const SignInScreen = () => {
               {/* Phone Number Input */}
               <View style={styles.inputContainer}>
                 <Text style={styles.label}>Mobile Number</Text>
-                
+
                 <View style={styles.inputWrapper}>
                   {/* Country Code & Flag */}
                   <View style={styles.countryCode}>
