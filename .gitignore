@@ -14,6 +14,7 @@ backend/venv/
 *.db
 *.sqlite3
 frontend/app/apps/expo-app/android/
+backend/uploads/*
 
 # Node.js
 node_modules/
@@ -22,7 +23,6 @@ yarn-debug.log*
 yarn-error.log*
 .npm
 .github
-
 
 # Expo
 .expo/
