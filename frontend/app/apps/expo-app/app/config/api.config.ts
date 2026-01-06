@@ -1,0 +1,69 @@
+/**
+ * API Configuration
+ * Central configuration for backend API communication
+ */
+
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000';
+const API_PREFIX = process.env.EXPO_PUBLIC_API_PREFIX || '/api';
+
+export const API_CONFIG = {
+    BASE_URL: API_URL,
+    API_PREFIX: API_PREFIX,
+    FULL_URL: `${API_URL}${API_PREFIX}`,
+    TIMEOUT: 30000, // 30 seconds
+    RETRY_ATTEMPTS: 3,
+    RETRY_DELAY: 1000, // 1 second
+} as const;
+
+export const API_ENDPOINTS = {
+    // Health
+    HEALTH: '/health',
+
+    // Authentication
+    AUTH: {
+        LOGIN: '/users/login',
+        REGISTER: '/users/register',
+        VERIFY_OTP: '/users/verify-otp',
+        ME: '/users/me',
+        REFRESH: '/users/refresh',
+    },
+
+    // SOS
+    SOS: {
+        CREATE: '/sos',
+        GET: (id: number) => `/sos/${id}`,
+        UPDATE_LOCATION: (id: number) => `/sos/${id}/location`,
+        CANCEL: (id: number) => `/sos/${id}/cancel`,
+        LIST: '/sos',
+    },
+
+    // Guardians
+    GUARDIANS: {
+        LIST: '/guardians',
+        REGISTER: '/guardians/register',
+        UPDATE_LOCATION: '/guardians/location',
+        GET: (id: number) => `/guardians/${id}`,
+        APPROVE: (id: number) => `/guardians/${id}/approve`,
+    },
+
+    // SMS
+    SMS: {
+        SEND: '/sms/emergency',
+        STATUS: (id: string) => `/sms/${id}/status`,
+        DECODE: '/sms/decode',
+    },
+
+    // Dispatcher
+    DISPATCHER: {
+        INCIDENTS: '/dispatch/incidents',
+        ASSIGN: '/dispatch/assign',
+    },
+
+    // Dashboard
+    DASHBOARD: {
+        STATS: '/dashboard/stats',
+        RECENT: '/dashboard/recent',
+    },
+} as const;
+
+export default API_CONFIG;
