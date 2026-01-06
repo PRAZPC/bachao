@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bachau Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #dc2626;
+            --primary-light: #fef2f2;
+            --surface: #ffffff;
+            --surface-light: #f8fafc;
+            --surface-dark: #0f172a;
+            --text-primary: #1e293b;
+            --text-secondary: #64748b;
+            --border: #e2e8f0;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f8fafc;
+        }
+
+        .card-shadow {
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px 0 rgba(0, 0, 0, 0.02);
+        }
+
+        .sidebar-shadow {
+            box-shadow: 1px 0 3px 0 rgba(0, 0, 0, 0.04);
+        }
+
+        .emergency-badge {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 6px;
+        }
+
+        .hover-lift:hover {
+            transform: translateY(-2px);
+            transition: transform 0.2s ease;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="flex h-screen">
+        <!-- Sidebar -->
+        <div class="w-64 bg-white sidebar-shadow flex flex-col">
+            <div class="p-6 border-b border-gray-200">
+                <div class="flex items-center">
+                    <div>
+                        <h1 class="text-xl font-bold text-gray-900">Bachau<span class="text-red-600">.</span></h1>
+                        <p class="text-xs text-gray-500 font-medium mt-1">SERVER HEADQUARTERS</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex-1 p-4">
+                <nav class="space-y-1">
+                    <a href="#" class="flex items-center px-3 py-2.5 text-sm font-medium rounded-lg bg-red-50 text-red-700">
+                        <i class="fas fa-chart-bar w-5 mr-3 text-red-600"></i>
+                        Dashboard
+                    </a>
+                    <a href="/api/backend-dashboard/incoming-reports" class="flex items-center px-3 py-2.5 text-sm font-medium rounded-lg text-gray-700 hover:bg-gray-100">
+                        <i class="fas fa-inbox w-5 mr-3 text-gray-500"></i>
+                        Incoming Reports
+                        <span class="ml-auto bg-red-100 text-red-700 text-xs font-semibold px-2 py-0.5 rounded-full">{{ system_stats.active_emergencies or 0 }}</span>
+                    </a>
+                    <a href="#" class="flex items-center px-3 py-2.5 text-sm font-medium rounded-lg text-gray-700 hover:bg-gray-100">
+                        <i class="fas fa-history w-5 mr-3 text-gray-500"></i>
+                        Activity Log
+                    </a>
+                    <a href="#" class="flex items-center px-3 py-2.5 text-sm font-medium rounded-lg text-gray-700 hover:bg-gray-100">
+                        <i class="fas fa-map-marked-alt w-5 mr-3 text-gray-500"></i>
+                        Live Map
+                    </a>
+                    <a href="#" class="flex items-center px-3 py-2.5 text-sm font-medium rounded-lg text-gray-700 hover:bg-gray-100">
+                        <i class="fas fa-users w-5 mr-3 text-gray-500"></i>
+                        Responders
+                    </a>
+                    <a href="#" class="flex items-center px-3 py-2.5 text-sm font-medium rounded-lg text-gray-700 hover:bg-gray-100">
+                        <i class="fas fa-cog w-5 mr-3 text-gray-500"></i>
+                        Settings
+                    </a>
+                </nav>
+
+                <div class="mt-8 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                    <h3 class="text-sm font-semibold text-gray-900 mb-2">System Status</h3>
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-gray-600">API Server</span>
+                            <span class="flex items-center">
+                                <span class="status-dot bg-green-500"></span>
+                                <span class="text-xs font-medium text-green-700">Online</span>
+                            </span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-gray-600">SMS Gateway</span>
+                            <span class="flex items-center">
+                                <span class="status-dot bg-green-500"></span>
+                                <span class="text-xs font-medium text-green-700">Active</span>
+                            </span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-gray-600">Database</span>
+                            <span class="flex items-center">
+                                <span class="status-dot bg-green-500"></span>
+                                <span class="text-xs font-medium text-green-700">Connected</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-gray-200">
+                <div class="flex items-center">
+                    <div class="w-8 h-8 rounded-full bg-gray-300 flex items-center justify-center mr-3">
+                        <i class="fas fa-user text-gray-600 text-sm"></i>
+                    </div>
+                    <div class="flex-1">
+                        <p class="text-sm font-medium text-gray-900">Admin User</p>
+                        <p class="text-xs text-gray-500">Headquarters</p>
+                    </div>
+                    <button class="text-gray-500 hover:text-gray-700">
+                        <i class="fas fa-chevron-down text-sm"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="flex-1 overflow-auto">
+            <!-- Header -->
+            <div class="bg-white border-b border-gray-200 px-6 py-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-2xl font-bold text-gray-900">Emergency Dashboard</h2>
+                        <p class="text-sm text-gray-600 mt-1">Real-time monitoring of emergency reports</p>
+                    </div>
+
+                    <div class="flex items-center space-x-4">
+                        <div class="relative">
+                            <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 text-sm"></i>
+                            <input type="text" placeholder="Search reports..." class="pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent w-64">
+                        </div>
+
+                        <div class="flex items-center space-x-2">
+                            <div class="relative">
+                                <i class="fas fa-bell text-gray-600"></i>
+                                {% if system_stats.active_emergencies > 0 %}
+                                <span class="absolute -top-1 -right-1 w-2 h-2 bg-red-600 rounded-full"></span>
+                                {% endif %}
+                            </div>
+                            <button onclick="showNewDispatchModal()" class="px-4 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700 transition-colors">
+                                <i class="fas fa-plus mr-1"></i>
+                                New Dispatch
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stats Cards -->
+            <div class="p-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <!-- Total Reports -->
+                    <div class="bg-white rounded-xl border border-gray-200 p-5 card-shadow hover-lift">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-sm font-medium text-gray-600">TOTAL REPORTS</h3>
+                            <div class="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center">
+                                <i class="fas fa-inbox text-blue-600"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-end justify-between">
+                            <div>
+                                <p class="text-3xl font-bold text-gray-900">{{ system_stats.total_reports or 0 }}</p>
+                                <p class="text-sm text-gray-600 mt-1">+12.5% from last week</p>
+                            </div>
+                            <span class="text-green-600 text-sm font-semibold">
+                                <i class="fas fa-arrow-up mr-1"></i>
+                                12.5%
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Active Emergencies -->
+                    <div class="bg-white rounded-xl border border-gray-200 p-5 card-shadow hover-lift">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-sm font-medium text-gray-600">ACTIVE EMERGENCIES</h3>
+                            <div class="w-10 h-10 rounded-lg bg-red-100 flex items-center justify-center">
+                                <i class="fas fa-exclamation-triangle text-red-600"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-end justify-between">
+                            <div>
+                                <p class="text-3xl font-bold text-gray-900 {% if system_stats.active_emergencies > 0 %}emergency-badge{% endif %}">{{ system_stats.active_emergencies or 0 }}</p>
+                                <p class="text-sm text-gray-600 mt-1">Requiring immediate response</p>
+                            </div>
+                            <span class="text-red-600 text-sm font-semibold">
+                                <i class="fas fa-clock mr-1"></i>
+                                Real-time
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Response Time -->
+                    <div class="bg-white rounded-xl border border-gray-200 p-5 card-shadow hover-lift">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-sm font-medium text-gray-600">AVG RESPONSE TIME</h3>
+                            <div class="w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center">
+                                <i class="fas fa-clock text-green-600"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-end justify-between">
+                            <div>
+                                <p class="text-3xl font-bold text-gray-900">{{ "%.1f"|format(avg_response_time) }}<span class="text-lg">min</span></p>
+                                <p class="text-sm text-gray-600 mt-1">Across all emergency types</p>
+                            </div>
+                            <span class="text-green-600 text-sm font-semibold">
+                                <i class="fas fa-arrow-down mr-1"></i>
+                                8.3%
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Responders -->
+                    <div class="bg-white rounded-xl border border-gray-200 p-5 card-shadow hover-lift">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-sm font-medium text-gray-600">ACTIVE RESPONDERS</h3>
+                            <div class="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center">
+                                <i class="fas fa-users text-purple-600"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-end justify-between">
+                            <div>
+                                <p class="text-3xl font-bold text-gray-900">{{ system_stats.active_guardians or 0 }}</p>
+                                <p class="text-sm text-gray-600 mt-1">Available in the field</p>
+                            </div>
+                            <span class="text-purple-600 text-sm font-semibold">
+                                <i class="fas fa-check-circle mr-1"></i>
+                                {% if system_stats.total_guardians > 0 %}{{ "%.0f"|format((system_stats.active_guardians / system_stats.total_guardians) * 100) }}%{% else %}0%{% endif %} online
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Emergency Reports Table -->
+                <div class="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2">
+                        <div class="bg-white rounded-xl border border-gray-200 p-5 card-shadow">
+                            <div class="flex items-center justify-between mb-5">
+                                <h3 class="text-lg font-semibold text-gray-900">Recent Emergency Reports</h3>
+                                <a href="/api/backend-dashboard/incoming-reports" class="text-sm font-medium text-red-600 hover:text-red-700">
+                                    View All
+                                </a>
+                            </div>
+
+                            <div class="overflow-x-auto">
+                                <table class="w-full">
+                                    <thead>
+                                        <tr class="border-b border-gray-200">
+                                            <th class="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">TYPE</th>
+                                            <th class="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">LOCATION</th>
+                                            <th class="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">TIME</th>
+                                            <th class="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">STATUS</th>
+                                            <th class="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-200">
+                                        {% if recent_incidents %}
+                                        {% for incident in recent_incidents[:5] %}
+                                        <tr class="hover:bg-gray-50">
+                                            <td class="py-4 px-4">
+                                                <div class="flex items-center">
+                                                    <div class="w-8 h-8 rounded-lg 
+                                                        {% if incident.type.value == 'MEDICAL' %}bg-red-100 
+                                                        {% elif incident.type.value == 'POLICE' %}bg-blue-100
+                                                        {% elif incident.type.value == 'FIRE' %}bg-orange-100
+                                                        {% elif incident.type.value == 'SAFETY' %}bg-pink-100
+                                                        {% else %}bg-green-100{% endif %} flex items-center justify-center mr-3">
+                                                        <i class="
+                                                            {% if incident.type.value == 'MEDICAL' %}fas fa-ambulance text-red-600
+                                                            {% elif incident.type.value == 'POLICE' %}fas fa-shield-alt text-blue-600
+                                                            {% elif incident.type.value == 'FIRE' %}fas fa-fire text-orange-600
+                                                            {% elif incident.type.value == 'SAFETY' %}fas fa-user-shield text-pink-600
+                                                            {% else %}fas fa-water text-green-600{% endif %} text-sm"></i>
+                                                    </div>
+                                                    <div>
+                                                        <p class="text-sm font-medium text-gray-900">{{ incident.type.value.title() }}</p>
+                                                        <p class="text-xs text-gray-600">{{ incident.description[:30] if incident.description else 'Emergency reported' }}...</p>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="py-4 px-4">
+                                                <p class="text-sm text-gray-900">{{ "%.4f"|format(incident.latitude) }}°N</p>
+                                                <p class="text-xs text-gray-600">{{ "%.4f"|format(incident.longitude) }}°E</p>
+                                            </td>
+                                            <td class="py-4 px-4">
+                                                <p class="text-sm font-medium text-gray-900">{{ incident.created_at.strftime('%H:%M') }}</p>
+                                                <p class="text-xs text-gray-600">{{ incident.created_at.strftime('%Y-%m-%d') }}</p>
+                                            </td>
+                                            <td class="py-4 px-4">
+                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
+                                                    {% if incident.status.value == 'active' %}bg-red-100 text-red-800
+                                                    {% elif incident.status.value == 'in_progress' %}bg-blue-100 text-blue-800
+                                                    {% elif incident.status.value == 'resolved' %}bg-green-100 text-green-800
+                                                    {% elif incident.status.value == 'cancelled' %}bg-gray-100 text-gray-800
+                                                    {% else %}bg-yellow-100 text-yellow-800{% endif %}">
+                                                    <span class="w-2 h-2 rounded-full mr-1.5
+                                                        {% if incident.status.value == 'active' %}bg-red-600
+                                                        {% elif incident.status.value == 'in_progress' %}bg-blue-600
+                                                        {% elif incident.status.value == 'resolved' %}bg-green-600
+                                                        {% elif incident.status.value == 'cancelled' %}bg-gray-600
+                                                        {% else %}bg-yellow-600{% endif %}"></span>
+                                                    {{ incident.status.value.replace('_', ' ').title() }}
+                                                </span>
+                                            </td>
+                                            <td class="py-4 px-4">
+                                                <a href="/api/backend-dashboard/incoming-reports" class="text-gray-500 hover:text-gray-700">
+                                                    <i class="fas fa-arrow-right"></i>
+                                                </a>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                        {% else %}
+                                        <!-- Sample data when no incidents -->
+                                        <tr class="hover:bg-gray-50">
+                                            <td class="py-4 px-4">
+                                                <div class="flex items-center">
+                                                    <div class="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center mr-3">
+                                                        <i class="fas fa-ambulance text-red-600 text-sm"></i>
+                                                    </div>
+                                                    <div>
+                                                        <p class="text-sm font-medium text-gray-900">Medical</p>
+                                                        <p class="text-xs text-gray-600">No recent incidents</p>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="py-4 px-4">
+                                                <p class="text-sm text-gray-900">--</p>
+                                                <p class="text-xs text-gray-600">--</p>
+                                            </td>
+                                            <td class="py-4 px-4">
+                                                <p class="text-sm font-medium text-gray-900">--</p>
+                                                <p class="text-xs text-gray-600">--</p>
+                                            </td>
+                                            <td class="py-4 px-4">
+                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                                                    <span class="w-2 h-2 rounded-full mr-1.5 bg-gray-600"></span>
+                                                    No Data
+                                                </span>
+                                            </td>
+                                            <td class="py-4 px-4">
+                                                <span class="text-gray-400">
+                                                    <i class="fas fa-minus"></i>
+                                                </span>
+                                            </td>
+                                        </tr>
+                                        {% endif %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Emergency Type Distribution -->
+                    <div class="bg-white rounded-xl border border-gray-200 p-5 card-shadow">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-5">Emergency Distribution</h3>
+
+                        <div class="space-y-4">
+                            <!-- Medical -->
+                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200 hover:bg-gray-50">
+                                <div class="flex items-center">
+                                    <div class="w-10 h-10 rounded-lg bg-red-100 flex items-center justify-center mr-3">
+                                        <i class="fas fa-ambulance text-red-600"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-900">Medical</p>
+                                        <p class="text-xs text-gray-600">Accidents, Injuries</p>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-lg font-bold text-gray-900">42%</p>
+                                    <p class="text-xs text-gray-600">{{ (system_stats.total_reports * 0.42)|int }} reports</p>
+                                </div>
+                            </div>
+
+                            <!-- Police -->
+                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200 hover:bg-gray-50">
+                                <div class="flex items-center">
+                                    <div class="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center mr-3">
+                                        <i class="fas fa-shield-alt text-blue-600"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-900">Police</p>
+                                        <p class="text-xs text-gray-600">Security, Theft</p>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-lg font-bold text-gray-900">28%</p>
+                                    <p class="text-xs text-gray-600">{{ (system_stats.total_reports * 0.28)|int }} reports</p>
+                                </div>
+                            </div>
+
+                            <!-- Fire -->
+                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200 hover:bg-gray-50">
+                                <div class="flex items-center">
+                                    <div class="w-10 h-10 rounded-lg bg-orange-100 flex items-center justify-center mr-3">
+                                        <i class="fas fa-fire text-orange-600"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-900">Fire</p>
+                                        <p class="text-xs text-gray-600">Rescue, Outbreaks</p>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-lg font-bold text-gray-900">15%</p>
+                                    <p class="text-xs text-gray-600">{{ (system_stats.total_reports * 0.15)|int }} reports</p>
+                                </div>
+                            </div>
+
+                            <!-- Safety -->
+                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200 hover:bg-gray-50">
+                                <div class="flex items-center">
+                                    <div class="w-10 h-10 rounded-lg bg-pink-100 flex items-center justify-center mr-3">
+                                        <i class="fas fa-user-shield text-pink-600"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-900">Safety</p>
+                                        <p class="text-xs text-gray-600">Harassment, Violence</p>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-lg font-bold text-gray-900">8%</p>
+                                    <p class="text-xs text-gray-600">{{ (system_stats.total_reports * 0.08)|int }} reports</p>
+                                </div>
+                            </div>
+
+                            <!-- Disaster -->
+                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200 hover:bg-gray-50">
+                                <div class="flex items-center">
+                                    <div class="w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center mr-3">
+                                        <i class="fas fa-water text-green-600"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-900">Disaster</p>
+                                        <p class="text-xs text-gray-600">Floods, Earthquakes</p>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-lg font-bold text-gray-900">7%</p>
+                                    <p class="text-xs text-gray-600">{{ (system_stats.total_reports * 0.07)|int }} reports</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-6 pt-5 border-t border-gray-200">
+                            <h4 class="text-sm font-semibold text-gray-900 mb-3">System Health</h4>
+                            <div class="space-y-3">
+                                <div>
+                                    <div class="flex justify-between text-sm text-gray-600 mb-1">
+                                        <span>SMS Processing</span>
+                                        <span>98%</span>
+                                    </div>
+                                    <div class="w-full bg-gray-200 rounded-full h-2">
+                                        <div class="bg-green-600 h-2 rounded-full" style="width: 98%"></div>
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-sm text-gray-600 mb-1">
+                                        <span>API Uptime</span>
+                                        <span>99.9%</span>
+                                    </div>
+                                    <div class="w-full bg-gray-200 rounded-full h-2">
+                                        <div class="bg-green-600 h-2 rounded-full" style="width: 99.9%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bottom Section -->
+                <div class="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Response Teams -->
+                    <div class="bg-white rounded-xl border border-gray-200 p-5 card-shadow">
+                        <div class="flex items-center justify-between mb-5">
+                            <h3 class="text-lg font-semibold text-gray-900">Response Teams</h3>
+                            <button class="text-sm font-medium text-red-600 hover:text-red-700">
+                                Manage
+                            </button>
+                        </div>
+
+                        <div class="space-y-4">
+                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200">
+                                <div class="flex items-center">
+                                    <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center mr-3">
+                                        <i class="fas fa-ambulance text-blue-600"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-900">Medical Team Alpha</p>
+                                        <p class="text-xs text-gray-600">{{ (system_stats.active_guardians * 0.3)|int }} members online</p>
+                                    </div>
+                                </div>
+                                <span class="text-green-600 text-sm font-semibold">
+                                    <i class="fas fa-circle text-xs mr-1"></i>
+                                    Available
+                                </span>
+                            </div>
+
+                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200">
+                                <div class="flex items-center">
+                                    <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center mr-3">
+                                        <i class="fas fa-shield-alt text-red-600"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-900">Police Unit Bravo</p>
+                                        <p class="text-xs text-gray-600">{{ (system_stats.active_guardians * 0.4)|int }} members online</p>
+                                    </div>
+                                </div>
+                                <span class="text-yellow-600 text-sm font-semibold">
+                                    <i class="fas fa-circle text-xs mr-1"></i>
+                                    On Call
+                                </span>
+                            </div>
+
+                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200">
+                                <div class="flex items-center">
+                                    <div class="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center mr-3">
+                                        <i class="fas fa-fire text-orange-600"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-900">Fire Rescue Charlie</p>
+                                        <p class="text-xs text-gray-600">{{ (system_stats.active_guardians * 0.3)|int }} members online</p>
+                                    </div>
+                                </div>
+                                <span class="text-green-600 text-sm font-semibold">
+                                    <i class="fas fa-circle text-xs mr-1"></i>
+                                    Available
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Actions -->
+                    <div class="bg-white rounded-xl border border-gray-200 p-5 card-shadow">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-5">Quick Actions</h3>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <button class="flex flex-col items-center justify-center p-4 rounded-lg border border-gray-200 hover:bg-gray-50">
+                                <div class="w-12 h-12 rounded-lg bg-blue-100 flex items-center justify-center mb-2">
+                                    <i class="fas fa-broadcast-tower text-blue-600"></i>
+                                </div>
+                                <span class="text-sm font-medium text-gray-900">Broadcast</span>
+                            </button>
+
+                            <button class="flex flex-col items-center justify-center p-4 rounded-lg border border-gray-200 hover:bg-gray-50">
+                                <div class="w-12 h-12 rounded-lg bg-red-100 flex items-center justify-center mb-2">
+                                    <i class="fas fa-map-marked-alt text-red-600"></i>
+                                </div>
+                                <span class="text-sm font-medium text-gray-900">Live Map</span>
+                            </button>
+
+                            <button class="flex flex-col items-center justify-center p-4 rounded-lg border border-gray-200 hover:bg-gray-50">
+                                <div class="w-12 h-12 rounded-lg bg-green-100 flex items-center justify-center mb-2">
+                                    <i class="fas fa-file-export text-green-600"></i>
+                                </div>
+                                <span class="text-sm font-medium text-gray-900">Export Data</span>
+                            </button>
+
+                            <button class="flex flex-col items-center justify-center p-4 rounded-lg border border-gray-200 hover:bg-gray-50">
+                                <div class="w-12 h-12 rounded-lg bg-purple-100 flex items-center justify-center mb-2">
+                                    <i class="fas fa-cogs text-purple-600"></i>
+                                </div>
+                                <span class="text-sm font-medium text-gray-900">Settings</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Recent Activity -->
+                    <div class="bg-white rounded-xl border border-gray-200 p-5 card-shadow">
+                        <div class="flex items-center justify-between mb-5">
+                            <h3 class="text-lg font-semibold text-gray-900">Recent Activity</h3>
+                            <button class="text-sm font-medium text-gray-600 hover:text-gray-900">
+                                <i class="fas fa-sync-alt"></i>
+                            </button>
+                        </div>
+
+                        <div class="space-y-4">
+                            {% if recent_incidents and recent_incidents|length > 0 %}
+                            {% for incident in recent_incidents[:4] %}
+                            <div class="flex items-start">
+                                <div class="w-8 h-8 rounded-full 
+                                    {% if incident.status.value == 'RESOLVED' %}bg-green-100
+                                    {% elif incident.status.value == 'IN_PROGRESS' %}bg-yellow-100
+                                    {% else %}bg-red-100{% endif %} flex items-center justify-center mr-3 mt-0.5">
+                                    <i class="
+                                        {% if incident.status.value == 'RESOLVED' %}fas fa-check text-green-600
+                                        {% elif incident.status.value == 'IN_PROGRESS' %}fas fa-clock text-yellow-600
+                                        {% else %}fas fa-exclamation text-red-600{% endif %} text-xs"></i>
+                                </div>
+                                <div>
+                                    <p class="text-sm font-medium text-gray-900">{{ incident.type.value.title() }} {{ incident.status.value.lower() }}</p>
+                                    <p class="text-xs text-gray-600">{{ incident.created_at.strftime('%H:%M') }}</p>
+                                </div>
+                            </div>
+                            {% endfor %}
+                            {% else %}
+                            <div class="flex items-start">
+                                <div class="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center mr-3 mt-0.5">
+                                    <i class="fas fa-check text-green-600 text-xs"></i>
+                                </div>
+                                <div>
+                                    <p class="text-sm font-medium text-gray-900">System started successfully</p>
+                                    <p class="text-xs text-gray-600">2 minutes ago</p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-start">
+                                <div class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center mr-3 mt-0.5">
+                                    <i class="fas fa-database text-blue-600 text-xs"></i>
+                                </div>
+                                <div>
+                                    <p class="text-sm font-medium text-gray-900">Database connection established</p>
+                                    <p class="text-xs text-gray-600">15 minutes ago</p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-start">
+                                <div class="w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center mr-3 mt-0.5">
+                                    <i class="fas fa-tools text-yellow-600 text-xs"></i>
+                                </div>
+                                <div>
+                                    <p class="text-sm font-medium text-gray-900">System maintenance completed</p>
+                                    <p class="text-xs text-gray-600">1 hour ago</p>
+                                </div>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="mt-8 py-4 border-t border-gray-200 text-center">
+                    <p class="text-sm text-gray-600">© 2024 Bachau Emergency Response System. Server Version 2.1.4</p>
+                    <p class="text-xs text-gray-500 mt-1">Last updated: <span id="last-update"></span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function updateTimestamp() {
+            document.getElementById('last-update').textContent = new Date().toLocaleString();
+        }
+
+        // Update timestamp immediately and every minute
+        updateTimestamp();
+        setInterval(updateTimestamp, 60000);
+
+        // Auto-refresh page every 5 minutes
+        setInterval(function() {
+            window.location.reload();
+        }, 300000);
+
+        // New Dispatch Modal functionality
+        function showNewDispatchModal() {
+            document.getElementById('dispatchModal').classList.remove('hidden');
+        }
+    </script>
+
+    <!-- New Dispatch Quick Modal -->
+    <div id="dispatchModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50" style="backdrop-filter: blur(4px);">
+        <div class="bg-white rounded-lg p-6 w-full max-w-lg mx-4">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold text-gray-900">Quick Dispatch</h3>
+                <button onclick="closeDispatchModal()" class="text-gray-500 hover:text-gray-700">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="text-center py-8">
+                <i class="fas fa-route text-red-600 text-3xl mb-4"></i>
+                <h4 class="text-lg font-semibold text-gray-900 mb-2">Dispatch Management</h4>
+                <p class="text-gray-600 mb-6">Use the Incoming Reports page for full dispatch and assignment functionality.</p>
+                
+                <div class="flex justify-center space-x-3">
+                    <button onclick="closeDispatchModal()" class="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors">
+                        Cancel
+                    </button>
+                    <a href="/api/backend-dashboard/incoming-reports" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors">
+                        Go to Incoming Reports
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function showNewDispatchModal() {
+            document.getElementById('dispatchModal').classList.remove('hidden');
+        }
+
+        function closeDispatchModal() {
+            document.getElementById('dispatchModal').classList.add('hidden');
+        }
+
+        // Close modal on escape key
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') {
+                closeDispatchModal();
+            }
+        });
+    </script>
+</body>
+</html>

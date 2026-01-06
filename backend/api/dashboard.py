@@ -1,0 +1,378 @@
+from fastapi import APIRouter, Request, Depends, HTTPException, Form
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+from core.database import get_db
+from model.database_models import User, UserRole
+import os
+
+router = APIRouter()
+
+# Setup templates
+templates = Jinja2Templates(directory="template")
+
+@router.get("/backend-dashboard", response_class=HTMLResponse)
+async def get_backend_dashboard(
+    request: Request, 
+    db: Session = Depends(get_db)
+):
+    """
+    Backend administrative dashboard - no authentication required
+    Shows system overview, statistics, and administrative functions
+    """
+    
+    # Get system overview data
+    dashboard_data = await get_backend_dashboard_data(db)
+    
+    return templates.TemplateResponse(
+        "backend_dashboard.html", 
+        {
+            "request": request, 
+            **dashboard_data
+        }
+    )
+
+async def get_backend_dashboard_data(db: Session):
+    """Get backend dashboard data for administrative overview"""
+    from model.database_models import Incident, Guardian, IncidentStatus
+    from sqlalchemy import func, desc
+    
+    # System overview statistics
+    total_users = db.query(User).count()
+    total_reports = db.query(Incident).count()
+    active_emergencies = db.query(Incident).filter(
+        Incident.status == IncidentStatus.ACTIVE
+    ).count()
+    
+    # Guardian statistics
+    total_guardians = db.query(Guardian).count()
+    approved_guardians = db.query(Guardian).filter(Guardian.is_approved == True).count()
+    active_guardians = db.query(Guardian).filter(
+        Guardian.is_available == True,
+        Guardian.is_approved == True
+    ).count()
+    
+    # Recent activity
+    recent_incidents = db.query(Incident).order_by(desc(Incident.created_at)).limit(5).all()
+    recent_users = db.query(User).order_by(desc(User.created_at)).limit(5).all()
+    
+    # User role distribution
+    role_stats = {}
+    for role in UserRole:
+        count = db.query(User).filter(User.role == role).count()
+        role_stats[role.value] = count
+    
+    return {
+        "system_stats": {
+            "total_users": total_users,
+            "total_reports": total_reports,
+            "active_emergencies": active_emergencies,
+            "total_guardians": total_guardians,
+            "approved_guardians": approved_guardians,
+            "active_guardians": active_guardians
+        },
+        "role_distribution": role_stats,
+        "recent_incidents": recent_incidents,
+        "recent_users": recent_users,
+        "avg_response_time": 4.2  # Mock data
+    }
+
+@router.get("/backend-dashboard/stats")
+async def get_backend_stats(db: Session = Depends(get_db)):
+    """API endpoint to get backend dashboard statistics - no auth required"""
+    from model.database_models import Incident, Guardian, IncidentStatus
+    
+    stats = {
+        "total_users": db.query(User).count(),
+        "total_reports": db.query(Incident).count(),
+        "active_emergencies": db.query(Incident).filter(
+            Incident.status == IncidentStatus.ACTIVE
+        ).count(),
+        "total_guardians": db.query(Guardian).count(),
+        "approved_guardians": db.query(Guardian).filter(Guardian.is_approved == True).count(),
+        "available_guardians": db.query(Guardian).filter(
+            Guardian.is_approved == True,
+            Guardian.is_available == True
+        ).count(),
+        "pending_guardians": db.query(Guardian).filter(Guardian.is_approved == False).count()
+    }
+    
+    return stats
+
+@router.get("/backend-dashboard/incidents")
+async def get_backend_incidents(
+    db: Session = Depends(get_db),
+    limit: int = 20
+):
+    """Get all incidents for backend monitoring - no auth required"""
+    from model.database_models import Incident
+    
+    incidents = db.query(Incident).order_by(
+        Incident.created_at.desc()
+    ).limit(limit).all()
+    
+    return [
+        {
+            "id": incident.id,
+            "external_id": incident.external_id,
+            "type": incident.type.value,
+            "status": incident.status.value,
+            "latitude": incident.latitude,
+            "longitude": incident.longitude,
+            "description": incident.description,
+            "created_at": incident.created_at.isoformat(),
+            "source": incident.source,
+            "creator_id": incident.creator_id,
+            "assigned_guardian_id": incident.assigned_guardian_id
+        }
+        for incident in incidents
+    ]
+
+@router.get("/backend-dashboard/users")
+async def get_backend_users(
+    db: Session = Depends(get_db),
+    limit: int = 20
+):
+    """Get recent users for backend monitoring - no auth required"""
+    
+    users = db.query(User).order_by(
+        User.created_at.desc()
+    ).limit(limit).all()
+    
+    return [
+        {
+            "id": user.id,
+            "name": user.name,
+            "email": user.email,
+            "phone_number": user.phone_number,
+            "role": user.role.value,
+            "created_at": user.created_at.isoformat(),
+            "is_active": True  # Assuming all users are active
+        }
+        for user in users
+    ]
+
+@router.get("/backend-dashboard/guardians")
+async def get_backend_guardians(
+    db: Session = Depends(get_db)
+):
+    """Get all guardians for backend monitoring - no auth required"""
+    from model.database_models import Guardian
+    
+    guardians = db.query(Guardian).all()
+    
+    return [
+        {
+            "id": guardian.id,
+            "user_id": guardian.user_id,
+            "is_approved": guardian.is_approved,
+            "is_available": guardian.is_available,
+            "total_responses": guardian.total_responses,
+            "successful_responses": guardian.successful_responses,
+            "created_at": guardian.created_at.isoformat()
+        }
+        for guardian in guardians
+    ]
+
+@router.get("/backend-dashboard/incoming-reports", response_class=HTMLResponse)
+async def get_incoming_reports(
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    """Show all incidents in incoming reports view"""
+    from model.database_models import Incident, Guardian, User, IncidentStatus
+    from sqlalchemy import desc
+    
+    # Get all incidents with guardian and user data
+    incidents_with_details = []
+    incidents = db.query(Incident).order_by(desc(Incident.created_at)).all()
+    
+    for incident in incidents:
+        incident_data = {
+            "incident": incident,
+            "assigned_guardian": None,
+            "guardian_user": None,
+            "creator": None
+        }
+        
+        # Get assigned guardian details
+        if incident.assigned_guardian_id:
+            guardian = db.query(Guardian).filter(Guardian.id == incident.assigned_guardian_id).first()
+            if guardian:
+                incident_data["assigned_guardian"] = guardian
+                guardian_user = db.query(User).filter(User.id == guardian.user_id).first()
+                incident_data["guardian_user"] = guardian_user
+        
+        # Get creator details
+        if incident.creator_id:
+            creator = db.query(User).filter(User.id == incident.creator_id).first()
+            incident_data["creator"] = creator
+        
+        incidents_with_details.append(incident_data)
+    
+    # Get available guardians for assignment
+    available_guardians_query = db.query(Guardian).join(User).filter(
+        Guardian.is_approved == True,
+        Guardian.is_available == True
+    ).all()
+    
+    available_guardians = []
+    for guardian in available_guardians_query:
+        guardian_user = db.query(User).filter(User.id == guardian.user_id).first()
+        available_guardians.append({
+            "guardian": guardian,
+            "user": guardian_user
+        })
+    
+    # System stats for header
+    total_incidents = len(incidents)
+    active_incidents = len([i for i in incidents if i.status == IncidentStatus.ACTIVE])
+    in_progress_incidents = len([i for i in incidents if i.status == IncidentStatus.IN_PROGRESS])
+    
+    return templates.TemplateResponse(
+        "incoming_reports.html",
+        {
+            "request": request,
+            "incidents_with_details": incidents_with_details,
+            "available_guardians": available_guardians,
+            "stats": {
+                "total_incidents": total_incidents,
+                "active_incidents": active_incidents,
+                "in_progress_incidents": in_progress_incidents
+            }
+        }
+    )
+
+@router.post("/backend-dashboard/assign-guardian")
+async def assign_guardian_to_incident(
+    incident_id: int = Form(...),
+    guardian_id: int = Form(...),
+    db: Session = Depends(get_db)
+):
+    """Assign a guardian to an incident"""
+    from model.database_models import Incident, Guardian, IncidentStatus
+    
+    # Get the incident
+    incident = db.query(Incident).filter(Incident.id == incident_id).first()
+    if not incident:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    
+    # Get the guardian
+    guardian = db.query(Guardian).filter(Guardian.id == guardian_id).first()
+    if not guardian:
+        raise HTTPException(status_code=404, detail="Guardian not found")
+    
+    # Check if guardian is available
+    if not guardian.is_available or not guardian.is_approved:
+        raise HTTPException(status_code=400, detail="Guardian is not available or not approved")
+    
+    # Assign guardian to incident
+    incident.assigned_guardian_id = guardian_id
+    incident.status = IncidentStatus.IN_PROGRESS
+    
+    # Mark guardian as busy
+    guardian.is_available = False
+    
+    db.commit()
+    
+    return {"message": "Guardian assigned successfully", "incident_id": incident_id, "guardian_id": guardian_id}
+
+@router.post("/backend-dashboard/unassign-guardian")
+async def unassign_guardian_from_incident(
+    incident_id: int = Form(...),
+    db: Session = Depends(get_db)
+):
+    """Remove guardian assignment from incident"""
+    from model.database_models import Incident, Guardian, IncidentStatus
+    
+    # Get the incident
+    incident = db.query(Incident).filter(Incident.id == incident_id).first()
+    if not incident:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    
+    # If guardian is assigned, make them available again
+    if incident.assigned_guardian_id:
+        guardian = db.query(Guardian).filter(Guardian.id == incident.assigned_guardian_id).first()
+        if guardian:
+            guardian.is_available = True
+    
+    # Remove assignment
+    incident.assigned_guardian_id = None
+    incident.status = IncidentStatus.ACTIVE
+    
+    db.commit()
+    
+    return {"message": "Guardian unassigned successfully", "incident_id": incident_id}
+
+@router.get("/backend-dashboard/incident/{incident_id}")
+async def get_incident_details(
+    incident_id: int,
+    db: Session = Depends(get_db)
+):
+    """Get complete incident details including all related information"""
+    from model.database_models import Incident, Guardian, User
+    
+    # Get incident with all related data
+    incident = db.query(Incident).filter(Incident.id == incident_id).first()
+    if not incident:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    
+    # Get creator details if exists
+    creator = None
+    if incident.creator_id:
+        creator = db.query(User).filter(User.id == incident.creator_id).first()
+    
+    # Get assigned guardian details if exists
+    assigned_guardian = None
+    guardian_user = None
+    if incident.assigned_guardian_id:
+        assigned_guardian = db.query(Guardian).filter(Guardian.id == incident.assigned_guardian_id).first()
+        if assigned_guardian:
+            guardian_user = db.query(User).filter(User.id == assigned_guardian.user_id).first()
+    
+    # Prepare response data
+    incident_details = {
+        "incident": {
+            "id": incident.id,
+            "external_id": incident.external_id,
+            "type": incident.type.value,
+            "status": incident.status.value,
+            "latitude": incident.latitude,
+            "longitude": incident.longitude,
+            "source": incident.source,
+            "description": incident.description,
+            "notes": incident.notes,
+            "sender_phone": incident.sender_phone,
+            "estimated_response_time": incident.estimated_response_time,
+            "actual_response_time": incident.actual_response_time,
+            "created_at": incident.created_at.isoformat(),
+            "updated_at": incident.updated_at.isoformat() if incident.updated_at else None,
+            "resolved_at": incident.resolved_at.isoformat() if incident.resolved_at else None
+        },
+        "creator": {
+            "id": creator.id,
+            "name": creator.name,
+            "email": creator.email,
+            "phone_number": creator.phone_number,
+            "age": creator.age,
+            "nid": creator.nid,
+            "role": creator.role.value
+        } if creator else None,
+        "assigned_guardian": {
+            "guardian_id": assigned_guardian.id,
+            "certificate_type": assigned_guardian.certificate_type,
+            "is_available": assigned_guardian.is_available,
+            "total_responses": assigned_guardian.total_responses,
+            "successful_responses": assigned_guardian.successful_responses,
+            "average_response_time": assigned_guardian.average_response_time,
+            "user": {
+                "id": guardian_user.id,
+                "name": guardian_user.name,
+                "email": guardian_user.email,
+                "phone_number": guardian_user.phone_number,
+                "age": guardian_user.age
+            } if guardian_user else None
+        } if assigned_guardian else None
+    }
+    
+    return incident_details

@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bachau - Incoming Reports</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #dc2626;
+            --primary-light: #fef2f2;
+            --surface: #ffffff;
+            --surface-light: #f8fafc;
+            --surface-dark: #0f172a;
+            --text-primary: #1e293b;
+            --text-secondary: #64748b;
+            --border: #e2e8f0;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f8fafc;
+        }
+
+        .card-shadow {
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px 0 rgba(0, 0, 0, 0.02);
+        }
+
+        .emergency-pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .modal-backdrop {
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <!-- Header -->
+    <div class="bg-white shadow-sm border-b border-gray-200">
+        <div class="max-w-7xl mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <a href="/api/backend-dashboard" class="text-red-600 hover:text-red-700">
+                        <i class="fas fa-arrow-left mr-2"></i>
+                        Back to Dashboard
+                    </a>
+                    <div class="h-6 w-px bg-gray-300"></div>
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-900">Incoming Emergency Reports</h1>
+                        <p class="text-sm text-gray-600 mt-1">Manage and assign emergency incidents</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center space-x-4">
+                    <div class="text-sm text-gray-600">
+                        <span class="font-medium">{{ stats.total_incidents }}</span> Total | 
+                        <span class="font-medium text-red-600">{{ stats.active_incidents }}</span> Active | 
+                        <span class="font-medium text-blue-600">{{ stats.in_progress_incidents }}</span> In Progress
+                    </div>
+                    <button onclick="refreshPage()" class="px-4 py-2 bg-gray-600 text-white text-sm font-medium rounded-lg hover:bg-gray-700 transition-colors">
+                        <i class="fas fa-sync-alt mr-1"></i>
+                        Refresh
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="max-w-7xl mx-auto px-6 py-6">
+        <!-- Filters -->
+        <div class="bg-white rounded-lg border border-gray-200 p-4 mb-6 card-shadow">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <div class="relative">
+                        <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 text-sm"></i>
+                        <input type="text" id="searchInput" placeholder="Search reports..." class="pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent w-64">
+                    </div>
+                    
+                    <select id="statusFilter" class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent">
+                        <option value="">All Status</option>
+                        <option value="ACTIVE">Active</option>
+                        <option value="IN_PROGRESS">In Progress</option>
+                        <option value="RESOLVED">Resolved</option>
+                        <option value="CANCELLED">Cancelled</option>
+                    </select>
+                    
+                    <select id="typeFilter" class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent">
+                        <option value="">All Types</option>
+                        <option value="MEDICAL">Medical</option>
+                        <option value="POLICE">Police</option>
+                        <option value="FIRE">Fire</option>
+                        <option value="GENERAL">General</option>
+                        <option value="NATURAL_DISASTER">Natural Disaster</option>
+                        <option value="ACCIDENT">Accident</option>
+                    </select>
+                </div>
+                
+                <div class="flex items-center space-x-2">
+                    <span class="text-sm text-gray-600">Auto-refresh:</span>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="autoRefresh" class="sr-only peer" checked>
+                        <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-red-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-600"></div>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Incidents Table -->
+        <div class="bg-white rounded-lg border border-gray-200 card-shadow">
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="text-left py-4 px-6 text-xs font-semibold text-gray-600 uppercase tracking-wider">Incident</th>
+                            <th class="text-left py-4 px-6 text-xs font-semibold text-gray-600 uppercase tracking-wider">Location</th>
+                            <th class="text-left py-4 px-6 text-xs font-semibold text-gray-600 uppercase tracking-wider">Time</th>
+                            <th class="text-left py-4 px-6 text-xs font-semibold text-gray-600 uppercase tracking-wider">Status</th>
+                            <th class="text-left py-4 px-6 text-xs font-semibold text-gray-600 uppercase tracking-wider">Assigned Guardian</th>
+                            <th class="text-left py-4 px-6 text-xs font-semibold text-gray-600 uppercase tracking-wider">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200" id="incidentsTable">
+                        {% for incident_detail in incidents_with_details %}
+                        <tr class="hover:bg-gray-50 incident-row" 
+                            data-status="{{ incident_detail.incident.status.value }}" 
+                            data-type="{{ incident_detail.incident.type.value }}"
+                            data-search="{{ incident_detail.incident.type.value.lower() }} {{ incident_detail.incident.description.lower() if incident_detail.incident.description else '' }}">
+                            
+                            <!-- Incident Info -->
+                            <td class="py-4 px-6">
+                                <div class="flex items-center">
+                                    <div class="w-10 h-10 rounded-lg 
+                                        {% if incident_detail.incident.type.value == 'Medical' %}bg-red-100 
+                                        {% elif incident_detail.incident.type.value == 'Police' %}bg-blue-100
+                                        {% elif incident_detail.incident.type.value == 'Fire' %}bg-orange-100
+                                        {% elif incident_detail.incident.type.value == 'General' %}bg-purple-100
+                                        {% elif incident_detail.incident.type.value == 'Accident' %}bg-yellow-100
+                                        {% else %}bg-green-100{% endif %} flex items-center justify-center mr-4">
+                                        <i class="
+                                            {% if incident_detail.incident.type.value == 'Medical' %}fas fa-ambulance text-red-600
+                                            {% elif incident_detail.incident.type.value == 'Police' %}fas fa-shield-alt text-blue-600
+                                            {% elif incident_detail.incident.type.value == 'Fire' %}fas fa-fire text-orange-600
+                                            {% elif incident_detail.incident.type.value == 'General' %}fas fa-exclamation text-purple-600
+                                            {% elif incident_detail.incident.type.value == 'Accident' %}fas fa-car-crash text-yellow-600
+                                            {% else %}fas fa-water text-green-600{% endif %}"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-900">{{ incident_detail.incident.type.value.replace('_', ' ') }} Emergency</p>
+                                        <p class="text-sm text-gray-600">ID: #{{ incident_detail.incident.external_id[:8] if incident_detail.incident.external_id else incident_detail.incident.id }}</p>
+                                        {% if incident_detail.incident.description %}
+                                        <p class="text-xs text-gray-500 mt-1 max-w-xs truncate">{{ incident_detail.incident.description }}</p>
+                                        {% endif %}
+                                        {% if incident_detail.creator %}
+                                        <p class="text-xs text-blue-600 mt-1">Reported by: {{ incident_detail.creator.name }}</p>
+                                        {% elif incident_detail.incident.sender_phone %}
+                                        <p class="text-xs text-blue-600 mt-1">SMS: {{ incident_detail.incident.sender_phone }}</p>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </td>
+                            
+                            <!-- Location -->
+                            <td class="py-4 px-6">
+                                <div>
+                                    <p class="text-sm text-gray-900">{{ "%.4f"|format(incident_detail.incident.latitude) }}°N</p>
+                                    <p class="text-sm text-gray-900">{{ "%.4f"|format(incident_detail.incident.longitude) }}°E</p>
+                                    <p class="text-xs text-gray-500">{{ incident_detail.incident.source }}</p>
+                                </div>
+                            </td>
+                            
+                            <!-- Time -->
+                            <td class="py-4 px-6">
+                                <div>
+                                    <p class="text-sm font-medium text-gray-900">{{ incident_detail.incident.created_at.strftime('%H:%M:%S') }}</p>
+                                    <p class="text-xs text-gray-600">{{ incident_detail.incident.created_at.strftime('%Y-%m-%d') }}</p>
+                                    <p class="text-xs text-gray-500">
+                                        Recent
+                                    </p>
+                                </div>
+                            </td>
+                            
+                            <!-- Status -->
+                            <td class="py-4 px-6">
+                                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium
+                                    {% if incident_detail.incident.status.value == 'active' %}bg-red-100 text-red-800 emergency-pulse
+                                    {% elif incident_detail.incident.status.value == 'in_progress' %}bg-blue-100 text-blue-800
+                                    {% elif incident_detail.incident.status.value == 'resolved' %}bg-green-100 text-green-800
+                                    {% elif incident_detail.incident.status.value == 'cancelled' %}bg-gray-100 text-gray-800
+                                    {% else %}bg-yellow-100 text-yellow-800{% endif %}">
+                                    <span class="w-2 h-2 rounded-full mr-1.5
+                                        {% if incident_detail.incident.status.value == 'active' %}bg-red-600
+                                        {% elif incident_detail.incident.status.value == 'in_progress' %}bg-blue-600
+                                        {% elif incident_detail.incident.status.value == 'resolved' %}bg-green-600
+                                        {% elif incident_detail.incident.status.value == 'cancelled' %}bg-gray-600
+                                        {% else %}bg-yellow-600{% endif %}"></span>
+                                    {{ incident_detail.incident.status.value.replace('_', ' ').title() }}
+                                </span>
+                            </td>
+                            
+                            <!-- Assigned Guardian -->
+                            <td class="py-4 px-6">
+                                {% if incident_detail.incident.assigned_guardian_id and incident_detail.guardian_user %}
+                                <div class="flex items-center">
+                                    <div class="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center mr-2">
+                                        <i class="fas fa-user-shield text-green-600 text-sm"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-900">{{ incident_detail.guardian_user.name }}</p>
+                                        <p class="text-xs text-gray-600">{{ incident_detail.assigned_guardian.certificate_type }} Guardian</p>
+                                        <p class="text-xs text-gray-500">{{ incident_detail.guardian_user.phone_number }}</p>
+                                    </div>
+                                </div>
+                                {% elif incident_detail.incident.assigned_guardian_id %}
+                                <div class="flex items-center">
+                                    <div class="w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center mr-2">
+                                        <i class="fas fa-user-shield text-yellow-600 text-sm"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-900">Guardian #{{ incident_detail.incident.assigned_guardian_id }}</p>
+                                        <p class="text-xs text-gray-600">Loading details...</p>
+                                    </div>
+                                </div>
+                                {% else %}
+                                <span class="text-sm text-gray-500 italic">Not assigned</span>
+                                {% endif %}
+                            </td>
+                            
+                            <!-- Actions -->
+                            <td class="py-4 px-6">
+                                <div class="flex items-center space-x-2">
+                                    {% if not incident_detail.incident.assigned_guardian_id %}
+                                    <button onclick="showAssignModal({{ incident_detail.incident.id }}, '{{ incident_detail.incident.type.value.replace('_', ' ') }}')" class="px-3 py-1.5 bg-red-600 text-white text-xs font-medium rounded hover:bg-red-700 transition-colors">
+                                        <i class="fas fa-user-plus mr-1"></i>
+                                        Assign
+                                    </button>
+                                    {% else %}
+                                    <button onclick="unassignGuardian({{ incident_detail.incident.id }})" class="px-3 py-1.5 bg-gray-600 text-white text-xs font-medium rounded hover:bg-gray-700 transition-colors">
+                                        <i class="fas fa-user-minus mr-1"></i>
+                                        Unassign
+                                    </button>
+                                    {% endif %}
+                                    
+                                    <button onclick="viewIncidentDetails({{ incident_detail.incident.id }})" class="px-3 py-1.5 bg-blue-600 text-white text-xs font-medium rounded hover:bg-blue-700 transition-colors">
+                                        <i class="fas fa-eye mr-1"></i>
+                                        View
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Assignment Modal -->
+    <div id="assignModal" class="fixed inset-0 bg-black bg-opacity-50 modal-backdrop hidden flex items-center justify-center z-50">
+        <div class="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold text-gray-900">Assign Guardian</h3>
+                <button onclick="closeAssignModal()" class="text-gray-500 hover:text-gray-700">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <div id="modalContent">
+                <p class="text-sm text-gray-600 mb-4">Select a guardian to assign to this <span id="incidentType"></span> emergency:</p>
+                
+                <div class="space-y-3 max-h-60 overflow-y-auto" id="guardiansList">
+                    {% for guardian_data in available_guardians %}
+                    <div class="flex items-center justify-between p-3 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer guardian-option" 
+                         onclick="selectGuardian({{ guardian_data.guardian.id }}, '{{ guardian_data.user.name }}')"
+                         data-guardian-id="{{ guardian_data.guardian.id }}">
+                        <div class="flex items-center">
+                            <div class="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center mr-3">
+                                <i class="fas fa-shield-alt text-green-600"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm font-medium text-gray-900">{{ guardian_data.user.name }}</p>
+                                <p class="text-xs text-gray-600">{{ guardian_data.guardian.certificate_type }} • {{ guardian_data.user.phone_number }}</p>
+                                <p class="text-xs text-gray-500">{{ guardian_data.guardian.total_responses }} total responses</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-green-600 text-sm font-medium">Available</span>
+                            <p class="text-xs text-gray-500">{{ guardian_data.guardian.successful_responses }}/{{ guardian_data.guardian.total_responses }} success</p>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                
+                {% if not available_guardians %}
+                <div class="text-center py-8">
+                    <i class="fas fa-user-slash text-gray-400 text-2xl mb-2"></i>
+                    <p class="text-sm text-gray-600">No available guardians at the moment</p>
+                </div>
+                {% endif %}
+            </div>
+            
+            <div class="flex items-center justify-end space-x-3 mt-6 pt-4 border-t border-gray-200">
+                <button onclick="closeAssignModal()" class="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors">Cancel</button>
+                <button id="confirmAssign" onclick="confirmAssignment()" disabled class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors">
+                    Assign Guardian
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let selectedIncidentId = null;
+        let selectedGuardianId = null;
+        let autoRefreshInterval = null;
+
+        // Search and filter functionality
+        document.getElementById('searchInput').addEventListener('input', filterIncidents);
+        document.getElementById('statusFilter').addEventListener('change', filterIncidents);
+        document.getElementById('typeFilter').addEventListener('change', filterIncidents);
+
+        function filterIncidents() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            const statusFilter = document.getElementById('statusFilter').value;
+            const typeFilter = document.getElementById('typeFilter').value;
+            const rows = document.querySelectorAll('.incident-row');
+
+            rows.forEach(row => {
+                const searchData = row.dataset.search;
+                const status = row.dataset.status;
+                const type = row.dataset.type;
+
+                const matchesSearch = !searchTerm || searchData.includes(searchTerm);
+                const matchesStatus = !statusFilter || status === statusFilter;
+                const matchesType = !typeFilter || type === typeFilter;
+
+                if (matchesSearch && matchesStatus && matchesType) {
+                    row.style.display = '';
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+        }
+
+        function showAssignModal(incidentId, incidentType) {
+            selectedIncidentId = incidentId;
+            document.getElementById('incidentType').textContent = incidentType;
+            document.getElementById('assignModal').classList.remove('hidden');
+            
+            // Reset selection
+            selectedGuardianId = null;
+            document.getElementById('confirmAssign').disabled = true;
+            document.querySelectorAll('.guardian-option').forEach(option => {
+                option.classList.remove('bg-red-50', 'border-red-200');
+            });
+        }
+
+        function closeAssignModal() {
+            document.getElementById('assignModal').classList.add('hidden');
+            selectedIncidentId = null;
+            selectedGuardianId = null;
+        }
+
+        function selectGuardian(guardianId, guardianName) {
+            selectedGuardianId = guardianId;
+            
+            // Update UI
+            document.querySelectorAll('.guardian-option').forEach(option => {
+                option.classList.remove('bg-red-50', 'border-red-200');
+            });
+            
+            document.querySelector(`[data-guardian-id="${guardianId}"]`).classList.add('bg-red-50', 'border-red-200');
+            document.getElementById('confirmAssign').disabled = false;
+        }
+
+        async function confirmAssignment() {
+            if (!selectedIncidentId || !selectedGuardianId) return;
+
+            try {
+                const response = await fetch('/api/backend-dashboard/assign-guardian', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: `incident_id=${selectedIncidentId}&guardian_id=${selectedGuardianId}`
+                });
+
+                if (response.ok) {
+                    closeAssignModal();
+                    showNotification('Guardian assigned successfully!', 'success');
+                    setTimeout(() => window.location.reload(), 1000);
+                } else {
+                    const error = await response.json();
+                    showNotification(error.detail || 'Failed to assign guardian', 'error');
+                }
+            } catch (error) {
+                showNotification('Error assigning guardian', 'error');
+            }
+        }
+
+        async function unassignGuardian(incidentId) {
+            if (!confirm('Are you sure you want to unassign the guardian from this incident?')) return;
+
+            try {
+                const response = await fetch('/api/backend-dashboard/unassign-guardian', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: `incident_id=${incidentId}`
+                });
+
+                if (response.ok) {
+                    showNotification('Guardian unassigned successfully!', 'success');
+                    setTimeout(() => window.location.reload(), 1000);
+                } else {
+                    const error = await response.json();
+                    showNotification(error.detail || 'Failed to unassign guardian', 'error');
+                }
+            } catch (error) {
+                showNotification('Error unassigning guardian', 'error');
+            }
+        }
+
+        async function viewIncidentDetails(incidentId) {
+            // Show loading modal first
+            const loadingModal = document.createElement('div');
+            loadingModal.id = 'incidentDetailsModal';
+            loadingModal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
+            loadingModal.style.backdropFilter = 'blur(4px)';
+            loadingModal.innerHTML = `
+                <div class="bg-white rounded-lg p-6">
+                    <div class="flex items-center">
+                        <i class="fas fa-spinner fa-spin text-red-600 mr-3"></i>
+                        <span>Loading incident details...</span>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(loadingModal);
+
+            try {
+                // Fetch incident details from API
+                const response = await fetch(`/api/backend-dashboard/incident/${incidentId}`);
+                if (!response.ok) {
+                    throw new Error('Failed to fetch incident details');
+                }
+                const data = await response.json();
+
+                // Remove loading modal
+                loadingModal.remove();
+
+                // Create detailed modal
+                const modal = document.createElement('div');
+                modal.id = 'incidentDetailsModal';
+                modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
+                modal.style.backdropFilter = 'blur(4px)';
+                
+                const formatDateTime = (isoString) => {
+                    const date = new Date(isoString);
+                    return date.toLocaleString();
+                };
+
+                const lat = data.incident.latitude;
+                const lng = data.incident.longitude;
+                
+                modal.innerHTML = `
+                    <div class="bg-white rounded-lg p-6 w-full max-w-4xl mx-4 max-h-96 overflow-y-auto">
+                        <div class="flex items-center justify-between mb-6">
+                            <div>
+                                <h3 class="text-xl font-semibold text-gray-900">Incident Details</h3>
+                                <p class="text-sm text-gray-600">ID: #${data.incident.external_id || data.incident.id}</p>
+                            </div>
+                            <button onclick="closeIncidentModal()" class="text-gray-500 hover:text-gray-700">
+                                <i class="fas fa-times text-lg"></i>
+                            </button>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            <!-- Left Column -->
+                            <div class="space-y-6">
+                                <!-- Incident Information -->
+                                <div>
+                                    <h4 class="text-sm font-semibold text-gray-900 mb-3 border-b pb-1">Incident Information</h4>
+                                    <div class="space-y-2 text-sm">
+                                        <div class="flex justify-between">
+                                            <span class="font-medium text-gray-600">Type:</span>
+                                            <span class="text-gray-900">${data.incident.type.replace('_', ' ')}</span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span class="font-medium text-gray-600">Status:</span>
+                                            <span class="px-2 py-1 rounded-full text-xs font-medium ${
+                                                data.incident.status === 'active' ? 'bg-red-100 text-red-800' :
+                                                data.incident.status === 'in_progress' ? 'bg-blue-100 text-blue-800' :
+                                                data.incident.status === 'resolved' ? 'bg-green-100 text-green-800' :
+                                                'bg-gray-100 text-gray-800'
+                                            }">${data.incident.status.replace('_', ' ').toUpperCase()}</span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span class="font-medium text-gray-600">Source:</span>
+                                            <span class="text-gray-900">${data.incident.source}</span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span class="font-medium text-gray-600">Created:</span>
+                                            <span class="text-gray-900">${formatDateTime(data.incident.created_at)}</span>
+                                        </div>
+                                        ${data.incident.resolved_at ? `
+                                        <div class="flex justify-between">
+                                            <span class="font-medium text-gray-600">Resolved:</span>
+                                            <span class="text-gray-900">${formatDateTime(data.incident.resolved_at)}</span>
+                                        </div>
+                                        ` : ''}
+                                    </div>
+                                </div>
+
+                                <!-- Reporter Information -->
+                                <div>
+                                    <h4 class="text-sm font-semibold text-gray-900 mb-3 border-b pb-1">Reporter Information</h4>
+                                    <div class="space-y-2 text-sm">
+                                        ${data.creator ? `
+                                            <div class="p-3 bg-blue-50 rounded-lg">
+                                                <div class="flex items-center mb-2">
+                                                    <i class="fas fa-user text-blue-600 mr-2"></i>
+                                                    <span class="font-medium text-blue-900">Registered User</span>
+                                                </div>
+                                                <div class="space-y-1">
+                                                    <p><span class="font-medium">Name:</span> ${data.creator.name}</p>
+                                                    <p><span class="font-medium">Phone:</span> ${data.creator.phone_number}</p>
+                                                    <p><span class="font-medium">Email:</span> ${data.creator.email}</p>
+                                                    <p><span class="font-medium">Age:</span> ${data.creator.age}</p>
+                                                    ${data.creator.nid ? `<p><span class="font-medium">NID:</span> ${data.creator.nid}</p>` : ''}
+                                                    <p><span class="font-medium">Role:</span> ${data.creator.role.toUpperCase()}</p>
+                                                </div>
+                                            </div>
+                                        ` : data.incident.sender_phone ? `
+                                            <div class="p-3 bg-yellow-50 rounded-lg">
+                                                <div class="flex items-center mb-2">
+                                                    <i class="fas fa-sms text-yellow-600 mr-2"></i>
+                                                    <span class="font-medium text-yellow-900">SMS Report</span>
+                                                </div>
+                                                <p><span class="font-medium">Phone Number:</span> ${data.incident.sender_phone}</p>
+                                                <p class="text-xs text-gray-600 mt-1">This incident was reported via SMS</p>
+                                            </div>
+                                        ` : `
+                                            <div class="p-3 bg-gray-50 rounded-lg">
+                                                <p class="text-gray-600 italic">No reporter information available</p>
+                                            </div>
+                                        `}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Right Column -->
+                            <div class="space-y-6">
+                                <!-- Location Information -->
+                                <div>
+                                    <h4 class="text-sm font-semibold text-gray-900 mb-3 border-b pb-1">Location Details</h4>
+                                    <div class="space-y-3 text-sm">
+                                        <div class="p-3 bg-gray-50 rounded-lg">
+                                            <p><span class="font-medium">Latitude:</span> ${lat}°N</p>
+                                            <p><span class="font-medium">Longitude:</span> ${lng}°E</p>
+                                        </div>
+                                        <button onclick="window.open('https://maps.google.com/maps?q=${lat},${lng}', '_blank')" 
+                                                class="w-full px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
+                                            <i class="fas fa-map-marker-alt mr-1"></i>
+                                            View on Google Maps
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Guardian Assignment -->
+                                <div>
+                                    <h4 class="text-sm font-semibold text-gray-900 mb-3 border-b pb-1">Guardian Assignment</h4>
+                                    <div class="text-sm">
+                                        ${data.assigned_guardian ? `
+                                            <div class="p-3 bg-green-50 rounded-lg">
+                                                <div class="flex items-center mb-2">
+                                                    <i class="fas fa-user-shield text-green-600 mr-2"></i>
+                                                    <span class="font-medium text-green-900">Assigned Guardian</span>
+                                                </div>
+                                                <div class="space-y-1">
+                                                    <p><span class="font-medium">Name:</span> ${data.assigned_guardian.user?.name || 'N/A'}</p>
+                                                    <p><span class="font-medium">Phone:</span> ${data.assigned_guardian.user?.phone_number || 'N/A'}</p>
+                                                    <p><span class="font-medium">Specialization:</span> ${data.assigned_guardian.certificate_type}</p>
+                                                    <p><span class="font-medium">Total Responses:</span> ${data.assigned_guardian.total_responses}</p>
+                                                    <p><span class="font-medium">Success Rate:</span> ${data.assigned_guardian.total_responses > 0 ? 
+                                                        Math.round((data.assigned_guardian.successful_responses / data.assigned_guardian.total_responses) * 100) : 0}%</p>
+                                                    ${data.assigned_guardian.average_response_time ? 
+                                                        `<p><span class="font-medium">Avg Response Time:</span> ${data.assigned_guardian.average_response_time} min</p>` : ''}
+                                                </div>
+                                            </div>
+                                        ` : `
+                                            <div class="p-3 bg-gray-50 rounded-lg">
+                                                <p class="text-gray-600 italic">No guardian assigned to this incident</p>
+                                            </div>
+                                        `}
+                                    </div>
+                                </div>
+
+                                <!-- Additional Details -->
+                                ${data.incident.description || data.incident.notes ? `
+                                <div>
+                                    <h4 class="text-sm font-semibold text-gray-900 mb-3 border-b pb-1">Additional Information</h4>
+                                    <div class="text-sm space-y-2">
+                                        ${data.incident.description ? `
+                                            <div>
+                                                <p class="font-medium text-gray-600">Description:</p>
+                                                <p class="text-gray-900 bg-gray-50 p-2 rounded mt-1">${data.incident.description}</p>
+                                            </div>
+                                        ` : ''}
+                                        ${data.incident.notes ? `
+                                            <div>
+                                                <p class="font-medium text-gray-600">Notes:</p>
+                                                <p class="text-gray-900 bg-yellow-50 p-2 rounded mt-1">${data.incident.notes}</p>
+                                            </div>
+                                        ` : ''}
+                                    </div>
+                                </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                        
+                        <div class="flex justify-end space-x-3 pt-6 border-t mt-6">
+                            <button onclick="closeIncidentModal()" class="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors">
+                                Close
+                            </button>
+                            ${data.creator ? `
+                                <button onclick="window.open('tel:${data.creator.phone_number}', '_self')" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors">
+                                    <i class="fas fa-phone mr-1"></i>
+                                    Call Reporter
+                                </button>
+                            ` : ''}
+                            ${data.assigned_guardian?.user ? `
+                                <button onclick="window.open('tel:${data.assigned_guardian.user.phone_number}', '_self')" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                                    <i class="fas fa-phone mr-1"></i>
+                                    Call Guardian
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+                
+                document.body.appendChild(modal);
+
+            } catch (error) {
+                loadingModal.remove();
+                showNotification('Failed to load incident details: ' + error.message, 'error');
+            }
+        }
+
+        function closeIncidentModal() {
+            const modal = document.getElementById('incidentDetailsModal');
+            if (modal) {
+                modal.remove();
+            }
+        }
+
+        function showNotification(message, type) {
+            // Create notification element
+            const notification = document.createElement('div');
+            notification.className = `fixed top-4 right-4 p-4 rounded-lg text-white z-50 ${
+                type === 'success' ? 'bg-green-600' : 'bg-red-600'
+            }`;
+            notification.innerHTML = `
+                <div class="flex items-center">
+                    <i class="fas ${type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'} mr-2"></i>
+                    ${message}
+                </div>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            // Remove after 3 seconds
+            setTimeout(() => {
+                notification.remove();
+            }, 3000);
+        }
+
+        function refreshPage() {
+            window.location.reload();
+        }
+
+        // Auto-refresh functionality
+        function setupAutoRefresh() {
+            const checkbox = document.getElementById('autoRefresh');
+            
+            if (checkbox.checked) {
+                autoRefreshInterval = setInterval(refreshPage, 30000); // 30 seconds
+            } else {
+                if (autoRefreshInterval) {
+                    clearInterval(autoRefreshInterval);
+                    autoRefreshInterval = null;
+                }
+            }
+        }
+
+        document.getElementById('autoRefresh').addEventListener('change', setupAutoRefresh);
+        
+        // Initialize auto-refresh
+        setupAutoRefresh();
+
+        // Close modal on escape key
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') {
+                closeAssignModal();
+            }
+        });
+    </script>
+</body>
+</html>

@@ -12,6 +12,7 @@ class GuardianService:
         user_id: int,
         certificate_type: str,
         certificate_photo_path: str,
+
         db: Session
     ) -> Guardian:
         """Create a guardian profile for a user"""
