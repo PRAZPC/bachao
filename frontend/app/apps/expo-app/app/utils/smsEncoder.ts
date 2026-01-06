@@ -1,4 +1,6 @@
 // frontend/app/expo-apps/app/utils/smsEncoder.ts
+// Import proper geohash implementation
+import { encodeGeohash as encodeGeoHash } from './geohash';
 
 /**
  * SMS Encoding Module for Bachau Emergency System
@@ -69,9 +71,6 @@ export class SMSEncodeError extends Error {
     this.name = 'SMSEncodeError';
   }
 }
-
-// Import proper geohash implementation
-import { encodeGeohash as encodeGeoHash } from './geohash';
 
 /**
  * Encode coordinates using proper geohash algorithm
