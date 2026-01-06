@@ -220,6 +220,49 @@ try {
 
 ---
 
+## Middleware Monitoring
+
+The middleware system is actively monitored by the `MonitoringService` to ensure reliability and performance.
+
+### Architecture
+
+```mermaid
+graph LR
+    A[Monitoring Service] --> B[Offline Queue]
+    A --> C[Cache Manager]
+    A --> D[WebSocket State]
+    A --> E[Network State]
+    
+    B -->|Size Updates| A
+    C -->|Hit Rate| A
+    D -->|Connection Status| A
+    
+    A -->|Critical Events| F[Alert Service]
+    F -->|Notifications| G[User Device]
+    F -->|Banner| H[In-App UI]
+```
+
+### Monitored Metrics
+
+1.  **Queue Health**: Monitors offline queue size. Alerts if requests pile up without network.
+2.  **Cache Performance**: Tracks hit/miss rates to ensure caching strategy effectiveness.
+3.  **WebSocket Stability**: Tracks connection state and reconnection attempts.
+4.  **Circuit Breaker Status**: Monitors service availability and failure thresholds.
+
+### Integration
+
+To access monitoring data or configure alerts, refer to the [Monitoring Setup Guide](monitoring-setup.md).
+
+```typescript
+import MonitoringService from '@/services/monitoring.service';
+
+// Check component health
+const health = await MonitoringService.getInstance().getSystemHealth();
+console.log(health.components.offlineQueue.status); // 'healthy' | 'warning' | 'critical'
+```
+
+---
+
 ## Configuration
 
 ### Environment Variables
