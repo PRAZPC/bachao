@@ -317,7 +317,11 @@ const OnlineHomeScreen = () => {
             <MaterialIcons name="history" size={wp('6%')} color={Colors.neutral[400]} />
             <Text style={styles.navText}>Activity</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.navItem}>
+          <TouchableOpacity 
+            style={styles.navItem}
+            onPress={() => router.push('/profile')}
+            activeOpacity={0.7}
+          >
             <MaterialIcons name="person" size={wp('6%')} color={Colors.neutral[400]} />
             <Text style={styles.navText}>Profile</Text>
           </TouchableOpacity>

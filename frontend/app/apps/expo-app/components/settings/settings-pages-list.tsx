@@ -1,8 +1,8 @@
 import React from 'react';
 
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
-import { FlatList, View } from 'react-native';
+import { FlatList, View, TouchableOpacity } from 'react-native';
 
 import { Text } from '@kit/ui';
 
@@ -33,6 +33,12 @@ const pages: Page[] = [
 ];
 
 export function SettingsPagesList() {
+  const router = useRouter();
+
+  const handleNavigate = (href: string) => {
+    router.push(href);
+  };
+
   return (
     <View className={'h-full w-full flex-1 flex-col space-y-8 p-4'}>
       <FlatList
@@ -41,14 +47,18 @@ export function SettingsPagesList() {
           <View className={'h-px w-full bg-border'} />
         )}
         renderItem={({ item }) => (
-          <Link className={'h-14'} href={item.href}>
+          <TouchableOpacity
+            onPress={() => handleNavigate(item.href)}
+            activeOpacity={0.7}
+          >
             <View
-              className={'h-full w-full flex-row items-center justify-between'}
+              className={'h-14 w-full flex-row items-center justify-between px-4 py-2'}
+              style={{ minHeight: 56 }}
             >
               <Text className={'text-lg'}>{item.title}</Text>
               <ChevronRight className={'h-5'} />
             </View>
-          </Link>
+          </TouchableOpacity>
         )}
       />
 
