@@ -1,0 +1,156 @@
+/**
+ * API Response Types
+ * TypeScript types matching backend FastAPI models
+ */
+
+// Common API Response
+export interface ApiResponse<T = any> {
+    data?: T;
+    error?: string;
+    message?: string;
+    request_id?: string;
+}
+
+// Pagination
+export interface PaginatedResponse<T> {
+    items: T[];
+    total: number;
+    page: number;
+    page_size: number;
+    pages: number;
+}
+
+// User Types
+export interface User {
+    id: number;
+    phone: string;
+    full_name?: string;
+    email?: string;
+    role: 'citizen' | 'guardian' | 'dispatcher' | 'admin';
+    is_verified: boolean;
+    photo_url?: string;
+    created_at: string;
+    updated_at?: string;
+}
+
+export interface LoginRequest {
+    phone: string;
+    password: string;
+}
+
+export interface RegisterRequest {
+    phone: string;
+    password: string;
+    full_name?: string;
+    email?: string;
+}
+
+export interface AuthResponse {
+    access_token: string;
+    token_type: string;
+    user: User;
+}
+
+export interface VerifyOTPRequest {
+    phone: string;
+    otp: string;
+}
+
+// Location Types
+export interface Location {
+    latitude: number;
+    longitude: number;
+    address?: string;
+    accuracy?: number;
+}
+
+// SOS Types
+export interface SOS {
+    id: number;
+    user_id: number;
+    emergency_type: 'medical' | 'fire' | 'crime' | 'accident' | 'disaster' | 'other';
+    description?: string;
+    location: Location;
+    status: 'active' | 'dispatched' | 'resolved' | 'cancelled';
+    priority: 'low' | 'medium' | 'high' | 'critical';
+    created_at: string;
+    updated_at?: string;
+}
+
+export interface CreateSOSRequest {
+    emergency_type: SOS['emergency_type'];
+    description?: string;
+    location: Location;
+    priority?: SOS['priority'];
+}
+
+export interface UpdateLocationRequest {
+    location: Location;
+}
+
+// Guardian Types
+export interface Guardian {
+    id: number;
+    user_id: number;
+    specialization?: string;
+    availability: boolean;
+    current_location?: Location;
+    verification_status: 'pending' | 'approved' | 'rejected';
+    certification_url?: string;
+    created_at: string;
+    updated_at?: string;
+}
+
+export interface RegisterGuardianRequest {
+    specialization?: string;
+    certification?: File | string;
+}
+
+// SMS Types
+export interface EmergencySMS {
+    id: string;
+    phone: string;
+    message: string;
+    emergency_type?: string;
+    location?: Location;
+    status: 'received' | 'decoded' | 'dispatched' | 'failed';
+    created_at: string;
+}
+
+export interface SendEmergencySMSRequest {
+    phone: string;
+    message: string;
+    location?: Location;
+}
+
+// Incident Types
+export interface Incident {
+    id: number;
+    source_type: 'sos' | 'sms' | 'manual';
+    source_id?: number;
+    emergency_type: string;
+    description?: string;
+    location: Location;
+    status: string;
+    priority: string;
+    assigned_guardian_id?: number;
+    created_at: string;
+    updated_at?: string;
+}
+
+// Dashboard Types
+export interface DashboardStats {
+    active_incidents: number;
+    available_guardians: number;
+    total_sos_today: number;
+    total_sms_today: number;
+    response_time_avg: number;
+}
+
+// Error Types
+export interface ApiError {
+    error: string;
+    message: string;
+    detail?: any;
+    request_id?: string;
+}

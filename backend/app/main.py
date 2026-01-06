@@ -7,6 +7,16 @@ from core.config import settings
 from core.init_db import init_database
 import os
 
+# Import middleware
+from middleware import (
+    RequestIDMiddleware,
+    TimingMiddleware,
+    LoggingMiddleware,
+    RateLimiterMiddleware,
+    ErrorHandlerMiddleware,
+    AuthWrapperMiddleware
+)
+
 app = FastAPI(
     title="Bachao Emergency Backend", 
     version="1.0",
@@ -17,17 +27,28 @@ app = FastAPI(
 @app.on_event("startup")
 def startup_event():
     """Initialize database tables on startup"""
-    print("🚀 Starting Bachao Backend...")
-    print("🔧 Initializing database...")
+    print("[*] Starting Bachao Backend...")
+    print("[*] Initializing database...")
     init_database()
-    print("✅ Database ready!")
+    print("[OK] Database ready!")
+    print("[*] Middleware enabled:")
+    print("   - Request ID tracking")
+    print("   - Performance timing")
+    print("   - Request logging")
+    print("   - Rate limiting (60/min, 1000/hour)")
+    print("   - Error handling")
     
     # Create uploads directories
     os.makedirs("uploads/user_photos", exist_ok=True)
     os.makedirs("uploads/citizenship", exist_ok=True)
     os.makedirs("uploads/certificates", exist_ok=True)
-    print("📁 Upload directories created!")
+    print("[OK] Upload directories created!")
 
+# Register middleware in reverse order (last added executes first)
+# Error handler should catch errors from all other middleware
+app.add_middleware(ErrorHandlerMiddleware, debug=settings.debug)
+
+# CORS middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins_list,
@@ -35,6 +56,22 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Rate limiting to protect against abuse
+app.add_middleware(RateLimiterMiddleware, requests_per_minute=60, requests_per_hour=1000)
+
+# Logging middleware
+app.add_middleware(LoggingMiddleware)
+
+# Timing middleware
+app.add_middleware(TimingMiddleware, slow_request_threshold=1.0)
+
+# Request ID middleware (executes first to generate ID for all other middleware)
+app.add_middleware(RequestIDMiddleware)
+
+# Optional: Auth wrapper middleware (disabled by default)
+# Uncomment to enable global authentication enforcement
+# app.add_middleware(AuthWrapperMiddleware, enabled=True)
 
 # Static files for uploads
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
