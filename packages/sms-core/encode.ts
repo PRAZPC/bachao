@@ -29,15 +29,52 @@ export class SMSEncodeError extends Error {
 }
 
 /**
- * Encode latitude and longitude into a geohash string
- * For now, using a simple placeholder - should be replaced with proper geohash encoding
+ * Proper geohash implementation for accurate location encoding
  */
-function encodeGeohash(lat: number, lng: number): string {
-  // TODO: Implement proper geohash encoding library
-  // This is a placeholder that creates a simple hash
-  const latStr = Math.round(lat * 1000).toString(36);
-  const lngStr = Math.round(lng * 1000).toString(36);
-  return `${latStr}${lngStr}`.substring(0, 8);
+const BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz';
+
+function encodeGeohash(lat: number, lng: number, precision: number = 10): string {
+  let latRange = [-90, 90];
+  let lngRange = [-180, 180];
+  let geohash = '';
+  let bits = 0;
+  let bit = 0;
+  let even = true; // Start with longitude
+
+  while (geohash.length < precision) {
+    if (even) {
+      // Process longitude
+      const mid = (lngRange[0] + lngRange[1]) / 2;
+      if (lng >= mid) {
+        bits = (bits << 1) + 1;
+        lngRange[0] = mid;
+      } else {
+        bits = bits << 1;
+        lngRange[1] = mid;
+      }
+    } else {
+      // Process latitude
+      const mid = (latRange[0] + latRange[1]) / 2;
+      if (lat >= mid) {
+        bits = (bits << 1) + 1;
+        latRange[0] = mid;
+      } else {
+        bits = bits << 1;
+        latRange[1] = mid;
+      }
+    }
+
+    even = !even;
+    bit++;
+
+    if (bit === 5) {
+      geohash += BASE32[bits];
+      bits = 0;
+      bit = 0;
+    }
+  }
+
+  return geohash;
 }
 
 /**
@@ -82,9 +119,9 @@ export function encodeSMS(incident: IncidentData): string {
     // Construct SMS message
     const smsMessage = `SOS-${emergencyCode}-${geohash}-${incidentId}`;
     
-    // Validate message length (SMS has 160 character limit)
-    if (smsMessage.length > 160) {
-      throw new SMSEncodeError(`SMS message too long: ${smsMessage.length} characters. Maximum: 160`);
+    // Validate message length (increased for better accuracy - concatenated SMS up to 320 chars)
+    if (smsMessage.length > 320) {
+      throw new SMSEncodeError(`SMS message too long: ${smsMessage.length} characters. Maximum: 320`);
     }
     
     return smsMessage;

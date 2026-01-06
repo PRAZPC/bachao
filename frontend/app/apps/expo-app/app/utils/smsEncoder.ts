@@ -70,20 +70,17 @@ export class SMSEncodeError extends Error {
   }
 }
 
+// Import proper geohash implementation
+import { encodeGeohash as encodeGeoHash } from './geohash';
+
 /**
- * Simple geohash encoding (placeholder - matches backend decode_geohash)
- * Backend currently returns fixed Kathmandu coordinates
+ * Encode coordinates using proper geohash algorithm
+ * Uses 10-character geohash for ±60cm accuracy
  */
 function encodeGeohash(lat: number, lng: number): string {
-  // Create a simple 6-character hash from coordinates
-  // This matches backend's placeholder implementation
-  const latStr = Math.abs(Math.round(lat * 10000))
-    .toString(36)
-    .slice(0, 3);
-  const lngStr = Math.abs(Math.round(lng * 10000))
-    .toString(36)
-    .slice(0, 3);
-  return `${latStr}${lngStr}`.toLowerCase();
+  // Use 10-character geohash for high precision (±60cm accuracy)
+  // This is much more accurate than the previous placeholder
+  return encodeGeoHash(lat, lng, 10);
 }
 
 /**
@@ -142,10 +139,11 @@ export function encodeSMS(incident: IncidentData): string {
     // Backend accepts both "SMS" and "SOS" prefixes
     const smsMessage = `SMS-${emergencyCode}-${geohash}-${incidentId}`;
 
-    // Validate message length
-    if (smsMessage.length > 160) {
+    // Validate message length - increased limit for better location accuracy
+    // Standard SMS is 160 chars, but we can use up to 320 chars (concatenated SMS)
+    if (smsMessage.length > 320) {
       throw new SMSEncodeError(
-        `SMS message too long: ${smsMessage.length} characters`,
+        `SMS message too long: ${smsMessage.length} characters. Maximum: 320`,
       );
     }
 
