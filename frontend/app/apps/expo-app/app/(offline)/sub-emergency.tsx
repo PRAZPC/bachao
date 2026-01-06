@@ -210,7 +210,7 @@ const SubEmergencyScreen = () => {
 
         {/* Bottom Navigation */}
         <View style={styles.bottomNav}>
-          <TouchableOpacity style={styles.navItem}>
+          <TouchableOpacity style={styles.navItem}  onPress={() => router.push('/(offline)/emergency-type')}>
             <MaterialIcons
               name="home"
               size={wp('6%')}
@@ -220,19 +220,11 @@ const SubEmergencyScreen = () => {
           </TouchableOpacity>
           <TouchableOpacity style={styles.navItem}>
             <MaterialIcons
-              name="history"
+              name="phone"
               size={wp('6%')}
               color={Colors.neutral[400]}
             />
-            <Text style={styles.navText}>Activity</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.navItem}>
-            <MaterialIcons
-              name="person"
-              size={wp('6%')}
-              color={Colors.neutral[400]}
-            />
-            <Text style={styles.navText}>Profile</Text>
+            <Text style={styles.navText}  onPress={() => router.push('/(offline)/services')}>Services </Text>
           </TouchableOpacity>
         </View>
         

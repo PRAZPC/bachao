@@ -331,21 +331,13 @@ const EmergencyTypeScreen = () => {
             />
             <Text style={styles.navTextActive}>Home</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.navItem}>
+          <TouchableOpacity style={styles.navItem}  onPress={() => router.push('/(offline)/services')}>
             <MaterialIcons
-              name="history"
+              name="phone"
               size={wp('6%')}
               color={Colors.neutral[400]}
             />
-            <Text style={styles.navText}>Activity</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.navItem}>
-            <MaterialIcons
-              name="person"
-              size={wp('6%')}
-              color={Colors.neutral[400]}
-            />
-            <Text style={styles.navText}>Profile</Text>
+            <Text style={styles.navText}>Services</Text>
           </TouchableOpacity>
         </View>
         
@@ -450,7 +442,7 @@ const styles = StyleSheet.create({
     paddingBottom: hp('30%'),
   },
   locationCard: {
-    height: hp('18%'),
+    height: hp('15%'),
     borderRadius: wp('5%'),
     overflow: 'hidden',
     marginTop: hp('1%'),
