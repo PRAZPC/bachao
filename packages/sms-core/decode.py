@@ -24,10 +24,51 @@ class DecodedIncident:
         self.incident_id = incident_id
 
 def decode_geohash(geohash: str) -> tuple[float, float]:
-
-    # baki garna : Implement proper geohash decoding library
-
-    return 27.6710, 85.3240
+    """
+    Decode geohash string back to latitude and longitude coordinates
+    Proper implementation replacing the placeholder
+    """
+    BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz'
+    
+    if not geohash:
+        raise ValueError("Geohash cannot be empty")
+    
+    lat_range = [-90.0, 90.0]
+    lng_range = [-180.0, 180.0]
+    even = True  # Start with longitude
+    
+    for char in geohash:
+        if char.lower() not in BASE32:
+            raise ValueError(f"Invalid geohash character: {char}")
+            
+        idx = BASE32.index(char.lower())
+        
+        # Process each of the 5 bits in the base32 character
+        for i in range(4, -1, -1):
+            bit = (idx >> i) & 1
+            
+            if even:
+                # Process longitude
+                mid = (lng_range[0] + lng_range[1]) / 2
+                if bit == 1:
+                    lng_range[0] = mid
+                else:
+                    lng_range[1] = mid
+            else:
+                # Process latitude
+                mid = (lat_range[0] + lat_range[1]) / 2
+                if bit == 1:
+                    lat_range[0] = mid
+                else:
+                    lat_range[1] = mid
+                    
+            even = not even
+    
+    # Return center point of final ranges
+    latitude = (lat_range[0] + lat_range[1]) / 2
+    longitude = (lng_range[0] + lng_range[1]) / 2
+    
+    return latitude, longitude
 
 def decode_sms(body: str, source: str = "SMS") -> DecodedIncident:
     """
