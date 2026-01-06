@@ -5,7 +5,8 @@ from typing import List
 class Settings(BaseSettings):
     API_PREFIX: str = "/api"
     debug: bool = False
-    ALLOWED_ORIGINS: str = "http://localhost:3000"
+    # Updated CORS origins to include React Native/Expo development
+    ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:8081,http://localhost:19000,http://localhost:19006,exp://localhost:19000,exp://192.168.1.1:19000"
     DATABASE_URL: str = "sqlite:///./bachao.db"
     
     # JWT Settings
