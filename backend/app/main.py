@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from api import sms, sos, dispatcher, user, guardians, health, dashboard
+from api import sms, sos, dispatcher, user, guardians, health, dashboard, metrics
 from ws import incidents, guardians as guardian_ws
 from core.config import settings
 from core.init_db import init_database
@@ -14,7 +14,11 @@ from middleware import (
     LoggingMiddleware,
     RateLimiterMiddleware,
     ErrorHandlerMiddleware,
-    AuthWrapperMiddleware
+    AuthWrapperMiddleware,
+    APIVersioningMiddleware,
+    RequestValidationMiddleware,
+    CompressionMiddleware,
+    APIMetricsMiddleware
 )
 
 app = FastAPI(
@@ -37,6 +41,10 @@ def startup_event():
     print("   - Request logging")
     print("   - Rate limiting (60/min, 1000/hour)")
     print("   - Error handling")
+    print("   - API versioning (v1)")
+    print("   - Request validation & security")
+    print("   - Response compression (gzip)")
+    print("   - API metrics collection")
     
     # Create uploads directories
     os.makedirs("uploads/user_photos", exist_ok=True)
@@ -56,6 +64,23 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Response compression (gzip)
+app.add_middleware(CompressionMiddleware, minimum_size=1024, compression_level=6)
+
+# Request validation and security
+app.add_middleware(RequestValidationMiddleware, max_request_size=10 * 1024 * 1024)
+
+# API versioning
+app.add_middleware(
+    APIVersioningMiddleware,
+    default_version="1",
+    supported_versions={"1"},
+    deprecated_versions=set()
+)
+
+# API metrics collection
+app.add_middleware(APIMetricsMiddleware)
 
 # Rate limiting to protect against abuse
 app.add_middleware(RateLimiterMiddleware, requests_per_minute=60, requests_per_hour=1000)
@@ -84,6 +109,7 @@ app.include_router(sms.router, prefix=settings.API_PREFIX + "/sms", tags=["SMS"]
 app.include_router(sos.router, prefix=settings.API_PREFIX + "/sos", tags=["SOS"])
 app.include_router(dispatcher.router, prefix=settings.API_PREFIX + "/dispatch", tags=["Dispatcher"])
 app.include_router(dashboard.router, prefix=settings.API_PREFIX, tags=["Dashboard"])
+app.include_router(metrics.router, prefix=settings.API_PREFIX, tags=["Metrics"])
 
 # WebSocket Routes
 app.include_router(incidents.router, prefix="/ws", tags=["WebSocket - Incidents"])
