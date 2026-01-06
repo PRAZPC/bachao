@@ -67,7 +67,8 @@
     "react-native-safe-area-context": "catalog:",
     "react-native-screens": "catalog:",
     "react-native-svg": "catalog:",
-    "react-native-web": "catalog:"
+    "react-native-web": "catalog:",
+    "react-native-webview": "^13.16.0"
   },
   "devDependencies": {
     "@babel/core": "catalog:",

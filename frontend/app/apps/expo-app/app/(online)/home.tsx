@@ -11,7 +11,6 @@ import {
   TextInput,
   Animated,
   PanResponder,
-  Image,
 } from 'react-native';
 import {
   widthPercentageToDP as wp,
@@ -19,48 +18,60 @@ import {
 } from 'react-native-responsive-screen';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import * as Location from 'expo-location';
 import { Colors } from '../config/colors';
-import Constants from 'expo-constants';
-import { StaticMap } from '../../components/StaticMap';
+import OpenStreetMap from '../../components/OpenStreetMap';
+import { LocationService } from '../services/locationService';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-const BOTTOM_SHEET_MAX_HEIGHT = hp('75%'); // Extends to just below search bar
-const BOTTOM_SHEET_MIN_HEIGHT = hp('28%'); // Shows header + location when minimized
+const BOTTOM_SHEET_MAX_HEIGHT = hp('75%');
+const BOTTOM_SHEET_MIN_HEIGHT = hp('28%');
 
 const OnlineHomeScreen = () => {
   const router = useRouter();
   
-  const [userLocation, setUserLocation] = useState<{latitude: number, longitude: number} | null>(null);
+  const [userLocation, setUserLocation] = useState<{latitude: number, longitude: number}>({
+    latitude: 27.7172, // Kathmandu default
+    longitude: 85.3242
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [isExpanded, setIsExpanded] = useState(true);
+  const [mapZoom, setMapZoom] = useState(14);
+  const [currentAddress, setCurrentAddress] = useState('Kathmandu, Nepal');
+  const [tileLayer, setTileLayer] = useState<'osm' | 'cartodb' | 'cyclosm' | 'hot' | 'wikimedia'>('cartodb');
   
   const animatedHeight = useRef(new Animated.Value(BOTTOM_SHEET_MAX_HEIGHT)).current;
   const lastHeight = useRef(BOTTOM_SHEET_MAX_HEIGHT);
 
   useEffect(() => {
-    requestLocation();
+    loadUserLocation();
   }, []);
 
-  const requestLocation = async () => {
+  const loadUserLocation = async () => {
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        console.log('Location permission denied');
-        setUserLocation({ latitude: 27.7172, longitude: 85.3242 });
-        return;
-      }
-
-      const location = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
+      const location = await LocationService.getCurrentLocation();
+      setUserLocation({
+        latitude: location.latitude,
+        longitude: location.longitude
       });
-      
-      const { latitude, longitude } = location.coords;
-      setUserLocation({ latitude, longitude });
+      setCurrentAddress(location.address || 'Your Location');
     } catch (error) {
-      console.log('Location error:', error);
-      setUserLocation({ latitude: 27.7172, longitude: 85.3242 });
+      console.log('Error loading location:', error);
+      // Keep default Kathmandu location
+    }
+  };
+
+  const handleLocateMe = async () => {
+    try {
+      const freshLocation = await LocationService.forceUpdateLocation();
+      setUserLocation({
+        latitude: freshLocation.latitude,
+        longitude: freshLocation.longitude
+      });
+      setCurrentAddress(freshLocation.address || 'Location updated');
+      setMapZoom(16);
+    } catch (error) {
+      console.log('Error updating location:', error);
     }
   };
 
@@ -83,7 +94,6 @@ const OnlineHomeScreen = () => {
         let finalHeight = lastHeight.current - gestureState.dy;
         const velocity = -gestureState.vy;
 
-        // Determine final position based on velocity and current position
         if (velocity > 0.5) {
           finalHeight = BOTTOM_SHEET_MAX_HEIGHT;
         } else if (velocity < -0.5) {
@@ -120,7 +130,23 @@ const OnlineHomeScreen = () => {
   };
 
   const handleEmergencySelect = (typeId: string) => {
-    router.push(`/(offline)/emergency-type`);
+    router.push(`/(offline)/emergency-type?type=${typeId}`);
+  };
+
+  const handleMapReady = () => {
+    console.log('Map is ready');
+  };
+
+  const handleMapClick = (data: { latitude: number; longitude: number }) => {
+    console.log('Map clicked:', data);
+  };
+
+  const toggleTileLayer = () => {
+    const layers: Array<'osm' | 'cartodb' | 'cyclosm' | 'hot' | 'wikimedia'> = 
+      ['osm', 'cartodb', 'cyclosm', 'hot', 'wikimedia'];
+    const currentIndex = layers.indexOf(tileLayer);
+    const nextIndex = (currentIndex + 1) % layers.length;
+    setTileLayer(layers[nextIndex]);
   };
 
   const emergencyTypes = [
@@ -158,54 +184,22 @@ const OnlineHomeScreen = () => {
     },
   ];
 
-  const getMapboxToken = () => {
-    return Constants.expoConfig?.extra?.mapboxAccessToken || process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN;
-  };
-
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
       
-      {/* Map Container */}
+      {/* OpenStreetMap Container */}
       <View style={styles.mapContainer}>
-        {userLocation && getMapboxToken() ? (
-          <>
-            <StaticMap
-              latitude={userLocation.latitude}
-              longitude={userLocation.longitude}
-              zoom={14}
-              width={SCREEN_WIDTH}
-              height={SCREEN_HEIGHT}
-              accessToken={getMapboxToken()!}
-            />
-            
-            {/* User Location Pin */}
-            <View style={styles.userPinContainer}>
-              <View style={styles.pulsingCircle} />
-              <View style={styles.locationPin}>
-                <MaterialIcons
-                  name="location-on"
-                  size={wp('6%')}
-                  color={Colors.accentRed}
-                />
-              </View>
-            </View>
-          </>
-        ) : (
-          <View style={styles.mapPlaceholder}>
-            <Image 
-              source={{ uri: 'https://api.mapbox.com/styles/v1/mapbox/streets-v11/static/85.3242,27.7172,12,0/400x600@2x?access_token=pk.eyJ1IjoibWFwYm94IiwiYSI6ImNpejY4NXVycTA2emYycXBndHRqcmZ3N3gifQ.rJcFIG214AriISLbB6B5aw' }}
-              style={styles.placeholderImage}
-              resizeMode="cover"
-            />
-            <View style={styles.placeholderOverlay}>
-              <MaterialIcons name="map" size={wp('12%')} color={Colors.neutral[400]} />
-              <Text style={styles.placeholderText}>Map Preview</Text>
-            </View>
-          </View>
-        )}
+        <OpenStreetMap
+          latitude={userLocation.latitude}
+          longitude={userLocation.longitude}
+          zoom={mapZoom}
+          showUserLocation={true}
+          onMapReady={handleMapReady}
+          onMapClick={handleMapClick}
+        />
         
-        {/* Top Floating UI */}
+        {/* Top Floating UI - Search Bar */}
         <View style={styles.topUI}>
           <View style={styles.searchContainer}>
             <MaterialIcons
@@ -216,33 +210,39 @@ const OnlineHomeScreen = () => {
             />
             <TextInput
               style={styles.searchInput}
-              placeholder="What's the emergency?"
+              placeholder="Search location or emergency..."
               placeholderTextColor={Colors.neutral[500]}
               value={searchQuery}
               onChangeText={setSearchQuery}
             />
-            <TouchableOpacity style={styles.micButton}>
-              <MaterialIcons
-                name="mic"
-                size={wp('4.5%')}
-                color={Colors.neutral[600]}
-              />
-            </TouchableOpacity>
           </View>
         </View>
         
         {/* Map Controls */}
         <View style={styles.mapControls}>
-          <TouchableOpacity style={styles.mapControlButton} onPress={requestLocation}>
+          <TouchableOpacity style={styles.mapControlButton} onPress={handleLocateMe}>
             <MaterialIcons
               name="my-location"
               size={wp('5%')}
               color={Colors.textPrimary}
             />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.mapControlButton}>
+          <TouchableOpacity 
+            style={styles.mapControlButton} 
+            onPress={() => setMapZoom(prev => Math.min(19, prev + 1))}
+          >
             <MaterialIcons
-              name="layers"
+              name="add"
+              size={wp('5%')}
+              color={Colors.textPrimary}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.mapControlButton} 
+            onPress={() => setMapZoom(prev => Math.max(1, prev - 1))}
+          >
+            <MaterialIcons
+              name="remove"
               size={wp('5%')}
               color={Colors.textPrimary}
             />
@@ -259,7 +259,6 @@ const OnlineHomeScreen = () => {
           },
         ]}
       >
-        {/* Expand/Collapse Button - Outside the sheet */}
         <View style={styles.expandButtonContainer}>
           <TouchableOpacity style={styles.expandToggle} onPress={toggleSheet}>
             <MaterialIcons 
@@ -280,8 +279,9 @@ const OnlineHomeScreen = () => {
                 size={wp('3.5%')}
                 color={Colors.neutral[500]}
               />
-              <Text style={styles.locationText}>Near Thamel, Kathmandu</Text>
+              <Text style={styles.locationText}>{currentAddress}</Text>
             </View>
+
           </View>
           
           <View style={styles.emergencyGrid}>
@@ -308,7 +308,6 @@ const OnlineHomeScreen = () => {
           </View>
         </View>
 
-        {/* Bottom Navigation */}
         <View style={styles.bottomNav}>
           <TouchableOpacity style={styles.navItem}>
             <MaterialIcons name="home" size={wp('6%')} color={Colors.textPrimary} />
@@ -331,53 +330,6 @@ const OnlineHomeScreen = () => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.backgroundLight },
   mapContainer: { flex: 1, position: 'relative' },
-  userPinContainer: {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    transform: [{ translateX: -wp('3%') }, { translateY: -wp('6%') }],
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pulsingCircle: {
-    position: 'absolute',
-    width: wp('16%'),
-    height: wp('16%'),
-    borderRadius: wp('8%'),
-    backgroundColor: Colors.accentRed,
-    opacity: 0.2,
-  },
-  locationPin: {
-    width: wp('6%'),
-    height: wp('6%'),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mapPlaceholder: {
-    flex: 1,
-    backgroundColor: '#E5E7EB',
-    position: 'relative',
-  },
-  placeholderImage: {
-    width: '100%',
-    height: '100%',
-  },
-  placeholderOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.7)',
-  },
-  placeholderText: {
-    fontSize: wp('4%'),
-    fontFamily: 'PublicSans_600SemiBold',
-    color: Colors.neutral[600],
-    marginTop: hp('1%'),
-  },
   topUI: {
     position: 'absolute',
     top: Platform.OS === 'ios' ? hp('6%') : hp('4%'),
@@ -406,22 +358,13 @@ const styles = StyleSheet.create({
     fontSize: wp('4%'),
     color: Colors.textPrimary,
   },
-  micButton: {
-    backgroundColor: Colors.neutral[100],
-    width: wp('8%'),
-    height: wp('8%'),
-    borderRadius: wp('4%'),
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: wp('2%'),
-  },
   mapControls: {
     position: 'absolute',
     right: wp('4%'),
     top: '50%',
     transform: [{ translateY: -hp('8%') }],
     zIndex: 10,
-    gap: wp('3%'),
+    gap: wp('2%'),
   },
   mapControlButton: {
     width: wp('12%'),
@@ -471,7 +414,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
-    // elevation: 3,
   },
   sheetContent: {
     flex: 1,
@@ -491,11 +433,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: wp('1%'),
+    marginBottom: hp('0.5%'),
   },
   locationText: {
     fontSize: wp('3.2%'),
     fontFamily: 'PublicSans_400Regular',
     color: Colors.neutral[500],
+  },
+  tileLayerText: {
+    fontSize: wp('2.8%'),
+    fontFamily: 'PublicSans_500Medium',
+    color: Colors.neutral[400],
+    fontStyle: 'italic',
   },
   emergencyGrid: {
     flexDirection: 'row',
