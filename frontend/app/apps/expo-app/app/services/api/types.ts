@@ -56,6 +56,56 @@ export interface VerifyOTPRequest {
     otp: string;
 }
 
+// Multi-step Registration Types
+export interface RegisterStep1Request {
+    phone_number: string;
+    otp: number;
+}
+
+export interface RegisterStep1Response {
+    message: string;
+    session_id: string;
+    next_step: number;
+}
+
+export interface RegisterStep2Request {
+    session_id: string;
+    name: string;
+    age: number;
+    email: string;
+    nid?: string;
+}
+
+export interface RegisterStep2Response {
+    message: string;
+    session_id: string;
+    next_step: number;
+}
+
+export interface RegisterStep3Response {
+    message: string;
+    access_token: string;
+    token_type: string;
+    user: UserProfile;
+}
+
+export interface UserProfile {
+    id: number;
+    name: string;
+    email: string;
+    phone_number: string;
+    age: number;
+    role: string;
+    is_verified: boolean;
+    created_at: string;
+    user_photo?: string;
+    citizenship_front?: string;
+    citizenship_back?: string;
+    nid?: string;
+}
+
+export type CitizenVerificationStatus = 'pending' | 'verified' | 'rejected';
+
 // Location Types
 export interface Location {
     latitude: number;

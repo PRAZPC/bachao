@@ -17,6 +17,13 @@ export const API_CONFIG = {
     RETRY_DELAY: 1000, // 1 second
 } as const;
 
+// Debug: Log the API configuration
+console.log('=== API Configuration ===');
+console.log('Base URL:', API_CONFIG.BASE_URL);
+console.log('Full URL:', API_CONFIG.FULL_URL);
+console.log('========================');
+
+
 export const API_ENDPOINTS = {
     // Health
     HEALTH: '/health',
@@ -28,6 +35,15 @@ export const API_ENDPOINTS = {
         VERIFY_OTP: '/users/verify-otp',
         ME: '/users/me',
         REFRESH: '/users/refresh',
+    },
+
+    // User Registration & Profile
+    USERS: {
+        REGISTER_STEP1: '/users/register/step1',
+        REGISTER_STEP2: '/users/register/step2',
+        REGISTER_STEP3: '/users/register/step3',
+        LOGIN: '/users/login',
+        PROFILE: '/users/profile',
     },
 
     // SOS

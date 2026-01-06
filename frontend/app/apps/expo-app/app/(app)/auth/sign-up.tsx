@@ -7,11 +7,11 @@ import {
   AuthPageLayoutHeading,
   AuthPageLayoutLogo,
   AuthPageLayoutSecondaryButton,
-  SignUpForm,
 } from '@kit/auth';
 import { Button, Text } from '@kit/ui';
 
 import { LogoImage } from '../../../components/logo';
+import { RegistrationStepper } from './registration/RegistrationStepper';
 
 export default function SignUpPage() {
   return (
@@ -20,14 +20,14 @@ export default function SignUpPage() {
         <LogoImage />
       </AuthPageLayoutLogo>
 
-      <AuthPageLayoutHeading>Let's get started.</AuthPageLayoutHeading>
+      <AuthPageLayoutHeading>Create Your Account</AuthPageLayoutHeading>
 
       <AuthPageLayoutDescription>
-        Sign up to create your account.
+        Complete the registration steps to join Bachao
       </AuthPageLayoutDescription>
 
       <AuthPageLayoutForm>
-        <SignUpForm />
+        <RegistrationStepper />
       </AuthPageLayoutForm>
 
       <AuthPageLayoutSecondaryButton>

@@ -59,11 +59,15 @@ export class ApiClient {
      * Build headers for request
      */
     private static async buildHeaders(customHeaders?: HeadersInit): Promise<HeadersInit> {
-        const headers: HeadersInit = {
+        const headers: Record<string, string> = {
             'Content-Type': 'application/json',
             [REQUEST_ID_HEADER]: this.generateRequestId(),
-            ...customHeaders,
         };
+
+        // Merge custom headers
+        if (customHeaders) {
+            Object.assign(headers, customHeaders);
+        }
 
         // Add auth token if available
         const token = await this.getToken();
@@ -124,6 +128,11 @@ export class ApiClient {
             const url = `${this.baseUrl}${endpoint}`;
             const headers = await this.buildHeaders(options.headers);
 
+            console.log(`[API] ${options.method || 'GET'} ${url}`);
+            if (options.body && typeof options.body === 'string') {
+                console.log('[API] Request body:', JSON.parse(options.body));
+            }
+
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), this.timeout);
 
@@ -134,6 +143,8 @@ export class ApiClient {
             });
 
             clearTimeout(timeoutId);
+
+            console.log(`[API] Response status: ${response.status}`);
 
             return await this.handleResponse<T>(response);
         } catch (error: any) {
