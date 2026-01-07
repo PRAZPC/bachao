@@ -33,7 +33,7 @@ export const API_ENDPOINTS = {
         LOGIN: '/users/login',
         REGISTER: '/users/register',
         VERIFY_OTP: '/users/verify-otp',
-        ME: '/users/me',
+        ME: '/users/profile',
         REFRESH: '/users/refresh',
     },
 
