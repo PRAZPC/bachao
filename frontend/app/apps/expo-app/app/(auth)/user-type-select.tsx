@@ -17,7 +17,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 const SelectTypeScreen = () => {
   const router = useRouter();
-  const [selectedType, setSelectedType] = useState<string>('citizen');
+  const [selectedType, setSelectedType] = useState<string>('');
 
   const userTypes = [
     {
@@ -57,24 +57,35 @@ const SelectTypeScreen = () => {
   const { session_id } = useLocalSearchParams<{ session_id: string }>();
 
   const handleContinue = () => {
+    console.log('=== handleContinue called ===');
+    console.log('selectedType:', selectedType);
+    console.log('session_id:', session_id);
+
+    if (!selectedType) {
+      console.log('No type selected, showing alert');
+      alert('Please select a user type');
+      return;
+    }
+
     // Pass session_id to the next screen
     const params = session_id ? { session_id } : {};
+    console.log('Navigation params:', params);
 
     if (selectedType === 'citizen') {
+      console.log('Navigating to civilian form');
       router.push({ pathname: '/(auth)/(profile-forms)/civilian', params });
     } else if (selectedType === 'organization') {
+      console.log('Navigating to organization form');
       router.push({ pathname: '/(auth)/(profile-forms)/organization', params });
-    }
-    else if (selectedType === 'guardian') {
+    } else if (selectedType === 'guardian') {
+      console.log('Navigating to guardian form');
       router.push({ pathname: '/(auth)/(profile-forms)/guardian', params });
-    }
-    else if (selectedType === 'volunteer') {
+    } else if (selectedType === 'volunteer') {
+      console.log('Navigating to volunteer form');
       router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params });
     }
-    else {
-      // For guardian/volunteer, you can add other routes later
-      router.push('/(online)/home');
-    }
+
+    console.log('=== handleContinue finished ===');
   };
 
   return (

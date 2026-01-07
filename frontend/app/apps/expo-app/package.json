@@ -81,6 +81,7 @@
     "@types/react-test-renderer": "catalog:",
     "babel-plugin-module-resolver": "catalog:",
     "eslint-config-expo": "catalog:",
+    "expo-module-scripts": "^5.0.8",
     "jest": "catalog:",
     "jest-expo": "catalog:",
     "nativewind": "catalog:",

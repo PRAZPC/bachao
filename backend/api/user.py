@@ -64,6 +64,7 @@ async def register_step2(
 ):
     try:
         # Validate data using Pydantic model
+
         basic_info = BasicInfo(
             name=name,
             age=age,
@@ -81,6 +82,7 @@ async def register_step2(
             "next_step": 3
         }
     except ValueError as e:
+        print(e)
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Validation error: {str(e)}")

@@ -3,6 +3,7 @@
  * Handles multi-step user registration, login, and profile management
  */
 
+import { Platform } from 'react-native';
 import { API_ENDPOINTS } from '../../config/api.config';
 import ApiClient from './client';
 import type {
@@ -56,29 +57,64 @@ export class UserService {
         const formData = new FormData();
         formData.append('session_id', sessionId);
 
-        // Append images
-        formData.append('user_photo', {
-            uri: userPhoto.uri,
-            name: userPhoto.name,
-            type: userPhoto.type,
-        } as any);
+        if (Platform.OS === 'web') {
+            // Web: Fetch blob and append with filename and explicit type
+            try {
+                // User Photo
+                const userPhotoBlob = await (await fetch(userPhoto.uri)).blob();
+                const userPhotoTyped = new Blob([userPhotoBlob], { type: userPhoto.type || 'image/jpeg' });
+                formData.append('user_photo', userPhotoTyped, userPhoto.name);
+                console.log('[UserService] Processed user_photo blob:', userPhotoTyped.size, userPhotoTyped.type);
 
-        formData.append('citizenship_photo_front', {
-            uri: citizenshipFront.uri,
-            name: citizenshipFront.name,
-            type: citizenshipFront.type,
-        } as any);
+                // Citizenship Front
+                const frontBlob = await (await fetch(citizenshipFront.uri)).blob();
+                const frontTyped = new Blob([frontBlob], { type: citizenshipFront.type || 'image/jpeg' });
+                formData.append('citizenship_photo_front', frontTyped, citizenshipFront.name);
 
-        formData.append('citizenship_photo_back', {
-            uri: citizenshipBack.uri,
-            name: citizenshipBack.name,
-            type: citizenshipBack.type,
-        } as any);
+                // Citizenship Back
+                const backBlob = await (await fetch(citizenshipBack.uri)).blob();
+                const backTyped = new Blob([backBlob], { type: citizenshipBack.type || 'image/jpeg' });
+                formData.append('citizenship_photo_back', backTyped, citizenshipBack.name);
+            } catch (e) {
+                console.error('[UserService] Error preparing blobs for web upload:', e);
+                throw e;
+            }
+        } else {
+            // Native: FormData.append for files needs this specific structure
+            // @ts-ignore - React Native FormData accepts this format
+            formData.append('user_photo', {
+                uri: userPhoto.uri,
+                name: userPhoto.name,
+                type: userPhoto.type,
+            });
+
+            // @ts-ignore
+            formData.append('citizenship_photo_front', {
+                uri: citizenshipFront.uri,
+                name: citizenshipFront.name,
+                type: citizenshipFront.type,
+            });
+
+            // @ts-ignore
+            formData.append('citizenship_photo_back', {
+                uri: citizenshipBack.uri,
+                name: citizenshipBack.name,
+                type: citizenshipBack.type,
+            });
+        }
+
+        console.log('[UserService] Uploading photos...');
+        console.log('Session ID:', sessionId);
+        console.log('User photo:', userPhoto.name);
+        console.log('Citizenship front:', citizenshipFront.name);
+        console.log('Citizenship back:', citizenshipBack.name);
 
         const response = await ApiClient.upload<RegisterStep3Response>(
             API_ENDPOINTS.USERS.REGISTER_STEP3,
             formData
         );
+
+        console.log('[UserService] Upload successful');
 
         // Store the token
         if (response.access_token) {

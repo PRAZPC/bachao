@@ -15,8 +15,8 @@ import {
     Alert,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { UserService } from '../app/services/api';
-import type { RegisterStep3Response } from '../app/services/api/types';
+import { UserService } from '../../app/services/api';
+import type { RegisterStep3Response } from '../../app/services/api/types';
 
 interface PhotoUploadProps {
     sessionId: string;
@@ -48,8 +48,8 @@ export const PhotoUpload: React.FC<PhotoUploadProps> = ({ sessionId, onSuccess, 
             }
 
             // Pick image
-            const result = await ImagePicker.launchImagePickerAsync({
-                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: 'images',
                 allowsEditing: true,
                 aspect: type === 'user' ? [1, 1] : [4, 3],
                 quality: 0.8,

@@ -56,13 +56,14 @@ def startup_event():
 # Error handler should catch errors from all other middleware
 app.add_middleware(ErrorHandlerMiddleware, debug=settings.debug)
 
-# CORS middleware
+# CORS middleware - Allow all origins in development
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.allowed_origins_list,
+    allow_origin_regex="https?://.*",  # Allow any http/https origin using regex
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
 )
 
 # Response compression (gzip)

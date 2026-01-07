@@ -93,10 +93,13 @@ export class ApiClient {
 
             if (isJson) {
                 errorData = await response.json();
+                console.log('[API] Error Response JSON:', JSON.stringify(errorData, null, 2));
             } else {
+                const textError = await response.text();
+                console.log('[API] Error Response Text:', textError);
                 errorData = {
                     error: `HTTP ${response.status}`,
-                    message: response.statusText || 'An error occurred',
+                    message: textError || response.statusText || 'An error occurred',
                     request_id: requestId || undefined,
                 };
             }
@@ -109,11 +112,29 @@ export class ApiClient {
             );
         }
 
+        // Success response handling
         if (isJson) {
             return await response.json();
         }
 
-        return response.text() as any;
+        // Handle text responses - try to parse as JSON first
+        const text = await response.text();
+
+        // If it's empty, return empty object
+        if (!text || text.trim() === '') {
+            return {} as T;
+        }
+
+        // Try to parse as JSON (backend might send JSON with wrong content-type)
+        try {
+            return JSON.parse(text);
+        } catch (e) {
+            // If it's not valid JSON, log warning and return wrapped text
+            console.warn('[API] Non-JSON response received:', text);
+
+            // Return the text wrapped in an object if it looks like a single value
+            return { data: text } as T;
+        }
     }
 
     /**
@@ -128,9 +149,24 @@ export class ApiClient {
             const url = `${this.baseUrl}${endpoint}`;
             const headers = await this.buildHeaders(options.headers);
 
+            // Special handling for FormData: Allow browser to set Content-Type with boundary
+            if (options.body instanceof FormData) {
+                delete (headers as any)['Content-Type'];
+            }
+
             console.log(`[API] ${options.method || 'GET'} ${url}`);
-            if (options.body && typeof options.body === 'string') {
-                console.log('[API] Request body:', JSON.parse(options.body));
+            if (options.body) {
+                if (typeof options.body === 'string') {
+                    try {
+                        console.log('[API] Request body:', JSON.parse(options.body));
+                    } catch (e) {
+                        // Body is not JSON (e.g., form-urlencoded)
+                        console.log('[API] Request body:', options.body);
+                    }
+                } else if (options.body instanceof FormData) {
+                    console.log('[API] FormData upload detected');
+                    // Can't easily log FormData contents in React Native
+                }
             }
 
             const controller = new AbortController();
