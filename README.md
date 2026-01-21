@@ -12,7 +12,39 @@
 
 ```
 bachau-integrated/
-├── frontend/                    # React Native (Expo) mobile application
+├── bachao /                    # Flutter Project Root
+│   ├── android/                # Android native host project
+│   │   ├── app/                # Android application module
+│   │   ├── gradle/             # Gradle wrapper files
+│   │   ├── .gitignore          # Android-specific gitignore
+│   │   ├── build.gradle.kts    # Project-level Gradle build script
+│   │   ├── gradle.properties   # Gradle configuration properties
+│   │   ├── settings.gradle.kts # Gradle settings
+│   │   └── ...
+│   ├── ios/                    # iOS native host project
+│   │   ├── Flutter/            # Flutter assets and configuration for iOS
+│   │   ├── Runner/             # iOS application code (Swift/Obj-C)
+│   │   ├── Runner.xcodeproj/   # Xcode project file
+│   │   ├── Runner.xcworkspace/ # Xcode workspace file
+│   │   ├── .gitignore          # iOS-specific gitignore
+│   │   └── ...
+│   ├── lib/                    # Main Dart source code (Flutter app)
+│   │   └── main.dart           # Entry point
+│   ├── linux/                  # Linux native host project
+│   ├── macos/                  # macOS native host project
+│   ├── web/                    # Web host project
+│   ├── windows/                # Windows native host project
+│   ├── test/                   # Unit and Widget tests
+│   ├── .dart_tool/             # [IGNORED] Internal Dart/Flutter tools cache and build info
+│   ├── .idea/                  # [IGNORED] IntelliJ IDEA project settings
+│   ├── build/                  # [IGNORED] Build output directory (generated binaries, APKs, etc.)
+│   ├── .gitignore              # Git ignore rules for the Flutter project
+│   ├── analysis_options.yaml   # Linter rules for Dart code
+│   ├── pubspec.lock            # Lockfile for Dart dependencies
+│   ├── pubspec.yaml            # Project configuration and dependencies
+│   └── README.md               # Project-specific README
+|
+├── frontend/                   # React Native (Expo) mobile application
 │   ├── app/                    # App screens and navigation
 │   ├── components/             # Reusable UI components
 │   ├── assets/                 # Images and static files
