@@ -3,6 +3,7 @@
 <img src="./assets/front.png" alt="Bachao mobile app"  />
 
 # 🚨 Bachao
+
 <div align="center">
 
 **Built to reach help when the network can't.**
@@ -22,9 +23,11 @@
 
 </div>
 
----
+</div>
 
-##  Offline SMS Demo
+---
+<div align="center">
+## Offline SMS Demo
 
 When there's no data connection, Bachao encodes your emergency type and location into a tiny SMS and hands it to your phone's messaging app. Watch it in action:
 
@@ -33,36 +36,37 @@ When there's no data connection, Bachao encodes your emergency type and location
 > ▶ **[Play the full-quality video (`offline-demo.mp4`)](./assets/offline-demo.mp4)** for sound and higher resolution.
 
 ---
+</div>
 
-##  Why Bachao?
+## Why Bachao?
 
 Emergencies don't wait for good signal. Bachao is built around a simple idea: **a single SMS should be enough to summon help.** It combines three tightly-linked channels so a citizen in distress always has a path to a responder.
 
 | Channel             | What it does |
 |:--------------------| :-- |
 | **Mobile app**      | Registration, live map-based SOS, and an offline SMS fallback |
-| ️ **Backend**       | Users, guardians, incidents, dispatch, dashboards, real-time WebSockets |
-|  **SMS protocol** | Packs emergency type + geohashed location into one short message |
+| **Backend**       | Users, guardians, incidents, dispatch, dashboards, real-time WebSockets |
+| **SMS protocol** | Packs emergency type + geohashed location into one short message |
 
 ---
 
-##  What the System Does
+## What the System Does
 
--  Citizen registration with phone verification, profile details, and identity photo uploads
--  JWT login using phone number plus OTP
--  Guardian registration with certificate upload and admin approval
--  Guardian availability, location updates, and incident-response tracking
--  App-created SOS incidents with live location
-- ️ SMS-created incidents from compact messages such as `SMS-M-dr5ru7b2n0-X9K2Q1`
--  Nearest-guardian lookup using Haversine distance
-- ️ Dispatcher/admin incident visibility and manual guardian assignment
--  HTML backend dashboards for overview, users, incoming reports, and assignments
--  WebSocket broadcasts for incident creation and guardian pings
--  Full middleware stack: request IDs, timing, logging, rate limiting, validation, compression, error handling, and metrics
+- Citizen registration with phone verification, profile details, and identity photo uploads
+- JWT login using phone number plus OTP
+- Guardian registration with certificate upload and admin approval
+- Guardian availability, location updates, and incident-response tracking
+- App-created SOS incidents with live location
+- SMS-created incidents from compact messages such as `SMS-M-dr5ru7b2n0-X9K2Q1`
+- Nearest-guardian lookup using Haversine distance
+- Dispatcher/admin incident visibility and manual guardian assignment
+- HTML backend dashboards for overview, users, incoming reports, and assignments
+- WebSocket broadcasts for incident creation and guardian pings
+- Full middleware stack: request IDs, timing, logging, rate limiting, validation, compression, error handling, and metrics
 
 ---
 
-## ️ Architecture at a Glance
+## Architecture at a Glance
 
 ```
                     ┌──────────────────────────┐
@@ -81,7 +85,7 @@ Emergencies don't wait for good signal. Bachao is built around a simple idea: **
 
 ---
 
-##  Repository Layout
+## Repository Layout
 
 ```text
 D:\bachao
@@ -113,11 +117,11 @@ D:\bachao
 └── README.md
 ```
 
->  Generated/runtime directories present in this checkout (`node_modules`, `backend/venv`, `backend/uploads`, `.expo`, `.turbo`, caches, `bachao.db`) should normally be git-ignored.
+> Generated/runtime directories present in this checkout (`node_modules`, `backend/venv`, `backend/uploads`, `.expo`, `.turbo`, caches, `bachao.db`) should normally be git-ignored.
 
 ---
 
-##  Technology Stack
+## Technology Stack
 
 <table>
 <tr>
@@ -165,7 +169,7 @@ D:\bachao
 
 ---
 
-##  Quick Start
+## Quick Start
 
 ### Backend
 
@@ -208,11 +212,11 @@ pnpm dev
 
 Useful Expo commands: `pnpm android`, `pnpm ios`, `pnpm web`, `pnpm typecheck`, `pnpm lint`.
 
->  The root `frontend:dev` script runs `cd frontend && npx expo start`, but the active app is under `frontend/app/apps/expo-app`. Prefer the commands above until the root scripts are updated.
+> The root `frontend:dev` script runs `cd frontend && npx expo start`, but the active app is under `frontend/app/apps/expo-app`. Prefer the commands above until the root scripts are updated.
 
 ---
 
-## ️ Environment Configuration
+## Environment Configuration
 
 ### Backend — `backend/.env`
 
@@ -225,7 +229,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES=30
 DATABASE_URL=sqlite:///./bachao.db
 ```
 
->  `DATABASE_URL` is defined in settings, but the active SQLAlchemy engine currently uses the hardcoded value in `backend/core/database.py`. Changing `DATABASE_URL` alone won't move the database.
+> `DATABASE_URL` is defined in settings, but the active SQLAlchemy engine currently uses the hardcoded value in `backend/core/database.py`. Changing `DATABASE_URL` alone won't move the database.
 
 ### Frontend — `frontend/app/apps/expo-app/.env`
 
@@ -276,12 +280,12 @@ SMS-M-tudr4et3f9-X9K2Q1
 
 ---
 
-##  Backend API
+## Backend API
 
 All REST routes are mounted under `/api`.
 
 <details>
-<summary><strong>🩺 Health</strong></summary>
+<summary><strong> Health</strong></summary>
 
 ```text
 GET /api/health          →  {"status": "ok"}
@@ -289,7 +293,7 @@ GET /api/health          →  {"status": "ok"}
 </details>
 
 <details>
-<summary><strong> Users & Authentication</strong></summary>
+<summary><strong>Users & Authentication</strong></summary>
 
 ```text
 POST /api/users/register/step1     # JSON phone verification  (dev OTP: 123456)
@@ -303,7 +307,7 @@ Registration is a three-step flow; authenticated routes use `Authorization: Bear
 </details>
 
 <details>
-<summary><strong> Guardians</strong></summary>
+<summary><strong>Guardians</strong></summary>
 
 ```text
 POST /api/guardians/register              # multipart certificate_photo (starts pending)
@@ -319,7 +323,7 @@ When a guardian accepts an incident, it is assigned to that guardian and moved t
 </details>
 
 <details>
-<summary><strong> SOS</strong></summary>
+<summary><strong>SOS</strong></summary>
 
 ```text
 POST /api/sos/
@@ -333,7 +337,7 @@ Creates an `APP` incident → finds nearby available guardians → broadcasts `I
 </details>
 
 <details>
-<summary><strong> SMS Ingress</strong></summary>
+<summary><strong>SMS Ingress</strong></summary>
 
 ```text
 POST /api/sms/ingress
@@ -347,7 +351,7 @@ Decodes the body → maps code to incident type → decodes geohash to lat/lng �
 </details>
 
 <details>
-<summary><strong> Dispatcher</strong></summary>
+<summary><strong>Dispatcher</strong></summary>
 
 ```text
 GET /api/dispatch/incidents
@@ -358,7 +362,7 @@ Visibility by role — **ADMIN/DISPATCHER:** all · **GUARDIAN:** active · **US
 </details>
 
 <details>
-<summary><strong> Backend Dashboard</strong></summary>
+<summary><strong>Backend Dashboard</strong></summary>
 
 ```text
 GET  /api/backend-dashboard
@@ -372,11 +376,11 @@ POST /api/backend-dashboard/unassign-guardian
 GET  /api/backend-dashboard/incident/{incident_id}
 ```
 
->  These routes do **not** enforce authentication in code. Put them behind auth or network controls before production.
+> These routes do **not** enforce authentication in code. Put them behind auth or network controls before production.
 </details>
 
 <details>
-<summary><strong> Metrics</strong></summary>
+<summary><strong>Metrics</strong></summary>
 
 ```text
 GET /api/metrics
@@ -387,7 +391,7 @@ GET /api/metrics/endpoint/{endpoint}
 Generated by `APIMetricsMiddleware` and stored in memory for the current process.
 </details>
 
-###  WebSocket API
+### WebSocket API
 
 Mounted outside `/api`:
 
@@ -412,7 +416,7 @@ Guardian broadcasts include `GUARDIANS_PINGED` with the incident and guardian ID
 
 ---
 
-##  Data Model
+## Data Model
 
 SQLAlchemy models live in `backend/model/database_models.py`.
 
@@ -424,7 +428,7 @@ SQLAlchemy models live in `backend/model/database_models.py`.
 
 ---
 
-##  Middleware Stack
+## Middleware Stack
 
 Configured in `backend/app/main.py`, in order:
 
@@ -441,11 +445,11 @@ Configured in `backend/app/main.py`, in order:
 | `ErrorHandlerMiddleware` | Consistent JSON errors for unhandled exceptions |
 | `CORSMiddleware` | Permits any `http`/`https` origin in development |
 
->  Rate-limiter and metrics storage are in-memory. For multi-process/multi-server deployments, back them with Redis or another shared store.
+> Rate-limiter and metrics storage are in-memory. For multi-process/multi-server deployments, back them with Redis or another shared store.
 
 ---
 
-##  Mobile App Flows
+## Mobile App Flows
 
 The Expo app lives in `frontend/app/apps/expo-app`. Entry route redirects to `/(auth)/sign-up`.
 
@@ -463,7 +467,7 @@ The Expo app lives in `frontend/app/apps/expo-app`. Entry route redirects to `/(
 
 ---
 
-##  End-to-End Flows
+## End-to-End Flows
 
 <details>
 <summary><strong>Mobile app SOS flow</strong></summary>
@@ -501,7 +505,7 @@ The Expo app lives in `frontend/app/apps/expo-app`. Entry route redirects to `/(
 
 ---
 
-##  Docker
+## Docker
 
 Backend-only build (recommended for now):
 
@@ -510,11 +514,11 @@ docker build -t bachao-backend ./backend
 docker run --rm -p 8000:8000 bachao-backend
 ```
 
->  The root `docker-compose.yml` defines `backend` and `frontend-dev`, but `frontend-dev` references a missing `./frontend/Dockerfile.dev`. The full compose file won't build until that Dockerfile is added or the frontend service is removed.
+> The root `docker-compose.yml` defines `backend` and `frontend-dev`, but `frontend-dev` references a missing `./frontend/Dockerfile.dev`. The full compose file won't build until that Dockerfile is added or the frontend service is removed.
 
 ---
 
-##  Admin Role Management
+## Admin Role Management
 
 Use `backend/assign_admin.py` to inspect users and update roles in SQLite (run from `backend`):
 
@@ -530,7 +534,7 @@ python assign_admin.py --remove-admin 1
 
 ---
 
-##  Testing & Verification
+## Testing & Verification
 
 ```bash
 # Backend
@@ -567,11 +571,11 @@ Invoke-RestMethod `
   -Body '{"sender":"+9779812345678","body":"SMS-M-tudr4et3f9-X9K2Q1"}'
 ```
 
->  There is no complete backend test suite yet; `test_main.http` holds only scratch requests (including a stale `/hello/User` request the app doesn't implement).
+> There is no complete backend test suite yet; `test_main.http` holds only scratch requests (including a stale `/hello/User` request the app doesn't implement).
 
 ---
 
-##  Current Caveats & Cleanup Items
+## Current Caveats & Cleanup Items
 
 - Both `Bachao` and `Bachau` spellings appear across names, scripts, and package metadata.
 - Root npm frontend scripts don't match the current frontend folder layout.
@@ -586,7 +590,7 @@ Invoke-RestMethod `
 
 ---
 
-##  Production Readiness Checklist
+## Production Readiness Checklist
 
 - [ ] Replace hardcoded OTP checks with a real OTP provider
 - [ ] Use a strong `SECRET_KEY` and rotate it safely
@@ -606,6 +610,5 @@ Invoke-RestMethod `
 <div align="center">
 
 **Bachao** · Built to reach help when the network can't. 🆘
-
 
 </div>
