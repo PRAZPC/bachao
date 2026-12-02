@@ -14,6 +14,20 @@ export class ApiClient {
   private static baseUrl = API_CONFIG.FULL_URL;
   private static timeout = API_CONFIG.TIMEOUT;
 
+  /** Called when a request that carried a token comes back 401 (set by session.ts). */
+  private static unauthorizedHandler: (() => void | Promise<void>) | null = null;
+
+  /** Auth endpoints answer 401 for normal reasons (wrong OTP etc.); never redirect for these. */
+  private static readonly NO_REDIRECT_PATHS = [
+    '/users/login',
+    '/users/verify-phone',
+    '/users/register',
+  ];
+
+  static setUnauthorizedHandler(handler: (() => void | Promise<void>) | null): void {
+    this.unauthorizedHandler = handler;
+  }
+
   /**
    * Generate a unique request ID
    */
@@ -84,8 +98,7 @@ export class ApiClient {
    * Handle API response
    */
   static async handleResponse<T>(response: Response): Promise<T> {
-    console.log('[API] Response status:', response.status);
-    // response headers intentionally not logged
+    // Response headers and error bodies are intentionally not logged.
 
     if (!response.ok) {
       const contentType = response.headers.get('content-type');
@@ -93,10 +106,8 @@ export class ApiClient {
 
       if (contentType && contentType.includes('application/json')) {
         errorData = await response.json();
-        console.log('[API] Error response JSON:', errorData);
       } else {
         errorData = await response.text();
-        console.log('[API] Error response text:', errorData);
       }
 
       throw new ApiClientError(
@@ -119,15 +130,17 @@ export class ApiClient {
     options: RequestInit = {},
     retryCount = 0,
   ): Promise<T> {
+    let sentToken = false;
     try {
       const url = `${this.baseUrl}${endpoint}`;
       const headers = await this.buildHeaders(options.headers);
+      sentToken = !!(headers as any)['Authorization'];
       // Multipart bodies need the browser to set Content-Type (with the boundary).
       if (typeof FormData !== 'undefined' && options.body instanceof FormData) {
         delete (headers as any)['Content-Type'];
       }
 
-      console.log(`[API] ${options.method || 'GET'} ${url}`);
+      if (__DEV__) console.log(`[API] ${options.method || 'GET'} ${endpoint.split('?')[0]}`);
 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), this.timeout);
@@ -140,10 +153,20 @@ export class ApiClient {
 
       clearTimeout(timeoutId);
 
-      console.log(`[API] Response status: ${response.status}`);
+      if (__DEV__) console.log(`[API] Response status: ${response.status}`);
 
       return await this.handleResponse<T>(response);
     } catch (error: any) {
+      // A 401 on a request that carried a token means the session is gone.
+      if (
+        error instanceof ApiClientError &&
+        error.statusCode === 401 &&
+        sentToken &&
+        !this.NO_REDIRECT_PATHS.some((p) => endpoint.includes(p))
+      ) {
+        await this.unauthorizedHandler?.();
+      }
+
       // Retry on network errors (not on client/server errors)
       if (
         retryCount < API_CONFIG.RETRY_ATTEMPTS &&
@@ -200,7 +223,6 @@ export class ApiClient {
    * POST request
    */
   static async post<T>(endpoint: string, data?: any): Promise<T> {
-    console.log('[API] POST', endpoint); // body not logged (may hold phone/OTP)
 
     return this.request<T>(endpoint, {
       method: 'POST',
