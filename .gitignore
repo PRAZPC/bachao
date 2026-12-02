@@ -22,7 +22,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .npm
-.github
 
 # Expo
 .expo/
@@ -60,3 +59,4 @@ dist/
 # Temporary files
 tmp/
 temp/
+bak/
