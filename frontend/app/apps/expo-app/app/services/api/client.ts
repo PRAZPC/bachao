@@ -85,7 +85,7 @@ export class ApiClient {
    */
   static async handleResponse<T>(response: Response): Promise<T> {
     console.log('[API] Response status:', response.status);
-    console.log('[API] Response headers:', response.headers);
+    // response headers intentionally not logged
 
     if (!response.ok) {
       const contentType = response.headers.get('content-type');
@@ -200,7 +200,7 @@ export class ApiClient {
    * POST request
    */
   static async post<T>(endpoint: string, data?: any): Promise<T> {
-    console.log('[API] POST data:', data, 'to', endpoint);
+    console.log('[API] POST', endpoint); // body not logged (may hold phone/OTP)
 
     return this.request<T>(endpoint, {
       method: 'POST',
