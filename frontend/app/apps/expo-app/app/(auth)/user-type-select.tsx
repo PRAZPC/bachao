@@ -57,19 +57,19 @@ const SelectTypeScreen = () => {
   const { session_id } = useLocalSearchParams<{ session_id: string }>();
 
   const handleContinue = () => {
-    // Pass session_id to the next screen
-    const params = session_id ? { session_id } : {};
+    // // Pass session_id to the next screen
+    // const params = session_id ? { session_id } : {};
 
     if (selectedType === 'citizen') {
-      router.push({ pathname: '/(auth)/(profile-forms)/civilian', params });
+      router.push({ pathname: '/(auth)/(profile-forms)/civilian' });
     } else if (selectedType === 'organization') {
-      router.push({ pathname: '/(auth)/(profile-forms)/organization', params });
+      router.push({ pathname: '/(auth)/(profile-forms)/organization' });
     }
     else if (selectedType === 'guardian') {
-      router.push({ pathname: '/(auth)/(profile-forms)/guardian', params });
+      router.push({ pathname: '/(auth)/(profile-forms)/guardian' });
     }
     else if (selectedType === 'volunteer') {
-      router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params });
+      router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc' });
     }
     else {
       // For guardian/volunteer, you can add other routes later

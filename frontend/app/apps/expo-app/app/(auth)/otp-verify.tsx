@@ -87,39 +87,45 @@ const OTPVerificationScreen = () => {
     }
   };
 
-  const handleSubmit = async () => {
+const handleSubmit = async () => {
     if (!phoneNumber) {
-      console.error('No phone number provided');
-      return;
+        console.error('No phone number provided');
+        return;
     }
 
-    const otpString = otp.join('');
-    const otpNum = parseInt(otpString);
+    // const otpString = otp.join('');
+    // const otpNum = parseInt(otpString);
 
-    if (isNaN(otpNum)) {
-      return;
-    }
+    // if (isNaN(otpNum)) {
+    //     return;
+    // }
 
-    setLoading(true);
-    try {
-      const response: RegisterStep1Response = await UserService.registerStep1({
-        phone_number: phoneNumber,
-        otp: otpNum,
-      });
-
-      // Navigate to user type selection with session_id
-      router.push({
-        pathname: '/(auth)/user-type-select',
-        params: { session_id: response.session_id }
-      });
-    } catch (error) {
-      console.error('Verification failed:', error);
-      // Add alert/toast here
-      alert('Verification failed. Use OTP 123456 for testing.');
-    } finally {
-      setLoading(false);
-    }
-  };
+    // setLoading(true);
+    // try {
+    //     const verification = await UserService.verifyPhone(phoneNumber, otpNum);
+        
+    //     if (verification.is_new_user) {
+    //         // New user - go to registration
+            router.push({
+                pathname: '/(auth)/document-upload',
+        
+            });
+    //     } else {
+            // Existing user - go to home
+            // router.replace('/(online)/home');
+    //     }
+    // } catch (error: any) {
+    //     console.error('Verification failed:', error);
+        
+    //     if (error.statusCode === 400) {
+    //         alert('Invalid OTP. Use 123456 for testing.');
+    //     } else {
+    //         alert('Verification failed. Please try again.');
+    //     }
+    // } finally {
+    //     setLoading(false);
+    // }
+};
 
   const BackgroundPattern = () => (
     <Svg

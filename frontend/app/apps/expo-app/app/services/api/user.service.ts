@@ -2,126 +2,162 @@
  * User Service
  * Handles multi-step user registration, login, and profile management
  */
-
 import { API_ENDPOINTS } from '../../config/api.config';
 import ApiClient from './client';
 import type {
-    RegisterStep1Request,
-    RegisterStep1Response,
-    RegisterStep2Request,
-    RegisterStep2Response,
-    RegisterStep3Response,
-    UserProfile,
+  RegisterStep1Request,
+  RegisterStep1Response,
+  RegisterStep2Request,
+  RegisterStep2Response,
+  RegisterStep3Response,
+  UserProfile,
 } from './types';
 
 export class UserService {
-    /**
-     * Step 1: Phone verification with OTP
-     */
-    static async registerStep1(data: RegisterStep1Request): Promise<RegisterStep1Response> {
-        return ApiClient.post<RegisterStep1Response>(
-            API_ENDPOINTS.USERS.REGISTER_STEP1,
-            data
-        );
+  /**
+   * Step 1: Phone verification with OTP
+   */
+  static async registerStep1(
+    data: RegisterStep1Request,
+  ): Promise<RegisterStep1Response> {
+    return ApiClient.post<RegisterStep1Response>(
+      API_ENDPOINTS.USERS.REGISTER_STEP1,
+      data,
+    );
+  }
+
+  /**
+   * Unified phone verification (checks if user exists and handles accordingly)
+   */
+  static async verifyPhone(
+    phoneNumber: string,
+    otp: number,
+  ): Promise<{
+    is_new_user: boolean;
+    session_id?: string;
+    access_token?: string;
+    message: string;
+  }> {
+    const response = await ApiClient.post<{
+      is_new_user: boolean;
+      session_id?: string;
+      access_token?: string;
+      message: string;
+    }>(API_ENDPOINTS.USERS.VERIFY_PHONE, {
+      phone_number: phoneNumber,
+      otp: otp,
+    });
+
+    // If login successful, store token
+    if (response.access_token) {
+      await ApiClient.setToken(response.access_token);
     }
 
-    /**
-     * Step 2: Submit basic information
-     */
-    static async registerStep2(data: RegisterStep2Request): Promise<RegisterStep2Response> {
-        // Use x-www-form-urlencoded as expected by backend
-        const formData = {
-            session_id: data.session_id,
-            name: data.name,
-            age: data.age,
-            email: data.email,
-            ...(data.nid ? { nid: data.nid } : {}),
-        };
+    return response;
+  }
 
-        return ApiClient.postForm<RegisterStep2Response>(
-            API_ENDPOINTS.USERS.REGISTER_STEP2,
-            formData
-        );
+  /**
+   * Step 2: Submit basic information
+   */
+  static async registerStep2(
+    data: RegisterStep2Request,
+  ): Promise<RegisterStep2Response> {
+    // Use x-www-form-urlencoded as expected by backend
+    const formData = {
+      session_id: data.session_id,
+      name: data.name,
+      age: data.age,
+      email: data.email,
+      ...(data.nid ? { nid: data.nid } : {}),
+    };
+
+    return ApiClient.postForm<RegisterStep2Response>(
+      API_ENDPOINTS.USERS.REGISTER_STEP2,
+      formData,
+    );
+  }
+
+  /**
+   * Step 3: Upload photos and complete registration
+   */
+  static async registerStep3(
+    sessionId: string,
+    userPhoto: { uri: string; name: string; type: string },
+    citizenshipFront: { uri: string; name: string; type: string },
+    citizenshipBack: { uri: string; name: string; type: string },
+  ): Promise<RegisterStep3Response> {
+    const formData = new FormData();
+    formData.append('session_id', sessionId);
+
+    // Append images
+    formData.append('user_photo', {
+      uri: userPhoto.uri,
+      name: userPhoto.name,
+      type: userPhoto.type,
+    } as any);
+
+    formData.append('citizenship_photo_front', {
+      uri: citizenshipFront.uri,
+      name: citizenshipFront.name,
+      type: citizenshipFront.type,
+    } as any);
+
+    formData.append('citizenship_photo_back', {
+      uri: citizenshipBack.uri,
+      name: citizenshipBack.name,
+      type: citizenshipBack.type,
+    } as any);
+
+    const response = await ApiClient.upload<RegisterStep3Response>(
+      API_ENDPOINTS.USERS.REGISTER_STEP3,
+      formData,
+    );
+
+    // Store the token
+    if (response.access_token) {
+      await ApiClient.setToken(response.access_token);
     }
 
-    /**
-     * Step 3: Upload photos and complete registration
-     */
-    static async registerStep3(
-        sessionId: string,
-        userPhoto: { uri: string; name: string; type: string },
-        citizenshipFront: { uri: string; name: string; type: string },
-        citizenshipBack: { uri: string; name: string; type: string }
-    ): Promise<RegisterStep3Response> {
-        const formData = new FormData();
-        formData.append('session_id', sessionId);
+    return response;
+  }
 
-        // Append images
-        formData.append('user_photo', {
-            uri: userPhoto.uri,
-            name: userPhoto.name,
-            type: userPhoto.type,
-        } as any);
+  /**
+   * Login with phone and OTP
+   */
+  static async loginWithOTP(
+    phoneNumber: string,
+    otp: number,
+  ): Promise<RegisterStep3Response> {
+    const formData = new FormData();
+    formData.append('phone_number', phoneNumber);
+    formData.append('otp', otp.toString());
 
-        formData.append('citizenship_photo_front', {
-            uri: citizenshipFront.uri,
-            name: citizenshipFront.name,
-            type: citizenshipFront.type,
-        } as any);
+    const response = await ApiClient.upload<RegisterStep3Response>(
+      API_ENDPOINTS.USERS.LOGIN,
+      formData,
+    );
 
-        formData.append('citizenship_photo_back', {
-            uri: citizenshipBack.uri,
-            name: citizenshipBack.name,
-            type: citizenshipBack.type,
-        } as any);
-
-        const response = await ApiClient.upload<RegisterStep3Response>(
-            API_ENDPOINTS.USERS.REGISTER_STEP3,
-            formData
-        );
-
-        // Store the token
-        if (response.access_token) {
-            await ApiClient.setToken(response.access_token);
-        }
-
-        return response;
+    // Store the token
+    if (response.access_token) {
+      await ApiClient.setToken(response.access_token);
     }
 
-    /**
-     * Login with phone and OTP
-     */
-    static async loginWithOTP(phoneNumber: string, otp: number): Promise<RegisterStep3Response> {
-        const formData = new FormData();
-        formData.append('phone_number', phoneNumber);
-        formData.append('otp', otp.toString());
+    return response;
+  }
 
-        const response = await ApiClient.upload<RegisterStep3Response>(
-            API_ENDPOINTS.USERS.LOGIN,
-            formData
-        );
+  /**
+   * Get current user profile
+   */
+  static async getUserProfile(): Promise<UserProfile> {
+    return ApiClient.get<UserProfile>(API_ENDPOINTS.USERS.PROFILE);
+  }
 
-        // Store the token
-        if (response.access_token) {
-            await ApiClient.setToken(response.access_token);
-        }
-
-        return response;
-    }
-
-    /**
-     * Get current user profile
-     */
-    static async getUserProfile(): Promise<UserProfile> {
-        return ApiClient.get<UserProfile>(API_ENDPOINTS.USERS.PROFILE);
-    }
-
-    /**
-     * Logout user (clear token)
-     */
-    static async logout(): Promise<void> {
-        await ApiClient.removeToken();
-    }
+  /**
+   * Logout user (clear token)
+   */
+  static async logout(): Promise<void> {
+    await ApiClient.removeToken();
+  }
 }
 
 export default UserService;

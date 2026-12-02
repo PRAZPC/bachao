@@ -6,11 +6,13 @@ export default function OnlineLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
-        animation: 'slide_from_right',
+        animation: 'fade',
         gestureEnabled: true,
       }}
     >
       <Stack.Screen name="home" />
+      <Stack.Screen name="sub-emergency" />
+      <Stack.Screen name="profile" />
     </Stack>
   );
 }

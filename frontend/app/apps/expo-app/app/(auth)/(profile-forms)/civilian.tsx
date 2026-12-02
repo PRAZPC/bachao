@@ -85,31 +85,31 @@ const CivilianProfileScreen = () => {
   };
 
   const handleSubmit = async () => {
-    if (!session_id) {
-      alert('Session ID missing. Please restart registration.');
-      return;
-    }
+    // if (!session_id) {
+    //   alert('Session ID missing. Please restart registration.');
+    //   return;
+    // }
 
-    if (!isFormValid()) return;
+    // if (!isFormValid()) return;
 
-    try {
-      await UserService.registerStep2({
-        session_id: session_id,
-        name: formData.fullName,
-        age: parseInt(formData.ageRange.split(' ')[0]) || 25, // Basic parsing, improve as needed
-        email: formData.email,
-        nid: '', // Optional
-      });
+    // try {
+    //   await UserService.registerStep2({
+    //     session_id: session_id,
+    //     name: formData.fullName,
+    //     age: parseInt(formData.ageRange.split(' ')[0]) || 25, // Basic parsing, improve as needed
+    //     email: formData.email,
+    //     nid: '', // Optional
+    //   });
 
-      // Navigate to document upload
+    //   // Navigate to document upload
       router.push({
-        pathname: '/(auth)/document-upload',
+        pathname: '/(online)/home',
         params: { session_id }
       });
-    } catch (error) {
-      console.error('Profile save failed:', error);
-      alert('Failed to save profile');
-    }
+    // } catch (error) {
+    //   console.error('Profile save failed:', error);
+    //   alert('Failed to save profile');
+    // }
   };
 
   const isFormValid = () => {
