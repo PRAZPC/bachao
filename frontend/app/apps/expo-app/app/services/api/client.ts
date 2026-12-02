@@ -122,11 +122,12 @@ export class ApiClient {
     try {
       const url = `${this.baseUrl}${endpoint}`;
       const headers = await this.buildHeaders(options.headers);
+      // Multipart bodies need the browser to set Content-Type (with the boundary).
+      if (typeof FormData !== 'undefined' && options.body instanceof FormData) {
+        delete (headers as any)['Content-Type'];
+      }
 
       console.log(`[API] ${options.method || 'GET'} ${url}`);
-      if (options.body && typeof options.body === 'string') {
-        console.log('[API] Request body:', JSON.parse(options.body));
-      }
 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), this.timeout);
