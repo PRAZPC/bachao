@@ -1,0 +1,16 @@
+# Feature Status
+
+| Feature | State | Evidence |
+|---|---|---|
+| Backend starts, creates tables, /api/health | verified | HTTP 200 |
+| Expo web bundle compiles | verified | "Web Bundled 13547ms (3109 modules)" after `--clear` |
+| App renders in browser | unverified | to check |
+| Register (phone, OTP, type select, profile forms) | unverified | |
+| Login | unverified | |
+| Online SOS | unverified | see I-02 |
+| Offline SMS screens | unverified | see I-04, I-07 |
+| SMS gateway to /api/sms/ingress | not started | no gateway code found |
+| Guardian network | partial | big recent screens, integration unverified |
+| Live tracking | partial | |
+| Backend dashboard pages | unverified | unauthenticated |
+| Stress-signal API | not started | |
