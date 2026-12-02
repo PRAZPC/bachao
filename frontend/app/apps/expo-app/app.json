@@ -46,8 +46,7 @@
       [
         "@rnmapbox/maps",
         {
-          "RNMapboxMapsImpl": "mapbox",
-          "RNMapboxMapsDownloadToken": "sk.YOUR_SECRET_DOWNLOAD_TOKEN_HERE"
+          "RNMapboxMapsImpl": "mapbox"
         }
       ]
     ],

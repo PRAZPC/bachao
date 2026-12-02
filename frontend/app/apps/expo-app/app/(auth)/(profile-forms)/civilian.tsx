@@ -25,7 +25,17 @@ import RegistrationDraft from '../../services/registrationDraft';
 
 const CivilianProfileScreen = () => {
   const router = useRouter();
-  const { session_id } = useLocalSearchParams<{ session_id: string }>();
+  const params = useLocalSearchParams<{ session_id: string }>();
+
+  // Ensure session_id is a string, not an array
+  const session_id = Array.isArray(params.session_id)
+    ? params.session_id[0]
+    : params.session_id;
+
+  console.log('=== Civilian Profile Screen ===');
+  console.log('Raw params:', params);
+  console.log('Extracted session_id:', session_id);
+  console.log('session_id type:', typeof session_id);
 
   const [formData, setFormData] = useState({
     fullName: '',

@@ -56,6 +56,9 @@ async def get_backend_dashboard_data(db: Session):
     recent_incidents = db.query(Incident).order_by(desc(Incident.created_at)).limit(5).all()
     recent_users = db.query(User).order_by(desc(User.created_at)).limit(5).all()
     
+    # All registered users (for full user list)
+    all_users = db.query(User).order_by(desc(User.created_at)).all()
+    
     # User role distribution
     role_stats = {}
     for role in UserRole:
@@ -74,6 +77,7 @@ async def get_backend_dashboard_data(db: Session):
         "role_distribution": role_stats,
         "recent_incidents": recent_incidents,
         "recent_users": recent_users,
+        "all_users": all_users,
         "avg_response_time": 4.2  # Mock data
     }
 
@@ -128,29 +132,53 @@ async def get_backend_incidents(
         for incident in incidents
     ]
 
-@router.get("/backend-dashboard/users")
+@router.get("/backend-dashboard/users", response_class=HTMLResponse)
 async def get_backend_users(
-    db: Session = Depends(get_db),
-    limit: int = 20
+    request: Request,
+    db: Session = Depends(get_db)
 ):
-    """Get recent users for backend monitoring - no auth required"""
+    """Get all users for backend dashboard with HTML interface"""
     
+    # Get all users (remove limit for full user list)
     users = db.query(User).order_by(
         User.created_at.desc()
-    ).limit(limit).all()
+    ).all()
     
-    return [
-        {
+    # Convert users to dict format for template
+    users_data = []
+    role_stats = {}
+    
+    for user in users:
+        user_dict = {
             "id": user.id,
             "name": user.name,
             "email": user.email,
             "phone_number": user.phone_number,
-            "role": user.role.value,
-            "created_at": user.created_at.isoformat(),
+            "role": user.role.value if user.role else "user",
+            "created_at": user.created_at.isoformat() if user.created_at else None,
             "is_active": True  # Assuming all users are active
         }
-        for user in users
-    ]
+        users_data.append(user_dict)
+        
+        # Count roles for statistics
+        role = user.role.value if user.role else "user"
+        role_stats[role] = role_stats.get(role, 0) + 1
+    
+    # Count active emergencies for sidebar
+    from model.database_models import Incident, IncidentStatus
+    active_emergencies = db.query(Incident).filter(
+        Incident.status == IncidentStatus.ACTIVE
+    ).count()
+    
+    # Prepare template context
+    context = {
+        "users": users_data,
+        "total_users": len(users_data),
+        "role_stats": role_stats,
+        "active_emergencies": active_emergencies
+    }
+    
+    return templates.TemplateResponse("users_dashboard.html", {"request": request, **context})
 
 @router.get("/backend-dashboard/guardians")
 async def get_backend_guardians(

@@ -17,7 +17,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 const SelectTypeScreen = () => {
   const router = useRouter();
-  const [selectedType, setSelectedType] = useState<string>('citizen');
+  const [selectedType, setSelectedType] = useState<string>('');
 
   const userTypes = [
     {
@@ -71,10 +71,8 @@ const SelectTypeScreen = () => {
     else if (selectedType === 'volunteer') {
       router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc' });
     }
-    else {
-      // For guardian/volunteer, you can add other routes later
-      router.push('/(online)/home');
-    }
+
+    console.log('=== handleContinue finished ===');
   };
 
   return (

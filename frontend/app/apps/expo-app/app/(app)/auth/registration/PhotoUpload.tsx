@@ -49,7 +49,7 @@ export const PhotoUpload: React.FC<PhotoUploadProps> = ({ sessionId, onSuccess, 
 
             // Pick image
             const result = await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                mediaTypes: 'images',
                 allowsEditing: true,
                 aspect: type === 'user' ? [1, 1] : [4, 3],
                 quality: 0.8,

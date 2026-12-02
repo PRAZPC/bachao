@@ -73,7 +73,7 @@ const VolunteerKYCScreen = () => {
   const pickDocument = async (type: keyof typeof documents) => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: 'images',
         allowsEditing: true,
         aspect: [4, 3],
         quality: 0.8,
@@ -128,21 +128,21 @@ const VolunteerKYCScreen = () => {
   };
 
   const isFormValid = () => {
-    return formData.fullName && 
-           formData.email && 
-           formData.phoneNumber && 
-           formData.licenseNumber && 
-           formData.specialization && 
-           documents.profilePhoto;
+    return formData.fullName &&
+      formData.email &&
+      formData.phoneNumber &&
+      formData.licenseNumber &&
+      formData.specialization &&
+      documents.profilePhoto;
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLightAlt} />
-      
+
       {/* Status Bar Spacer */}
       <View style={styles.statusBarSpacer} />
-      
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -154,7 +154,7 @@ const VolunteerKYCScreen = () => {
             <View style={styles.progressActive} />
             <View style={styles.progressActive} />
           </View>
-          
+
           <Text style={styles.title}>Volunteer Verification</Text>
           <Text style={styles.subtitle}>
             Complete your KYC to join the verified responder network
@@ -162,7 +162,7 @@ const VolunteerKYCScreen = () => {
         </View>
 
         {/* Scrollable Content */}
-        <ScrollView 
+        <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -349,7 +349,7 @@ const VolunteerKYCScreen = () => {
                   </View>
                 )}
               </View>
-              
+
               <TouchableOpacity
                 style={styles.uploadButton}
                 onPress={() => pickDocument('profilePhoto')}
@@ -403,7 +403,7 @@ const VolunteerKYCScreen = () => {
                   </View>
                 )}
               </View>
-              
+
               <TouchableOpacity
                 style={styles.uploadButton}
                 onPress={() => pickDocument('medicalId')}
@@ -457,7 +457,7 @@ const VolunteerKYCScreen = () => {
                   </View>
                 )}
               </View>
-              
+
               <TouchableOpacity
                 style={styles.uploadButton}
                 onPress={() => pickDocument('policeId')}
@@ -511,7 +511,7 @@ const VolunteerKYCScreen = () => {
                   </View>
                 )}
               </View>
-              
+
               <TouchableOpacity
                 style={styles.uploadButton}
                 onPress={() => pickDocument('certifications')}
@@ -580,7 +580,7 @@ const VolunteerKYCScreen = () => {
                   </View>
                 )}
               </View>
-              
+
               <TouchableOpacity
                 style={styles.uploadButton}
                 onPress={() => pickDocument('additionalCert1')}
@@ -634,7 +634,7 @@ const VolunteerKYCScreen = () => {
                   </View>
                 )}
               </View>
-              
+
               <TouchableOpacity
                 style={styles.uploadButton}
                 onPress={() => pickDocument('additionalCert2')}
@@ -700,7 +700,7 @@ const VolunteerKYCScreen = () => {
           </TouchableOpacity>
 
           {/* Home Indicator */}
-          
+
         </View>
       </KeyboardAvoidingView>
 

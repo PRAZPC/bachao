@@ -119,7 +119,16 @@ export class ApiClient {
       );
     }
 
-    return response.json();
+    // Tolerate empty or non-JSON success bodies (some endpoints send plain text).
+    const text = await response.text();
+    if (!text || text.trim() === '') {
+      return {} as T;
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { data: text } as T;
+    }
   }
 
   /**

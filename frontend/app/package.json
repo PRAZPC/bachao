@@ -28,12 +28,14 @@
     "@manypkg/cli": "catalog:",
     "@turbo/gen": "catalog:",
     "@types/node": "catalog:",
+    "ajv-keywords": "^5.1.0",
     "cross-env": "catalog:",
     "eslint": "catalog:",
     "prettier": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-is": "catalog:",
+    "schema-utils": "^4.3.3",
     "turbo": "catalog:",
     "typescript": "catalog:"
   }

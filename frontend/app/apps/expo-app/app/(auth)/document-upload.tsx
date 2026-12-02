@@ -9,28 +9,32 @@ import {
   ScrollView,
   Image,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from 'react-native-responsive-screen';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import RegistrationDraft from '../services/registrationDraft';
 
 const DocumentUploadScreen = () => {
   const router = useRouter();
+  const { session_id } = useLocalSearchParams<{ session_id: string }>();
+
   const [documents, setDocuments] = useState({
     citizenship: null as string | null,
     photo: null as string | null,
     license: null as string | null,
   });
+  const [loading, setLoading] = useState(false);
 
   const pickDocument = async (type: 'citizenship' | 'photo' | 'license') => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: 'images',
         allowsEditing: true,
         aspect: [4, 3],
         quality: 0.8,
@@ -55,15 +59,33 @@ const DocumentUploadScreen = () => {
     router.push('/(auth)/user-type-select');
   };
 
-  const isContinueDisabled = !documents.citizenship || !documents.photo;
+  const handleSkip = () => {
+    // Skip document upload and go to home
+    Alert.alert(
+      'Skip Document Upload',
+      'You can upload documents later from your profile settings.',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Skip',
+          onPress: () => router.replace('/(online)/home'),
+        },
+      ]
+    );
+  };
+
+  const isContinueDisabled = !documents.citizenship || !documents.photo || loading;
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
+
       {/* Status Bar Spacer */}
       <View style={styles.statusBarSpacer} />
-      
+
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.progressIndicator}>
@@ -71,7 +93,7 @@ const DocumentUploadScreen = () => {
           <View style={styles.progressInactive} />
           <View style={styles.progressInactive} />
         </View>
-        
+
         <Text style={styles.title}>Submit documents</Text>
         <Text style={styles.subtitle}>
           Upload required documents for verification
@@ -79,7 +101,7 @@ const DocumentUploadScreen = () => {
       </View>
 
       {/* Scrollable Content */}
-      <ScrollView 
+      <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -114,7 +136,7 @@ const DocumentUploadScreen = () => {
                 </View>
               )}
             </View>
-            
+
             <TouchableOpacity
               style={styles.uploadButton}
               onPress={() => pickDocument('citizenship')}
@@ -168,7 +190,7 @@ const DocumentUploadScreen = () => {
                 </View>
               )}
             </View>
-            
+
             <TouchableOpacity
               style={styles.uploadButton}
               onPress={() => pickDocument('photo')}
@@ -222,7 +244,7 @@ const DocumentUploadScreen = () => {
                 </View>
               )}
             </View>
-            
+
             <TouchableOpacity
               style={styles.uploadButton}
               onPress={() => pickDocument('license')}
@@ -277,21 +299,28 @@ const DocumentUploadScreen = () => {
           disabled={isContinueDisabled}
           activeOpacity={0.95}
         >
-          <Text style={styles.continueButtonText}>
-            Continue to Profile Setup
-          </Text>
-          <MaterialIcons
-            name="arrow-forward"
-            size={wp('5%')}
-            color="#FFFFFF"
-            style={styles.arrowIcon}
-          />
+          {loading ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <>
+              <Text style={styles.continueButtonText}>
+                Continue to Profile Setup
+              </Text>
+              <MaterialIcons
+                name="arrow-forward"
+                size={wp('5%')}
+                color="#FFFFFF"
+                style={styles.arrowIcon}
+              />
+            </>
+          )}
         </TouchableOpacity>
 
         {/* Skip Button */}
         <TouchableOpacity
           style={styles.skipButton}
-          onPress={handleContinue}
+          onPress={handleSkip}
+          disabled={loading}
         >
           <Text style={styles.skipButtonText}>
             Skip for now
@@ -299,7 +328,7 @@ const DocumentUploadScreen = () => {
         </TouchableOpacity>
 
         {/* Home Indicator */}
-        
+
       </View>
     </SafeAreaView>
   );
@@ -497,7 +526,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginTop: hp('2%'),
   },
-      progressInactive: {
+  progressInactive: {
     width: wp('8%'),
     height: hp('0.5%'),
     backgroundColor: '#E5E7EB',

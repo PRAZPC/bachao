@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   StatusBar,
   TextInput,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -18,11 +19,15 @@ import {
 } from 'react-native-responsive-screen';
 import { Colors } from '../config/colors';
 import Session from '../services/session';
+import { useCurrentUser } from '../hooks/useAuth';
 
 export default function ProfilePage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState('personal');
   const [isEditing, setIsEditing] = useState(false);
+  
+  // Fetch current user data
+  const { data: currentUser, isLoading, error } = useCurrentUser();
 
   const [profileInfo, setProfileInfo] = useState({
     name: 'John Doe',
@@ -38,6 +43,23 @@ export default function ProfilePage() {
     totalHelped: 8,
   });
 
+  // Update profileInfo when user data is loaded
+  useEffect(() => {
+    if (currentUser) {
+      setProfileInfo(prev => ({
+        ...prev,
+        name: currentUser.name || 'Not provided',
+        phone: currentUser.phone_number || 'Not provided',
+        email: currentUser.email || 'Not provided',
+        userType: currentUser.role || 'User',
+        joinDate: currentUser.created_at ? new Date(currentUser.created_at).toLocaleDateString('en-US', { 
+          year: 'numeric', 
+          month: 'long' 
+        }) : 'Not available',
+      }));
+    }
+  }, [currentUser]);
+
   const handleGoBack = () => {
     router.back();
   };
@@ -51,6 +73,33 @@ export default function ProfilePage() {
   const handleEdit = () => {
     setIsEditing(!isEditing);
   };
+
+  // Show loading state
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+          <Text style={styles.loadingText}>Loading profile...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // Show error state
+  if (error) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.errorContainer}>
+          <MaterialIcons name="error-outline" size={48} color={Colors.error} />
+          <Text style={styles.errorText}>Failed to load profile</Text>
+          <TouchableOpacity style={styles.retryButton} onPress={() => window.location.reload()}>
+            <Text style={styles.retryButtonText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   const handleSave = () => {
     Alert.alert(
@@ -526,5 +575,41 @@ const styles = StyleSheet.create({
     paddingVertical: hp('1%'),
     backgroundColor: Colors.backgroundLight,
     marginTop: hp('0.5%'),
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: Colors.background,
+  },
+  loadingText: {
+    marginTop: hp('2%'),
+    fontSize: wp('4%'),
+    color: Colors.textSecondary,
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: Colors.background,
+    paddingHorizontal: wp('8%'),
+  },
+  errorText: {
+    marginTop: hp('2%'),
+    fontSize: wp('4%'),
+    color: Colors.error,
+    textAlign: 'center',
+  },
+  retryButton: {
+    marginTop: hp('3%'),
+    backgroundColor: Colors.primary,
+    paddingHorizontal: wp('6%'),
+    paddingVertical: hp('1.5%'),
+    borderRadius: wp('3%'),
+  },
+  retryButtonText: {
+    color: Colors.white,
+    fontSize: wp('4%'),
+    fontWeight: '600',
   },
 });
