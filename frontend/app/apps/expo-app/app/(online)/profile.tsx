@@ -17,6 +17,7 @@ import {
   heightPercentageToDP as hp,
 } from 'react-native-responsive-screen';
 import { Colors } from '../config/colors';
+import Session from '../services/session';
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -39,6 +40,12 @@ export default function ProfilePage() {
 
   const handleGoBack = () => {
     router.back();
+  };
+
+  const handleLogout = async () => {
+    // No confirm dialog: Alert.alert does nothing on web.
+    await Session.logout();
+    router.replace('/(auth)/sign-up');
   };
 
   const handleEdit = () => {
@@ -325,6 +332,11 @@ export default function ProfilePage() {
         {activeTab === 'personal' && renderPersonalInfo()}
         {activeTab === 'emergency' && renderEmergencyInfo()}
         {activeTab === 'activity' && renderActivityInfo()}
+
+        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} accessibilityRole="button">
+          <MaterialIcons name="logout" size={wp('5%')} color={Colors.accentRed} />
+          <Text style={styles.logoutText}>Log out</Text>
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
@@ -484,6 +496,24 @@ const styles = StyleSheet.create({
     fontFamily: 'PublicSans_400Regular',
     color: Colors.neutral[500],
     textAlign: 'center',
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: wp('2%'),
+    marginHorizontal: wp('4%'),
+    marginVertical: hp('3%'),
+    paddingVertical: hp('1.6%'),
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.accentRed,
+    backgroundColor: Colors.surfaceLight,
+  },
+  logoutText: {
+    fontSize: wp('4%'),
+    fontFamily: 'PublicSans_600SemiBold',
+    color: Colors.accentRed,
   },
   editInput: {
     fontSize: wp('3.8%'),
