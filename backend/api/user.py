@@ -12,6 +12,7 @@ import uuid
 import shutil
 
 from core.dev_otp import otp_matches, VERIFY_PHONE_OTP, LOGIN_OTP, REGISTER_STEP1_OTP
+from core.phone import canonicalize_phone
 
 router = APIRouter()
 security = HTTPBearer()
@@ -46,7 +47,7 @@ async def register_step1(data: PhoneVerification, db: Session = Depends(get_db))
             raise HTTPException(status_code=400, detail="Invalid OTP")
         
         # Check if user already exists
-        existing_user = db.query(User).filter(User.phone_number == data.phone_number).first()
+        existing_user = UserService.get_user_by_phone(data.phone_number, db)
         if existing_user:
             # User exists, check if they're trying to login or re-register
             # For now, we'll treat this as a login attempt with valid OTP
@@ -173,6 +174,7 @@ async def login(
         if not otp_matches(otp, LOGIN_OTP):
             raise HTTPException(status_code=400, detail="Invalid OTP")
         
+        phone_number = canonicalize_phone(phone_number)
         user = UserService.authenticate_user_by_phone(phone_number, db)
         if not user:
             raise HTTPException(status_code=401, detail="User not found")
