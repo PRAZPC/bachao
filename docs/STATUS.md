@@ -4,9 +4,9 @@
 |---|---|---|
 | Backend starts, creates tables, /api/health | verified | HTTP 200 |
 | Expo web bundle compiles | verified | "Web Bundled 13547ms (3109 modules)" after `--clear` |
-| App renders in browser | unverified | to check |
-| Register (phone, OTP, type select, profile forms) | unverified | |
-| Login | unverified | |
+| App renders in browser | verified | phone, OTP, document, type and profile screens load (operator-confirmed) |
+| Register (phone, OTP, photos, citizen profile) | implemented, untested | wired to /users/verify-phone, register/step2, register/step3; browser test pending |
+| Login (existing number + OTP 123456 via verify-phone) | implemented, untested | OTP screen sends existing users to home |
 | Online SOS | unverified | see I-02 |
 | Offline SMS screens | unverified | see I-04, I-07 |
 | SMS gateway to /api/sms/ingress | not started | no gateway code found |

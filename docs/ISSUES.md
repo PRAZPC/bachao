@@ -35,3 +35,10 @@ The app started as a UI prototype. These are known stubs, not bugs:
 2. Online SOS (needs the token).
 3. Offline SMS: real connectivity check, valid geohash, SMS gateway to `/api/sms/ingress`.
 4. Guardian network, live tracking, dashboard.
+
+## Registration slice (found while wiring auth)
+- **I-14 (fixed)** `client.ts` sent `Content-Type: application/json` on file uploads, so multipart bodies would be rejected. It also called `JSON.parse` on form-encoded bodies when logging, which made register step 2 fail before sending. Both fixed.
+- **I-15 (open, stopgap)** The document screen has one citizenship slot, but the backend needs front and back. The same image is currently sent for both. Needs a second slot in the UI.
+- **I-16 (open)** Emergency contact and blood group are collected on the citizen form but the backend has no fields for them yet, so they are not saved.
+- **I-17 (open)** Guardian, volunteer and organization forms are not wired. The backend `register/step3` always creates role USER; guardians need `/api/guardians/register`.
+- **I-18 (open)** A new user whose steps 2/3 fail stays half-registered until the session expires; the app shows the backend message in an alert.
