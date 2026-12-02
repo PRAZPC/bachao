@@ -21,6 +21,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../../config/colors';
 import { UserService } from '../../services/api';
+import RegistrationDraft from '../../services/registrationDraft';
 
 const CivilianProfileScreen = () => {
   const router = useRouter();
@@ -85,31 +86,21 @@ const CivilianProfileScreen = () => {
   };
 
   const handleSubmit = async () => {
-    // if (!session_id) {
-    //   alert('Session ID missing. Please restart registration.');
-    //   return;
-    // }
-
-    // if (!isFormValid()) return;
-
-    // try {
-    //   await UserService.registerStep2({
-    //     session_id: session_id,
-    //     name: formData.fullName,
-    //     age: parseInt(formData.ageRange.split(' ')[0]) || 25, // Basic parsing, improve as needed
-    //     email: formData.email,
-    //     nid: '', // Optional
-    //   });
-
-    //   // Navigate to document upload
-      router.push({
-        pathname: '/(online)/home',
-        params: { session_id }
+    if (!isFormValid()) {
+      alert('Please fill in your name, email and emergency contact.');
+      return;
+    }
+    try {
+      await RegistrationDraft.submit({
+        name: formData.fullName,
+        age: parseInt(String(formData.ageRange).split(/[^0-9]/)[0], 10) || 25,
+        email: formData.email,
       });
-    // } catch (error) {
-    //   console.error('Profile save failed:', error);
-    //   alert('Failed to save profile');
-    // }
+      router.replace('/(online)/home');
+    } catch (error: any) {
+      console.error('Registration failed:', error?.message);
+      alert(error?.message || 'Registration failed. Please try again.');
+    }
   };
 
   const isFormValid = () => {

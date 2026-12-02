@@ -17,6 +17,7 @@ import {
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import RegistrationDraft from '../services/registrationDraft';
 
 const DocumentUploadScreen = () => {
   const router = useRouter();
@@ -47,6 +48,10 @@ const DocumentUploadScreen = () => {
   };
 
   const handleContinue = () => {
+    RegistrationDraft.setPhotos({
+      citizenship: documents.citizenship,
+      userPhoto: documents.photo,
+    });
     router.push('/(auth)/user-type-select');
   };
 
