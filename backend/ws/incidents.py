@@ -1,7 +1,12 @@
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+import logging
 from typing import List
 
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+logger = logging.getLogger("bachao.ws")
+
 router = APIRouter()
+
 
 class ConnectionManager:
     def __init__(self):
@@ -12,16 +17,26 @@ class ConnectionManager:
         self.active_connections.append(websocket)
 
     def disconnect(self, websocket: WebSocket):
-        self.active_connections.remove(websocket)
+        try:
+            self.active_connections.remove(websocket)
+        except ValueError:
+            pass  # already removed, for example pruned after a failed send
 
-    def broadcast(self, message: dict):
-        for connection in self.active_connections:
+    async def broadcast(self, message: dict):
+        dead = []
+        for connection in list(self.active_connections):
             try:
-                connection.send_json(message)
-            except:
-                pass
+                await connection.send_json(message)
+            except Exception:
+                dead.append(connection)
+        for connection in dead:
+            self.disconnect(connection)
+        if dead:
+            logger.info("Pruned %d dead incident WebSocket connection(s)", len(dead))
+
 
 manager = ConnectionManager()
+
 
 @router.websocket("/incidents")
 async def incidents_ws(websocket: WebSocket):
@@ -30,4 +45,6 @@ async def incidents_ws(websocket: WebSocket):
         while True:
             await websocket.receive_text()  # keep alive
     except WebSocketDisconnect:
+        pass
+    finally:
         manager.disconnect(websocket)

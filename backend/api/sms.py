@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from model.sms import SMSPayload
 from services.decoder import decode_sms
@@ -7,6 +7,7 @@ from services.user_service import UserService
 from core.database import get_db
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
+from ws.publish import publish
 from services.guardian_service import GuardianService
 
 router = APIRouter()
@@ -19,7 +20,10 @@ def sms_ingress(
     """SMS ingress from Android gateway"""
     
     # Decode SMS to get incident data
-    incident_data = decode_sms(payload.body, source="SMS")
+    try:
+        incident_data = decode_sms(payload.body, source="SMS")
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Message is not a valid emergency SMS")
     
     # Check if sender is a registered user
     creator_id = None
@@ -44,7 +48,7 @@ def sms_ingress(
     )
     
     # Broadcast to WebSocket connections
-    incident_ws.broadcast({
+    publish(incident_ws, {
         "event": "INCIDENT_CREATED",
         "incident": {
             "id": incident.id,
@@ -59,7 +63,7 @@ def sms_ingress(
         "guardians_notified": len(guardians)
     })
     
-    guardian_ws.broadcast({
+    publish(guardian_ws, {
         "event": "GUARDIANS_PINGED",
         "incident_id": incident.id,
         "incident": {
