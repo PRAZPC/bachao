@@ -23,6 +23,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { UserService } from '../services/api';
 import { RegisterStep1Response } from '../services/api/types';
 import RegistrationDraft from '../services/registrationDraft';
+import { DEV_OTP } from '../config/devAuth';
 
 const OTPVerificationScreen = () => {
   const router = useRouter();
@@ -112,7 +113,7 @@ const handleSubmit = async () => {
     } catch (error: any) {
       console.error('Verification failed:', error?.message);
       if (error?.statusCode === 400) {
-        setErrorMessage('Invalid code. In development use 123456.');
+        setErrorMessage(__DEV__ ? `Invalid code. In development use ${DEV_OTP}.` : 'Invalid code.');
       } else {
         setErrorMessage('Verification failed. Check that the backend is running and try again.');
       }
