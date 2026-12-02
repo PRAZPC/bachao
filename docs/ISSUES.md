@@ -13,7 +13,7 @@ Found by reading code only unless marked verified. Severity: high / medium / low
 - **I-06 (medium, unverified)** No SMS gateway code exists in the repo that posts to `/api/sms/ingress`.
 
 ## Web-specific
-- **I-07 (medium, verified in code)** `(auth)/sign-up.tsx` opens offline mode with `onTouchEnd` on a View. Mouse clicks do not fire it in a browser. Replace with `Pressable`/`TouchableOpacity` `onPress`.
+- **I-07 (low, intentional)** The "Offline Ready" button in `(auth)/sign-up.tsx` is a deliberate fake for the demo (no wifi detection yet) and uses `onTouchEnd`, which a mouse click does not fire in a browser. To build: real connectivity check, and `onPress` instead of `onTouchEnd`.
 - **I-08 (low)** Stale Metro cache after moving the project made the bundler look in the D: archive. Fix: start Expo with `--clear` once after moving or copying the project (verified, bundle compiled in 13.5s).
 
 ## Template leftovers and cleanup
@@ -22,3 +22,16 @@ Found by reading code only unless marked verified. Severity: high / medium / low
 - **I-11 (low)** Both "Bachao" and "Bachau" spellings (README, run_server.py, dashboards, app.json, sign-up.tsx, offline screens, smsEncoder, sms-core).
 - **I-12 (low)** `client.ts` logs full request bodies and headers to the console (phone numbers, OTPs, tokens). Remove before any real use.
 - **I-13 (low)** Hardcoded dev OTPs (123456 / 1234); backend dashboard pages are unauthenticated; docker-compose references missing `frontend/Dockerfile.dev`; no real tests.
+
+## Prototype stubs (intentional, to be built for real)
+The app started as a UI prototype. These are known stubs, not bugs:
+- `(auth)/otp-verify.tsx`: the OTP check is commented out; the button goes straight to `document-upload`.
+- `(auth)/(profile-forms)/*`: registration calls are commented out.
+- "Offline Ready" is a fake toggle (see I-07).
+- `api.config.ts` and `AuthService`/`SOSService`/`SMSService` describe an API that was planned, not the one the backend has (see I-01).
+
+## Planned build order
+1. Auth: phone, OTP, profile, photos, login, stored token.
+2. Online SOS (needs the token).
+3. Offline SMS: real connectivity check, valid geohash, SMS gateway to `/api/sms/ingress`.
+4. Guardian network, live tracking, dashboard.

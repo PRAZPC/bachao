@@ -14,3 +14,5 @@
 | Live tracking | partial | |
 | Backend dashboard pages | unverified | unauthenticated |
 | Stress-signal API | not started | |
+
+Note: the app is a UI prototype. "unverified" mostly means "screen exists, not wired to the backend yet".
