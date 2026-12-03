@@ -5,14 +5,19 @@
 
 import { API_ENDPOINTS } from '../../config/api.config';
 import ApiClient from './client';
-import type { CreateSOSRequest, SOS, UpdateLocationRequest } from './types';
+import type {
+    CreateSOSRequest,
+    CreateSOSResponse,
+    SOS,
+    UpdateLocationRequest,
+} from './types';
 
 export class SOSService {
     /**
      * Create new SOS emergency
      */
-    static async createSOS(sosData: CreateSOSRequest): Promise<SOS> {
-        return ApiClient.post<SOS>(API_ENDPOINTS.SOS.CREATE, sosData);
+    static async createSOS(sosData: CreateSOSRequest): Promise<CreateSOSResponse> {
+        return ApiClient.post<CreateSOSResponse>(API_ENDPOINTS.SOS.CREATE, sosData);
     }
 
     /**

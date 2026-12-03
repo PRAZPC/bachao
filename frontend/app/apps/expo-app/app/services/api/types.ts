@@ -131,11 +131,21 @@ export interface SOS {
     updated_at?: string;
 }
 
+// Body of POST /sos. type is the incident type name the backend accepts
+// (Medical, Police, Fire, General, Natural Disaster, Accident).
 export interface CreateSOSRequest {
-    emergency_type: SOS['emergency_type'];
-    description?: string;
-    location: Location;
-    priority?: SOS['priority'];
+    type: string;
+    lat: number;
+    lng: number;
+    device_id: string;
+}
+
+// What POST /sos answers with.
+export interface CreateSOSResponse {
+    status: string;
+    incident_id: string;
+    database_id: number;
+    guardians_notified: number;
 }
 
 export interface UpdateLocationRequest {
