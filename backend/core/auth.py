@@ -38,6 +38,12 @@ def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security)):
 def get_current_user(user_id: int = Depends(verify_token), db: Session = Depends(get_db)):
     from model.database_models import User  # Import here to avoid circular imports
     user = db.query(User).filter(User.id == user_id).first()
-    if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
+    # A valid token for a deleted or deactivated account is an authentication failure (401),
+    # so clients sign the person out instead of treating it as a missing resource.
+    if user is None or user.is_active is False:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return user
