@@ -59,6 +59,13 @@ export class GuardiansService {
     }
 
     /**
+     * Apply to become a guardian (multipart: certificate_type and certificate_photo). Sent once.
+     */
+    static async register(form: FormData): Promise<{ guardian_id: number; status: string }> {
+        return ApiClient.upload(API_ENDPOINTS.GUARDIANS.REGISTER, form, { timeoutMs: 30000, retries: 0 });
+    }
+
+    /**
      * Update guardian location
      */
     static async updateLocation(location: UpdateLocationRequest): Promise<Guardian> {
