@@ -28,18 +28,48 @@ import {
   getSubEmergencyTypeById,
   getSubTypeDisplayName,
   getEmergencyNumber,
+  getBackendCodeForEmergency,
   type EmergencyTypeId 
 } from '../data/emergencyData';
 import { 
   encodeSMS, 
   type IncidentData,
-  FrontendToBackendTypeMap,
+  getIncidentType,
   getForwardingReceiver  
 } from '../utils/smsEncoder';
-import { LocationService, type CachedLocation } from '../services/locationService';
+import {
+  LocationService,
+  type CachedLocation,
+  type SOSLocation,
+} from '../services/locationService';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import {
+  isInternetUsable,
+  sendOnlineSOS,
+  type OnlineSOSFailure,
+} from '../services/sosDelivery';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+// Where the online send stands. 'failed' keeps the report on screen so the person can retry or use SMS.
+type SendStatus =
+  | { kind: 'idle' }
+  | { kind: 'sending' }
+  | { kind: 'sent'; reference: string; guardians: number }
+  | { kind: 'failed'; failure: OnlineSOSFailure };
+
+function describeFailure(failure: OnlineSOSFailure): string {
+  switch (failure) {
+    case 'session':
+      return 'Your sign-in is no longer valid, so the server did not accept the alert.';
+    case 'unreachable':
+      return 'The server could not be reached.';
+    case 'server':
+      return 'The server had a problem.';
+    default:
+      return 'The server did not accept the alert.';
+  }
+}
 
 const SOSPreviewScreen = () => {
   const router = useRouter();
@@ -53,7 +83,10 @@ const SOSPreviewScreen = () => {
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [locationAccuracy, setLocationAccuracy] = useState<string>('Unknown');
   const [showCoordinates, setShowCoordinates] = useState(false);
-  const { isOnline } = useNetworkStatus();
+  const [sosLocation, setSosLocation] = useState<SOSLocation | null>(null);
+  const locationUnavailable = sosLocation?.kind === 'unavailable';
+  const { isOnline, canReachInternet } = useNetworkStatus();
+  const [sendStatus, setSendStatus] = useState<SendStatus>({ kind: 'idle' });
 
   // Get emergency type and sub-type details
   const emergencyType = getEmergencyTypeById(emergencyTypeId);
@@ -74,21 +107,34 @@ const SOSPreviewScreen = () => {
   const loadLocation = async () => {
     try {
       setIsLoading(true);
-      
-      // Use LocationService with smart caching logic
-      const location = await LocationService.getCurrentLocation();
-      
+
+      // A real position only: GPS, or the last known one. Never a made-up default.
+      const result = await LocationService.getLocationForSOS();
+      setSosLocation(result);
+
+      if (result.kind === 'unavailable') {
+        setCurrentLocation(null);
+        setSmsMessage('');
+        return;
+      }
+
+      const location: CachedLocation = {
+        latitude: result.latitude,
+        longitude: result.longitude,
+        address: result.kind === 'fresh' ? 'Current GPS position' : 'Last known position',
+        city: '',
+        area: result.kind === 'fresh' ? 'Current Location' : 'Last Known Location',
+        timestamp: result.timestamp,
+        accuracy: result.accuracyM ?? 5000,
+      };
       setCurrentLocation(location);
       updateLocationDisplay(location);
       updateLastUpdatedText(location.timestamp);
-      
     } catch (error) {
       console.error('Error loading location:', error);
-      // Fallback to default location
-      const defaultLocation = LocationService.getDefaultLocation();
-      setCurrentLocation(defaultLocation);
-      updateLocationDisplay(defaultLocation);
-      updateLastUpdatedText(defaultLocation.timestamp);
+      setSosLocation({ kind: 'unavailable' });
+      setCurrentLocation(null);
+      setSmsMessage('');
     } finally {
       setIsLoading(false);
     }
@@ -125,11 +171,12 @@ const SOSPreviewScreen = () => {
 
     try {
       // Map frontend ID to backend type
-      const backendType = FrontendToBackendTypeMap[emergencyTypeId] || 'General';
+      const { encoderType: backendType } = getIncidentType(
+        getBackendCodeForEmergency(emergencyTypeId, subTypeId),
+      );
       
       const message = encodeSMS({
         type: backendType,
-        subType: subTypeId,
         latitude: currentLocation.latitude,
         longitude: currentLocation.longitude,
       });
@@ -137,9 +184,8 @@ const SOSPreviewScreen = () => {
       setSmsMessage(message);
     } catch (error) {
       console.error('Error generating SMS:', error);
-      // Create a fallback message
-      const fallbackMessage = `SMS-${emergencyTypeId.charAt(0).toUpperCase()}-kathmandu-EMG${Date.now().toString().slice(-6)}`;
-      setSmsMessage(fallbackMessage);
+      // Never invent a position: without a valid message the send action stays blocked.
+      setSmsMessage('');
     }
   };
 
@@ -173,9 +219,14 @@ const SOSPreviewScreen = () => {
     }
   }, [countdown]);
 
-const handleSendSOS = async () => {
+const sendViaSms = async () => {
   if (!smsMessage || !currentLocation) {
-    Alert.alert('Error', 'Unable to generate emergency message. Please try again.');
+    Alert.alert(
+      locationUnavailable ? 'Location unavailable' : 'Error',
+      locationUnavailable
+        ? `We could not find your position. Turn on location and try again, or call ${getEmergencyNumber(emergencyTypeId)} directly.`
+        : 'Unable to generate emergency message. Please try again.',
+    );
     return;
   }
 
@@ -246,6 +297,55 @@ const handleSendSOS = async () => {
   }
 };
 
+  const goHomeAfterSend = () => {
+    router.push({
+      pathname: '/(online)/home',
+      params: {
+        emergencySent: 'true',
+        emergencyType: emergencyTypeId,
+        subType: subTypeId,
+      },
+    });
+  };
+
+  // Online send. On failure the report stays on screen; the person picks SMS or tries again.
+  const sendOnline = async () => {
+    if (!sosLocation || sosLocation.kind === 'unavailable') return;
+    setSendStatus({ kind: 'sending' });
+    try {
+      const apiType = getIncidentType(
+        getBackendCodeForEmergency(emergencyTypeId, subTypeId),
+      ).apiType;
+      const result = await sendOnlineSOS({ type: apiType, fix: sosLocation });
+      if (result.ok) {
+        setSendStatus({
+          kind: 'sent',
+          reference: result.response.incident_id,
+          guardians: result.response.guardians_notified,
+        });
+      } else {
+        setSendStatus({ kind: 'failed', failure: result.failure });
+      }
+    } catch (error) {
+      console.error('Online SOS failed before sending:', error);
+      setSendStatus({ kind: 'failed', failure: 'rejected' });
+    }
+  };
+
+  const handleSendSOS = async () => {
+    if (sendStatus.kind === 'sending' || sendStatus.kind === 'sent') return;
+    if (!smsMessage || !currentLocation || !sosLocation || sosLocation.kind === 'unavailable') {
+      // The SMS path shows the right message for a missing position or message.
+      await sendViaSms();
+      return;
+    }
+    if (await isInternetUsable()) {
+      await sendOnline();
+    } else {
+      await sendViaSms();
+    }
+  };
+
   const handleCancel = () => {
     router.back();
   };
@@ -255,22 +355,8 @@ const handleSendSOS = async () => {
   };
 
   const handleRefreshLocation = async () => {
-    if (isOnline) {
-      try {
-        setIsLoading(true);
-        const freshLocation = await LocationService.forceUpdateLocation();
-        setCurrentLocation(freshLocation);
-        updateLocationDisplay(freshLocation);
-        updateLastUpdatedText(freshLocation.timestamp);
-      } catch (error) {
-        console.error('Error refreshing location:', error);
-        Alert.alert('Error', 'Could not refresh location. Using cached location.');
-      } finally {
-        setIsLoading(false);
-      }
-    } else {
-      Alert.alert('Offline', 'Location refresh requires internet connection.');
-    }
+    // GPS does not need internet, so refreshing works offline too.
+    await loadLocation();
   };
 
   const emergency = getEmergencyDetails();
@@ -361,22 +447,57 @@ const handleSendSOS = async () => {
           </View>
         </View>
 
+        {locationUnavailable && (
+          <View style={styles.locationBannerDanger}>
+            <MaterialIcons name="location-off" size={wp('5%')} color={Colors.accentRed} />
+            <View style={styles.locationBannerTextBox}>
+              <Text style={styles.locationBannerTitle}>Location unavailable</Text>
+              <Text style={styles.locationBannerText}>
+                We could not read your GPS or find a saved position, and an alert without a position would not help responders. Turn on location and try again, or call {getEmergencyNumber(emergencyTypeId)} directly.
+              </Text>
+              <TouchableOpacity
+                onPress={loadLocation}
+                disabled={isLoading}
+                style={styles.locationBannerButton}
+              >
+                <Text style={styles.locationBannerButtonText}>Try again</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {sosLocation &&
+          sosLocation.kind !== 'unavailable' &&
+          (sosLocation.kind !== 'fresh' || (sosLocation.accuracyM ?? 0) > 100) && (
+          <View style={styles.locationBannerWarn}>
+            <MaterialIcons name="warning" size={wp('5%')} color="#F59E0B" />
+            <View style={styles.locationBannerTextBox}>
+              <Text style={styles.locationBannerTitle}>Approximate location</Text>
+              <Text style={styles.locationBannerText}>
+                {sosLocation.kind !== 'fresh'
+                  ? `This is your last known position (updated ${lastUpdated}), not where you are now. Your report will be flagged as inaccurate and responders will search a wider area.`
+                  : `Your GPS accuracy is low (about ${Math.round(sosLocation.accuracyM ?? 0)} m). Your report will be flagged so responders search a wider area.`}
+              </Text>
+            </View>
+          </View>
+        )}
+
         {/* Location Information */}
         <View style={styles.locationContainer}>
           <View style={styles.locationHeader}>
             <Text style={styles.locationTitle}>Your Location</Text>
             <TouchableOpacity 
               onPress={handleRefreshLocation}
-              disabled={!isOnline || isLoading}
+              disabled={isLoading}
               style={styles.refreshLocationButton}
             >
               <MaterialIcons
                 name="refresh"
                 size={wp('4%')}
-                color={isOnline ? Colors.accentRed : Colors.neutral[400]}
+                color={Colors.accentRed}
                 style={isLoading ? styles.refreshSpinning : undefined}
               />
-              <Text style={[styles.refreshText, { color: isOnline ? Colors.accentRed : Colors.neutral[400] }]}>
+              <Text style={[styles.refreshText, { color: Colors.accentRed }]}>
                 Refresh
               </Text>
             </TouchableOpacity>
@@ -507,7 +628,9 @@ const handleSendSOS = async () => {
                 </Text>
               </View>
               <Text style={styles.smsHint}>
-                This message will be sent to emergency services via SMS. No internet required.
+                {canReachInternet
+                  ? 'Your alert is sent to responders over the internet. If that fails, you can send it by SMS instead.'
+                  : 'This message will be sent to emergency services via SMS. No internet required.'}
               </Text>
             </View>
           </View>
@@ -566,6 +689,35 @@ const handleSendSOS = async () => {
 
       {/* Bottom Action Area */}
       <View style={styles.bottomContainer}>
+        {sendStatus.kind === 'sent' && (
+          <View style={styles.sendResultSuccess}>
+            <Text style={styles.sendResultTitle}>SOS sent</Text>
+            <Text style={styles.sendResultText}>
+              {`Responders have your alert (reference ${sendStatus.reference}). ${sendStatus.guardians} guardian(s) nearby were notified.`}
+            </Text>
+            <TouchableOpacity onPress={goHomeAfterSend} style={styles.sendResultButton}>
+              <Text style={styles.sendResultButtonText}>Continue</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {sendStatus.kind === 'failed' && (
+          <View style={styles.sendResultFailed}>
+            <Text style={styles.sendResultTitle}>Could not send over the internet</Text>
+            <Text style={styles.sendResultText}>
+              {describeFailure(sendStatus.failure)} Your report is kept. You can send it by SMS or try again.
+            </Text>
+            <View style={styles.sendResultRow}>
+              <TouchableOpacity onPress={sendViaSms} style={styles.sendResultButton}>
+                <Text style={styles.sendResultButtonText}>Send by SMS instead</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={sendOnline} style={styles.sendResultButtonAlt}>
+                <Text style={styles.sendResultButtonAltText}>Try again</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
         {/* Countdown Timer */}
         {countdown > 0 && (
           <View style={styles.countdownContainer}>
@@ -576,7 +728,7 @@ const handleSendSOS = async () => {
         <TouchableOpacity
           style={[styles.sendSOSButton, countdown === 0 && styles.sendSOSButtonActive]}
           onPress={handleSendSOS}
-          disabled={countdown > 0 || isLoading || !smsMessage}
+          disabled={countdown > 0 || isLoading || !smsMessage || sendStatus.kind === 'sending' || sendStatus.kind === 'sent'}
           activeOpacity={0.9}
         >
           <View style={styles.sendSOSButtonInner}>
@@ -588,7 +740,10 @@ const handleSendSOS = async () => {
             />
             <Text style={styles.sendSOSText}>
               {isLoading ? 'Preparing alert...' : 
-               countdown > 0 ? `Review the details... (${countdown})` : 'SEND SMS ALERT'}
+               locationUnavailable ? 'LOCATION UNAVAILABLE' :
+               sendStatus.kind === 'sending' ? 'SENDING...' :
+               sendStatus.kind === 'sent' ? 'SOS SENT' :
+               countdown > 0 ? `Review the details... (${countdown})` : (canReachInternet ? 'SEND SOS ALERT' : 'SEND SMS ALERT')}
             </Text>
           </View>
         </TouchableOpacity>
@@ -605,6 +760,113 @@ const handleSendSOS = async () => {
 };
 
 const styles = StyleSheet.create({
+  sendResultSuccess: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#10B981',
+    borderWidth: 1,
+    borderRadius: wp('4%'),
+    padding: wp('4%'),
+    marginBottom: hp('1.5%'),
+  },
+  sendResultFailed: {
+    backgroundColor: '#FEF2F2',
+    borderColor: Colors.accentRed,
+    borderWidth: 1,
+    borderRadius: wp('4%'),
+    padding: wp('4%'),
+    marginBottom: hp('1.5%'),
+  },
+  sendResultTitle: {
+    fontSize: wp('3.8%'),
+    fontFamily: 'PublicSans_700Bold',
+    color: Colors.textPrimary,
+    marginBottom: hp('0.5%'),
+  },
+  sendResultText: {
+    fontSize: wp('3.3%'),
+    color: Colors.textSecondary,
+    lineHeight: wp('4.8%'),
+  },
+  sendResultRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: wp('3%'),
+    marginTop: hp('1.2%'),
+  },
+  sendResultButton: {
+    alignSelf: 'flex-start',
+    marginTop: hp('1.2%'),
+    backgroundColor: Colors.accentRed,
+    borderRadius: wp('3%'),
+    paddingVertical: hp('1%'),
+    paddingHorizontal: wp('5%'),
+  },
+  sendResultButtonText: {
+    color: Colors.white,
+    fontSize: wp('3.4%'),
+    fontFamily: 'PublicSans_600SemiBold',
+  },
+  sendResultButtonAlt: {
+    alignSelf: 'flex-start',
+    marginTop: hp('1.2%'),
+    borderColor: Colors.accentRed,
+    borderWidth: 1,
+    borderRadius: wp('3%'),
+    paddingVertical: hp('1%'),
+    paddingHorizontal: wp('5%'),
+  },
+  sendResultButtonAltText: {
+    color: Colors.accentRed,
+    fontSize: wp('3.4%'),
+    fontFamily: 'PublicSans_600SemiBold',
+  },
+  locationBannerDanger: {
+    flexDirection: 'row',
+    gap: wp('3%'),
+    backgroundColor: '#FEF2F2',
+    borderColor: Colors.accentRed,
+    borderWidth: 1,
+    borderRadius: wp('4%'),
+    padding: wp('4%'),
+    marginBottom: hp('2%'),
+  },
+  locationBannerWarn: {
+    flexDirection: 'row',
+    gap: wp('3%'),
+    backgroundColor: '#FEF3C7',
+    borderColor: '#F59E0B',
+    borderWidth: 1,
+    borderRadius: wp('4%'),
+    padding: wp('4%'),
+    marginBottom: hp('2%'),
+  },
+  locationBannerTextBox: {
+    flex: 1,
+  },
+  locationBannerTitle: {
+    fontSize: wp('3.6%'),
+    fontFamily: 'PublicSans_700Bold',
+    color: Colors.textPrimary,
+    marginBottom: hp('0.5%'),
+  },
+  locationBannerText: {
+    fontSize: wp('3.3%'),
+    color: Colors.textSecondary,
+    lineHeight: wp('4.8%'),
+  },
+  locationBannerButton: {
+    alignSelf: 'flex-start',
+    marginTop: hp('1.2%'),
+    backgroundColor: Colors.accentRed,
+    borderRadius: wp('3%'),
+    paddingVertical: hp('1%'),
+    paddingHorizontal: wp('5%'),
+  },
+  locationBannerButtonText: {
+    color: Colors.white,
+    fontSize: wp('3.4%'),
+    fontFamily: 'PublicSans_600SemiBold',
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.backgroundLight,

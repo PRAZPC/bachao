@@ -9,6 +9,7 @@ from model.database_models import User, IncidentType
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
+from core.location_confidence import assess_location
 
 router = APIRouter()
 
@@ -21,6 +22,15 @@ def create_sos(
 ):
     """Create SOS incident from mobile app"""
     
+    # Location quality: how much to trust the position the app sent
+    assessment = assess_location(payload.accuracy_m, payload.age_s)
+    location_info = {
+        "confidence": assessment["confidence"],
+        "accuracy_m": assessment["accuracy_m"],
+        "age_s": assessment["age_s"],
+        "search_radius_m": assessment["search_radius_m"],
+    }
+
     # Create incident in database
     try:
         incident = IncidentService.create_incident(
@@ -30,6 +40,10 @@ def create_sos(
             source="APP",
             creator_id=current_user.id,
             description=f"SOS request from device: {payload.device_id}",
+            location_accuracy_m=assessment["accuracy_m"],
+            location_age_s=assessment["age_s"],
+            location_confidence=assessment["confidence"],
+            search_radius_m=assessment["search_radius_m"],
             db=db
         )
     except ValueError:
@@ -57,7 +71,8 @@ def create_sos(
             "status": incident.status.value,
             "created_at": incident.created_at.isoformat()
         },
-        "guardians_notified": len(guardians)
+        "guardians_notified": len(guardians),
+        "location": location_info
     })
     
     publish(guardian_ws, {
@@ -70,12 +85,14 @@ def create_sos(
             "longitude": incident.longitude,
             "creator": current_user.name
         },
-        "guardians": [{"id": g.id, "user_id": g.user_id} for g in guardians]
+        "guardians": [{"id": g.id, "user_id": g.user_id} for g in guardians],
+        "location": location_info
     })
     
     return {
         "status": "created",
         "incident_id": incident.external_id,
         "database_id": incident.id,
-        "guardians_notified": len(guardians)
+        "guardians_notified": len(guardians),
+        "location": location_info
     }

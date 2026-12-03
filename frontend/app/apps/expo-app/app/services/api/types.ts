@@ -25,6 +25,10 @@ export interface User {
     id: number;
     phone: string;
     full_name?: string;
+    // Fields the backend actually returns from /users/profile
+    name?: string;
+    phone_number?: string;
+    age?: number;
     email?: string;
     role: 'citizen' | 'guardian' | 'dispatcher' | 'admin';
     is_verified: boolean;
@@ -127,11 +131,24 @@ export interface SOS {
     updated_at?: string;
 }
 
+// Body of POST /sos. type is the incident type name the backend accepts
+// (Medical, Police, Fire, General, Natural Disaster, Accident).
 export interface CreateSOSRequest {
-    emergency_type: SOS['emergency_type'];
-    description?: string;
-    location: Location;
-    priority?: SOS['priority'];
+    type: string;
+    lat: number;
+    lng: number;
+    device_id: string;
+    // How good the position is; the server turns these into a confidence level and a search radius.
+    accuracy_m?: number; // GPS accuracy in metres, left out when the phone did not say
+    age_s?: number; // seconds since the position was taken
+}
+
+// What POST /sos answers with.
+export interface CreateSOSResponse {
+    status: string;
+    incident_id: string;
+    database_id: number;
+    guardians_notified: number;
 }
 
 export interface UpdateLocationRequest {

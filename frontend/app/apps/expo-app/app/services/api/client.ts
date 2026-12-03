@@ -10,6 +10,21 @@ import type { ApiError, ApiResponse } from './types';
 const TOKEN_KEY = 'bachao_auth_token';
 const REQUEST_ID_HEADER = 'X-Request-ID';
 
+/**
+ * Optional per-request settings. Anything left out keeps the global default.
+ * Used for emergency requests that must fail fast and must never trigger the sign-in redirect.
+ */
+export interface RequestOptions {
+  /** Timeout for each attempt, in milliseconds. */
+  timeoutMs?: number;
+  /** How many times to retry after a timeout or network error. */
+  retries?: number;
+  /** Wait between retries, in milliseconds. */
+  retryDelayMs?: number;
+  /** Keep a 401 from clearing the session and redirecting; the caller handles it. */
+  skipUnauthorizedRedirect?: boolean;
+}
+
 export class ApiClient {
   private static baseUrl = API_CONFIG.FULL_URL;
   private static timeout = API_CONFIG.TIMEOUT;
@@ -138,6 +153,7 @@ export class ApiClient {
     endpoint: string,
     options: RequestInit = {},
     retryCount = 0,
+    requestOptions: RequestOptions = {},
   ): Promise<T> {
     let sentToken = false;
     try {
@@ -152,7 +168,10 @@ export class ApiClient {
       if (__DEV__) console.log(`[API] ${options.method || 'GET'} ${endpoint.split('?')[0]}`);
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+      const timeoutId = setTimeout(
+        () => controller.abort(),
+        requestOptions.timeoutMs ?? this.timeout,
+      );
 
       const response = await fetch(url, {
         ...options,
@@ -171,23 +190,22 @@ export class ApiClient {
         error instanceof ApiClientError &&
         error.statusCode === 401 &&
         sentToken &&
+        !requestOptions.skipUnauthorizedRedirect &&
         !this.NO_REDIRECT_PATHS.some((p) => endpoint.includes(p))
       ) {
         await this.unauthorizedHandler?.();
       }
 
       // Retry on network errors (not on client/server errors)
+      const maxRetries = requestOptions.retries ?? API_CONFIG.RETRY_ATTEMPTS;
+      const retryDelay = requestOptions.retryDelayMs ?? API_CONFIG.RETRY_DELAY;
       if (
-        retryCount < API_CONFIG.RETRY_ATTEMPTS &&
+        retryCount < maxRetries &&
         (error.name === 'AbortError' || error.message?.includes('Network'))
       ) {
-        console.log(
-          `Retrying request (${retryCount + 1}/${API_CONFIG.RETRY_ATTEMPTS})...`,
-        );
-        await new Promise((resolve) =>
-          setTimeout(resolve, API_CONFIG.RETRY_DELAY),
-        );
-        return this.request<T>(endpoint, options, retryCount + 1);
+        console.log(`Retrying request (${retryCount + 1}/${maxRetries})...`);
+        await new Promise((resolve) => setTimeout(resolve, retryDelay));
+        return this.request<T>(endpoint, options, retryCount + 1, requestOptions);
       }
 
       // Re-throw ApiClientError as-is
@@ -231,12 +249,16 @@ export class ApiClient {
   /**
    * POST request
    */
-  static async post<T>(endpoint: string, data?: any): Promise<T> {
+  static async post<T>(
+    endpoint: string,
+    data?: any,
+    requestOptions?: RequestOptions,
+  ): Promise<T> {
 
     return this.request<T>(endpoint, {
       method: 'POST',
       body: data ? JSON.stringify(data) : undefined,
-    });
+    }, 0, requestOptions);
   }
 
   /**

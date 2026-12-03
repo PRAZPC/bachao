@@ -16,6 +16,20 @@ const LOCATION_CACHE_KEY = 'bachau_location_cache';
 const MAX_CACHE_AGE = 30 * 60 * 1000; // 30 minutes
 const DISTANCE_THRESHOLD = 5000; // 5km in meters
 const CACHE_EXPIRY_KEY = 'bachau_location_cache_expiry';
+const LAST_GPS_FIX_KEY = 'bachao_last_gps_fix';
+const SOS_GPS_TIMEOUT_MS = 8000;
+const FRESH_MAX_AGE_MS = 60 * 1000;
+
+// A real position for an SOS. accuracyM is null when the phone did not say.
+// timestamp is when the position was taken, so the age is always Date.now() - timestamp.
+export type SOSFix = {
+  kind: 'fresh' | 'last_known';
+  latitude: number;
+  longitude: number;
+  accuracyM: number | null;
+  timestamp: number;
+};
+export type SOSLocation = SOSFix | { kind: 'unavailable' };
 
 export class LocationService {
   /**
@@ -298,5 +312,129 @@ export class LocationService {
     else accuracy = 'Low Accuracy';
 
     return { displayText, showCoordinates, accuracy };
+  }
+
+  /**
+   * Position for an SOS report. Never returns the Kathmandu default point.
+   * Tries raw GPS (8 s limit, no reverse geocoding, so it works without internet),
+   * then the newest of: the OS last-known position, our own saved fix, the old cache.
+   * Returns kind 'unavailable' when no real position exists.
+   */
+  static async getLocationForSOS(): Promise<SOSLocation> {
+    const gps = await this.getGpsFixForSOS(SOS_GPS_TIMEOUT_MS);
+    if (gps) {
+      await this.saveLastGpsFix(gps);
+      if (gps.kind === 'fresh') return gps;
+    }
+
+    const candidates: SOSFix[] = [];
+    if (gps) candidates.push(gps);
+    candidates.push(...(await this.getStoredFixes()));
+
+    if (candidates.length === 0) return { kind: 'unavailable' };
+    candidates.sort((a, b) => b.timestamp - a.timestamp);
+    return candidates[0];
+  }
+
+  private static isRealPoint(lat: unknown, lng: unknown): boolean {
+    if (typeof lat !== 'number' || typeof lng !== 'number') return false;
+    if (!isFinite(lat) || !isFinite(lng)) return false;
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return false;
+    if (lat === 0 && lng === 0) return false;
+    const d = this.getDefaultLocation();
+    if (lat === d.latitude && lng === d.longitude) return false;
+    return true;
+  }
+
+  private static async getGpsFixForSOS(timeoutMs: number): Promise<SOSFix | null> {
+    try {
+      let perm = await Location.getForegroundPermissionsAsync();
+      if (perm.status !== 'granted' && perm.canAskAgain) {
+        perm = await Location.requestForegroundPermissionsAsync();
+      }
+      if (perm.status !== 'granted') return null;
+
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+      });
+      const gps = Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      }).catch(() => null);
+      const pos = await Promise.race([gps, timeout]);
+      if (timer) clearTimeout(timer);
+
+      if (!pos || !this.isRealPoint(pos.coords.latitude, pos.coords.longitude)) {
+        return null;
+      }
+      const timestamp = pos.timestamp || Date.now();
+      return {
+        kind: Date.now() - timestamp <= FRESH_MAX_AGE_MS ? 'fresh' : 'last_known',
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        accuracyM: pos.coords.accuracy ?? null,
+        timestamp,
+      };
+    } catch (error) {
+      console.error('Error getting GPS fix for SOS:', error);
+      return null;
+    }
+  }
+
+  private static async saveLastGpsFix(fix: SOSFix): Promise<void> {
+    try {
+      await AsyncStorage.setItem(
+        LAST_GPS_FIX_KEY,
+        JSON.stringify({
+          latitude: fix.latitude,
+          longitude: fix.longitude,
+          accuracyM: fix.accuracyM,
+          timestamp: fix.timestamp,
+        }),
+      );
+    } catch {
+      // not critical
+    }
+  }
+
+  private static async getStoredFixes(): Promise<SOSFix[]> {
+    const out: SOSFix[] = [];
+    const add = (lat: unknown, lng: unknown, acc: unknown, ts: unknown) => {
+      if (!this.isRealPoint(lat, lng)) return;
+      if (typeof ts !== 'number' || !isFinite(ts) || ts <= 0) return;
+      out.push({
+        kind: 'last_known',
+        latitude: lat as number,
+        longitude: lng as number,
+        accuracyM: typeof acc === 'number' && isFinite(acc) ? acc : null,
+        timestamp: ts,
+      });
+    };
+
+    try {
+      const last = await Location.getLastKnownPositionAsync();
+      if (last) add(last.coords.latitude, last.coords.longitude, last.coords.accuracy, last.timestamp);
+    } catch {
+      // permission denied or not available
+    }
+
+    try {
+      const raw = await AsyncStorage.getItem(LAST_GPS_FIX_KEY);
+      if (raw) {
+        const f = JSON.parse(raw);
+        add(f.latitude, f.longitude, f.accuracyM, f.timestamp);
+      }
+    } catch {
+      // ignore a damaged entry
+    }
+
+    try {
+      const cached = await this.getCachedLocation();
+      if (cached) add(cached.latitude, cached.longitude, cached.accuracy, cached.timestamp);
+    } catch {
+      // ignore
+    }
+
+    return out;
   }
 }

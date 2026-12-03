@@ -4,6 +4,7 @@ from services.incident_service import IncidentService
 from core.database import get_db
 from core.auth import get_current_user
 from model.database_models import User, UserRole
+from core.location_confidence import location_fields
 
 router = APIRouter()
 
@@ -36,7 +37,8 @@ def list_incidents(
             "creator": incident.creator.name if incident.creator else None,
             "sender_phone": incident.sender_phone,
             "created_at": incident.created_at.isoformat(),
-            "updated_at": incident.updated_at.isoformat() if incident.updated_at else None
+            "updated_at": incident.updated_at.isoformat() if incident.updated_at else None,
+            **location_fields(incident)
         }
         for incident in incidents
     ]
@@ -58,7 +60,8 @@ def list_active_incidents(
             "longitude": incident.longitude,
             "source": incident.source,
             "creator": incident.creator.name if incident.creator else None,
-            "created_at": incident.created_at.isoformat()
+            "created_at": incident.created_at.isoformat(),
+            **location_fields(incident)
         }
         for incident in incidents
     ]

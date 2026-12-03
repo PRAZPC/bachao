@@ -27,7 +27,7 @@ export default function ProfilePage() {
   const [isEditing, setIsEditing] = useState(false);
   
   // Fetch current user data
-  const { data: currentUser, isLoading, error } = useCurrentUser();
+  const { data: currentUser, isLoading, error, refetch } = useCurrentUser();
 
   const [profileInfo, setProfileInfo] = useState({
     name: 'John Doe',
@@ -93,7 +93,7 @@ export default function ProfilePage() {
         <View style={styles.errorContainer}>
           <MaterialIcons name="error-outline" size={48} color={Colors.error} />
           <Text style={styles.errorText}>Failed to load profile</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={() => window.location.reload()}>
+          <TouchableOpacity style={styles.retryButton} onPress={() => refetch()}>
             <Text style={styles.retryButtonText}>Retry</Text>
           </TouchableOpacity>
         </View>
@@ -580,7 +580,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.backgroundLight,
   },
   loadingText: {
     marginTop: hp('2%'),
@@ -591,7 +591,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.backgroundLight,
     paddingHorizontal: wp('8%'),
   },
   errorText: {

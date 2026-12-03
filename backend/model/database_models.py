@@ -103,6 +103,12 @@ class Incident(Base):
     status = Column(SQLEnum(IncidentStatus), default=IncidentStatus.ACTIVE)
     description = Column(Text, nullable=True)
     notes = Column(Text, nullable=True)  # Internal notes from dispatchers
+
+    # Location quality (set for app reports; null means unknown, for example SMS)
+    location_accuracy_m = Column(Float, nullable=True)
+    location_age_s = Column(Integer, nullable=True)
+    location_confidence = Column(String(16), nullable=True)
+    search_radius_m = Column(Integer, nullable=True)
     
     # Response tracking
     assigned_guardian_id = Column(Integer, ForeignKey("guardians.id"), nullable=True)

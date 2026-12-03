@@ -16,6 +16,10 @@ class IncidentService:
         creator_id: Optional[int] = None,
         sender_phone: Optional[str] = None,
         description: Optional[str] = None,
+        location_accuracy_m: Optional[float] = None,
+        location_age_s: Optional[int] = None,
+        location_confidence: Optional[str] = None,
+        search_radius_m: Optional[int] = None,
         db: Session = None
     ) -> Incident:
         """Create a new incident"""
@@ -43,6 +47,10 @@ class IncidentService:
             creator_id=creator_id,
             sender_phone=sender_phone,
             description=description,
+            location_accuracy_m=location_accuracy_m,
+            location_age_s=location_age_s,
+            location_confidence=location_confidence,
+            search_radius_m=search_radius_m,
             status=IncidentStatus.ACTIVE
         )
         
