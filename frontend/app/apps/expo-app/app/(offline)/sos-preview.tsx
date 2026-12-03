@@ -48,6 +48,12 @@ import {
   sendOnlineSOS,
   type OnlineSOSFailure,
 } from '../services/sosDelivery';
+import { SOSService } from '../services/api/sos.service';
+import type { SOSStatusResponse } from '../services/api/types';
+import {
+  startSOSStatusPolling,
+  describeSOSStatus,
+} from '../services/sosStatusPoller';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -87,6 +93,8 @@ const SOSPreviewScreen = () => {
   const locationUnavailable = sosLocation?.kind === 'unavailable';
   const { isOnline, canReachInternet } = useNetworkStatus();
   const [sendStatus, setSendStatus] = useState<SendStatus>({ kind: 'idle' });
+  // What the server last said about the sent alert (null until the first check works).
+  const [alertStatus, setAlertStatus] = useState<SOSStatusResponse | null>(null);
 
   // Get emergency type and sub-type details
   const emergencyType = getEmergencyTypeById(emergencyTypeId);
@@ -103,6 +111,18 @@ const SOSPreviewScreen = () => {
       generateSMSMessage();
     }
   }, [currentLocation, emergencyTypeId, subTypeId]);
+
+  // After an online send, follow what happens to the alert. A failed check never changes the "sent" banner.
+  const sentReference = sendStatus.kind === 'sent' ? sendStatus.reference : null;
+  useEffect(() => {
+    if (!sentReference) return undefined;
+    setAlertStatus(null);
+    return startSOSStatusPolling({
+      reference: sentReference,
+      fetchStatus: (reference) => SOSService.getStatus(reference),
+      onStatus: setAlertStatus,
+    });
+  }, [sentReference]);
 
   const loadLocation = async () => {
     try {
@@ -360,6 +380,12 @@ const sendViaSms = async () => {
   };
 
   const emergency = getEmergencyDetails();
+
+  // Banner text for the sent state: "SOS sent" until the server has answered, then its status.
+  const statusView =
+    sendStatus.kind === 'sent'
+      ? describeSOSStatus(alertStatus, sendStatus.reference, sendStatus.guardians)
+      : null;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -691,9 +717,9 @@ const sendViaSms = async () => {
       <View style={styles.bottomContainer}>
         {sendStatus.kind === 'sent' && (
           <View style={styles.sendResultSuccess}>
-            <Text style={styles.sendResultTitle}>SOS sent</Text>
+            <Text style={styles.sendResultTitle}>{statusView?.title}</Text>
             <Text style={styles.sendResultText}>
-              {`Responders have your alert (reference ${sendStatus.reference}). ${sendStatus.guardians} guardian(s) nearby were notified.`}
+              {statusView?.text}
             </Text>
             <TouchableOpacity onPress={goHomeAfterSend} style={styles.sendResultButton}>
               <Text style={styles.sendResultButtonText}>Continue</Text>
