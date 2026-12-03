@@ -18,7 +18,7 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { UserService } from '../services/api';
+import RegistrationDraft from '../services/registrationDraft';
 
 const DocumentUploadScreen = () => {
   const router = useRouter();
@@ -51,52 +51,12 @@ const DocumentUploadScreen = () => {
     }
   };
 
-  const handleContinue = async () => {
-    if (!session_id) {
-      Alert.alert('Error', 'Session ID missing. Please restart registration.');
-      return;
-    }
-
-    if (!documents.citizenship || !documents.photo) {
-      Alert.alert('Required', 'Please upload your photo and citizenship documents');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      // Upload documents
-      await UserService.registerStep3(
-        session_id,
-        {
-          uri: documents.photo,
-          name: `user_photo_${Date.now()}.jpg`,
-          type: 'image/jpeg',
-        },
-        {
-          uri: documents.citizenship,
-          name: `citizenship_front_${Date.now()}.jpg`,
-          type: 'image/jpeg',
-        },
-        {
-          uri: documents.citizenship, // Using same for back (you can add separate field)
-          name: `citizenship_back_${Date.now()}.jpg`,
-          type: 'image/jpeg',
-        }
-      );
-
-      // Success - navigate to home
-      Alert.alert('Success', 'Registration completed!', [
-        {
-          text: 'OK',
-          onPress: () => router.replace('/(online)/home'),
-        },
-      ]);
-    } catch (error: any) {
-      console.error('Upload failed:', error);
-      Alert.alert('Error', error.message || 'Failed to upload documents');
-    } finally {
-      setLoading(false);
-    }
+  const handleContinue = () => {
+    RegistrationDraft.setPhotos({
+      citizenship: documents.citizenship,
+      userPhoto: documents.photo,
+    });
+    router.push('/(auth)/user-type-select');
   };
 
   const handleSkip = () => {

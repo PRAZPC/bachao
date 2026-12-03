@@ -1,6 +1,9 @@
 // frontend/app/expo-apps/app/data/emergencyData.ts
 import { Colors } from '../config/colors';
 
+
+
+
 // ==================== MAIN EMERGENCY TYPES ====================
 export const EMERGENCY_TYPES = [
   {

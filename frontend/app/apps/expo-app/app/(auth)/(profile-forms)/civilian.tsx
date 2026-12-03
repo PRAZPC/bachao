@@ -21,6 +21,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../../config/colors';
 import { UserService } from '../../services/api';
+import RegistrationDraft from '../../services/registrationDraft';
 
 const CivilianProfileScreen = () => {
   const router = useRouter();
@@ -95,58 +96,20 @@ const CivilianProfileScreen = () => {
   };
 
   const handleSubmit = async () => {
-    console.log('=== handleSubmit called ===');
-    console.log('session_id:', session_id);
-    console.log('session_id type:', typeof session_id);
-
-    if (!session_id) {
-      alert('Session ID missing. Please restart registration.');
-      return;
-    }
-
     if (!isFormValid()) {
-      alert('Please fill in all required fields');
+      alert('Please fill in your name, email and emergency contact.');
       return;
     }
-
-    // Parse age from age range selection
-    let age = 25; // Default fallback
-    if (formData.ageRange) {
-      const ageMatch = formData.ageRange.match(/\d+/);
-      if (ageMatch) {
-        age = parseInt(ageMatch[0]);
-      }
-    }
-
-    const requestData = {
-      session_id: String(session_id), // Ensure it's a string
-      name: formData.fullName,
-      age: age,
-      email: formData.email,
-      nid: '', // Optional
-    };
-
-    console.log('Request data:', requestData);
-
     try {
-      console.log('Calling UserService.registerStep2...');
-      const result = await UserService.registerStep2(requestData);
-      console.log('API response:', result);
-
-      // Navigate to document upload
-      router.push({
-        pathname: '/(auth)/document-upload',
-        params: { session_id: String(session_id) }
+      await RegistrationDraft.submit({
+        name: formData.fullName,
+        age: parseInt(String(formData.ageRange).split(/[^0-9]/)[0], 10) || 25,
+        email: formData.email,
       });
+      router.replace('/(online)/home');
     } catch (error: any) {
-      console.error('Profile save failed:', error);
-      console.error('Error details:', {
-        message: error.message,
-        data: error.data,
-        statusCode: error.statusCode
-      });
-      const errorMsg = error?.data?.detail || error?.message || 'Failed to save profile';
-      alert(errorMsg);
+      console.error('Registration failed:', error?.message);
+      alert(error?.message || 'Registration failed. Please try again.');
     }
   };
 

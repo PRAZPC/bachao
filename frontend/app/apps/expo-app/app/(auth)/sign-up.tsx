@@ -25,6 +25,14 @@ const SignInScreen = () => {
   const router = useRouter();
   const [phoneNumber, setPhoneNumber] = useState('');
 
+  const handlePhoneChange = (text) => {
+    // Keep digits only; a pasted +977 / 00977 country code is dropped.
+    let digits = text.replace(/\D/g, '');
+    if (digits.length >= 15 && digits.startsWith('00977')) digits = digits.slice(2);
+    if (digits.length >= 13 && digits.startsWith('977')) digits = digits.slice(3);
+    setPhoneNumber(digits.slice(0, 10));
+  };
+
   const handleContinue = () => {
     if (!phoneNumber || phoneNumber.length < 10) {
       // You could add a toast/alert here
@@ -123,8 +131,8 @@ const SignInScreen = () => {
                     placeholderTextColor="#9CA3AF"
                     keyboardType="phone-pad"
                     value={phoneNumber}
-                    onChangeText={setPhoneNumber}
-                    maxLength={10}
+                    onChangeText={handlePhoneChange}
+                    maxLength={25}
                     autoFocus
                   />
                 </View>

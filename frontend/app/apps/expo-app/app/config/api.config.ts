@@ -8,13 +8,13 @@ const API_PREFIX = process.env.EXPO_PUBLIC_API_PREFIX || '/api';
 const WS_URL = process.env.EXPO_PUBLIC_WS_URL || 'ws://localhost:8000';
 
 export const API_CONFIG = {
-    BASE_URL: API_URL,
-    API_PREFIX: API_PREFIX,
-    FULL_URL: `${API_URL}${API_PREFIX}`,
-    WS_URL: WS_URL,
-    TIMEOUT: 30000, // 30 seconds
-    RETRY_ATTEMPTS: 3,
-    RETRY_DELAY: 1000, // 1 second
+  BASE_URL: API_URL,
+  API_PREFIX: API_PREFIX,
+  FULL_URL: `${API_URL}${API_PREFIX}`,
+  WS_URL: WS_URL,
+  TIMEOUT: 30000, // 30 seconds
+  RETRY_ATTEMPTS: 3,
+  RETRY_DELAY: 1000, // 1 second
 } as const;
 
 // Debug: Log the API configuration
@@ -23,65 +23,65 @@ console.log('Base URL:', API_CONFIG.BASE_URL);
 console.log('Full URL:', API_CONFIG.FULL_URL);
 console.log('========================');
 
-
 export const API_ENDPOINTS = {
-    // Health
-    HEALTH: '/health',
+  // Health
+  HEALTH: '/health',
 
-    // Authentication
-    AUTH: {
-        LOGIN: '/users/login',
-        REGISTER: '/users/register',
-        VERIFY_OTP: '/users/verify-otp',
-        ME: '/users/profile',
-        REFRESH: '/users/refresh',
-    },
+  // Authentication
+  AUTH: {
+    LOGIN: '/users/login',
+    REGISTER: '/users/register',
+    VERIFY_OTP: '/users/verify-otp',
+    ME: '/users/profile',
+    REFRESH: '/users/refresh',
+  },
 
-    // User Registration & Profile
-    USERS: {
-        REGISTER_STEP1: '/users/register/step1',
-        REGISTER_STEP2: '/users/register/step2',
-        REGISTER_STEP3: '/users/register/step3',
-        LOGIN: '/users/login',
-        PROFILE: '/users/profile',
-    },
+  // User Registration & Profile
+  USERS: {
+    REGISTER_STEP1: '/users/register/step1',
+    REGISTER_STEP2: '/users/register/step2',
+    REGISTER_STEP3: '/users/register/step3',
+    LOGIN: '/users/login',
+    PROFILE: '/users/profile',
+    VERIFY_PHONE: '/users/verify-phone',
+  },
 
-    // SOS
-    SOS: {
-        CREATE: '/sos',
-        GET: (id: number) => `/sos/${id}`,
-        UPDATE_LOCATION: (id: number) => `/sos/${id}/location`,
-        CANCEL: (id: number) => `/sos/${id}/cancel`,
-        LIST: '/sos',
-    },
+  // SOS
+  SOS: {
+    CREATE: '/sos',
+    GET: (id: number) => `/sos/${id}`,
+    UPDATE_LOCATION: (id: number) => `/sos/${id}/location`,
+    CANCEL: (id: number) => `/sos/${id}/cancel`,
+    LIST: '/sos',
+  },
 
-    // Guardians
-    GUARDIANS: {
-        LIST: '/guardians',
-        REGISTER: '/guardians/register',
-        UPDATE_LOCATION: '/guardians/location',
-        GET: (id: number) => `/guardians/${id}`,
-        APPROVE: (id: number) => `/guardians/${id}/approve`,
-    },
+  // Guardians
+  GUARDIANS: {
+    LIST: '/guardians',
+    REGISTER: '/guardians/register',
+    UPDATE_LOCATION: '/guardians/location',
+    GET: (id: number) => `/guardians/${id}`,
+    APPROVE: (id: number) => `/guardians/${id}/approve`,
+  },
 
-    // SMS
-    SMS: {
-        SEND: '/sms/emergency',
-        STATUS: (id: string) => `/sms/${id}/status`,
-        DECODE: '/sms/decode',
-    },
+  // SMS
+  SMS: {
+    SEND: '/sms/emergency',
+    STATUS: (id: string) => `/sms/${id}/status`,
+    DECODE: '/sms/decode',
+  },
 
-    // Dispatcher
-    DISPATCHER: {
-        INCIDENTS: '/dispatch/incidents',
-        ASSIGN: '/dispatch/assign',
-    },
+  // Dispatcher
+  DISPATCHER: {
+    INCIDENTS: '/dispatch/incidents',
+    ASSIGN: '/dispatch/assign',
+  },
 
-    // Dashboard
-    DASHBOARD: {
-        STATS: '/dashboard/stats',
-        RECENT: '/dashboard/recent',
-    },
+  // Dashboard
+  DASHBOARD: {
+    STATS: '/dashboard/stats',
+    RECENT: '/dashboard/recent',
+  },
 } as const;
 
 export default API_CONFIG;

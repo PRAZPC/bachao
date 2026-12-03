@@ -1,17 +1,19 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from model.sos import SOSRequest
 from services.incident_service import IncidentService
 from services.guardian_service import GuardianService
 from core.database import get_db
 from core.auth import get_current_user
-from model.database_models import User
+from model.database_models import User, IncidentType
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
+from ws.publish import publish
 
 router = APIRouter()
 
-@router.post("/")
+@router.post("")
+@router.post("/", include_in_schema=False)
 def create_sos(
     payload: SOSRequest,
     current_user: User = Depends(get_current_user),
@@ -20,15 +22,21 @@ def create_sos(
     """Create SOS incident from mobile app"""
     
     # Create incident in database
-    incident = IncidentService.create_incident(
-        incident_type=payload.type,
-        latitude=payload.lat,
-        longitude=payload.lng,
-        source="APP",
-        creator_id=current_user.id,
-        description=f"SOS request from device: {payload.device_id}",
-        db=db
-    )
+    try:
+        incident = IncidentService.create_incident(
+            incident_type=payload.type,
+            latitude=payload.lat,
+            longitude=payload.lng,
+            source="APP",
+            creator_id=current_user.id,
+            description=f"SOS request from device: {payload.device_id}",
+            db=db
+        )
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail="Unknown incident type. Expected one of: " + ", ".join(t.value for t in IncidentType),
+        )
     
     # Find nearest guardians
     guardians = GuardianService.find_nearest_guardians(
@@ -36,7 +44,7 @@ def create_sos(
     )
     
     # Broadcast to WebSocket connections
-    incident_ws.broadcast({
+    publish(incident_ws, {
         "event": "INCIDENT_CREATED",
         "incident": {
             "id": incident.id,
@@ -52,7 +60,7 @@ def create_sos(
         "guardians_notified": len(guardians)
     })
     
-    guardian_ws.broadcast({
+    publish(guardian_ws, {
         "event": "GUARDIANS_PINGED",
         "incident_id": incident.id,
         "incident": {

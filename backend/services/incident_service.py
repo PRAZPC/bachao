@@ -22,8 +22,12 @@ class IncidentService:
         
         # Map string type to enum
         incident_type_enum = None
+        # Accept "Natural Disaster", "NaturalDisaster", "natural_disaster", "medical", etc.
+        def _key(text) -> str:
+            return "".join(ch for ch in str(text).lower() if ch.isalnum())
+
         for enum_type in IncidentType:
-            if enum_type.value == incident_type:
+            if _key(enum_type.value) == _key(incident_type):
                 incident_type_enum = enum_type
                 break
         

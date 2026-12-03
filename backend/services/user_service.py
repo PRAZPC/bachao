@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import and_
 from model.database_models import User, RegistrationSession, UserRole
 from core.auth import create_access_token
+from core.phone import canonical_phone_or_none, canonicalize_phone
 from datetime import datetime, timedelta
 from typing import Optional
 import uuid
@@ -14,6 +15,10 @@ class UserService:
         session_id = str(uuid.uuid4())
         expires_at = datetime.utcnow() + timedelta(hours=24)  # 24 hour expiry
         
+        # Canonical form first, so "98..." and "+977 98..." are the same user.
+        # Creating a row must refuse garbage, so this one raises ValueError.
+        phone_number = canonicalize_phone(phone_number)
+
         # Check if user already exists
         existing_user = db.query(User).filter(User.phone_number == phone_number).first()
         if existing_user:
@@ -127,6 +132,9 @@ class UserService:
     @staticmethod
     def authenticate_user_by_phone(phone_number: str, db: Session) -> Optional[User]:
         """Authenticate user by phone number (OTP already validated)"""
+        phone_number = canonical_phone_or_none(phone_number)
+        if phone_number is None:
+            return None
         user = db.query(User).filter(User.phone_number == phone_number).first()
         
         if not user:
@@ -154,4 +162,7 @@ class UserService:
     @staticmethod
     def get_user_by_phone(phone_number: str, db: Session) -> Optional[User]:
         """Get user by phone number"""
+        phone_number = canonical_phone_or_none(phone_number)
+        if phone_number is None:
+            return None
         return db.query(User).filter(User.phone_number == phone_number).first()

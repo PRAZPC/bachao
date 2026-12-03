@@ -1,25 +1,17 @@
 from pydantic import BaseModel, Field, field_validator, EmailStr
 from typing import Optional
+from core.phone import canonicalize_phone
 
 
 class PhoneVerification(BaseModel):
-    phone_number: str = Field(..., min_length=10, max_length=15)
+    phone_number: str = Field(..., min_length=10, max_length=20)
     otp: int = Field(..., description="OTP code for verification")
-    
+
     @field_validator('phone_number')
     @classmethod
-    def validate_phone_number(cls, v: str) -> str:
-        # Allow phone numbers with or without '+' prefix
-        # Remove '+' for validation if present
-        phone_to_check = v.replace('+', '').replace('-', '').replace(' ', '')
-        
-        if not phone_to_check.isdigit():
-            raise ValueError('Phone number must contain only digits (and optionally + prefix)')
-        
-        if len(phone_to_check) < 10:
-            raise ValueError('Phone number must be at least 10 digits')
-            
-        return v
+    def validate_phone_digits(cls, v: str) -> str:
+        # Canonical 10-digit form; raises ValueError (HTTP 422) for anything else
+        return canonicalize_phone(v)
 
 
 class BasicInfo(BaseModel):

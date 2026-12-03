@@ -22,6 +22,8 @@ import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { UserService } from '../services/api';
 import { RegisterStep1Response } from '../services/api/types';
+import RegistrationDraft from '../services/registrationDraft';
+import { DEV_OTP } from '../config/devAuth';
 
 const OTPVerificationScreen = () => {
   const router = useRouter();
@@ -32,6 +34,7 @@ const OTPVerificationScreen = () => {
   const [resendTimer, setResendTimer] = useState(30);
   const [isResendEnabled, setIsResendEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
   const inputRefs = useRef<Array<TextInput | null>>([]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -87,35 +90,33 @@ const OTPVerificationScreen = () => {
     }
   };
 
-  const handleSubmit = async () => {
+const handleSubmit = async () => {
     if (!phoneNumber) {
-      console.error('No phone number provided');
+      setErrorMessage('Phone number missing. Go back and enter it again.');
       return;
     }
-
-    const otpString = otp.join('');
-    const otpNum = parseInt(otpString);
-
+    const otpNum = parseInt(otp.join(''), 10);
     if (isNaN(otpNum)) {
       return;
     }
 
     setLoading(true);
+    setErrorMessage('');
     try {
-      const response: RegisterStep1Response = await UserService.registerStep1({
-        phone_number: phoneNumber,
-        otp: otpNum,
-      });
-
-      // Navigate to user type selection with session_id
-      router.push({
-        pathname: '/(auth)/user-type-select',
-        params: { session_id: response.session_id }
-      });
-    } catch (error) {
-      console.error('Verification failed:', error);
-      // Add alert/toast here
-      alert('Verification failed. Use OTP 123456 for testing.');
+      const verification = await UserService.verifyPhone(phoneNumber, otpNum);
+      if (verification.is_new_user) {
+        RegistrationDraft.start(phoneNumber, verification.session_id || '');
+        router.push('/(auth)/document-upload');
+      } else {
+        router.replace('/(online)/home');
+      }
+    } catch (error: any) {
+      console.error('Verification failed:', error?.message);
+      if (error?.statusCode === 400) {
+        setErrorMessage(__DEV__ ? `Invalid code. In development use ${DEV_OTP}.` : 'Invalid code.');
+      } else {
+        setErrorMessage('Verification failed. Check that the backend is running and try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -202,6 +203,12 @@ const OTPVerificationScreen = () => {
                 />
               ))}
             </View>
+
+            {errorMessage ? (
+              <Text style={{ color: '#DC2626', textAlign: 'center', marginBottom: 12 }}>
+                {errorMessage}
+              </Text>
+            ) : null}
 
             {/* Resend Code */}
             <View style={styles.resendContainer}>

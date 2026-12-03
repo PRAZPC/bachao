@@ -11,6 +11,9 @@ import os
 import uuid
 import shutil
 
+from core.dev_otp import otp_matches, VERIFY_PHONE_OTP, LOGIN_OTP, REGISTER_STEP1_OTP
+from core.phone import canonicalize_phone
+
 router = APIRouter()
 security = HTTPBearer()
 
@@ -40,18 +43,34 @@ async def register_step1(data: PhoneVerification, db: Session = Depends(get_db))
     """Step 1: Phone number verification"""
     try:
         # Simple OTP validation (in production, use real OTP service)
-        if data.otp != 123456:
+        if not otp_matches(data.otp, REGISTER_STEP1_OTP):
             raise HTTPException(status_code=400, detail="Invalid OTP")
+        
+        # Check if user already exists
+        existing_user = UserService.get_user_by_phone(data.phone_number, db)
+        if existing_user:
+            # User exists, check if they're trying to login or re-register
+            # For now, we'll treat this as a login attempt with valid OTP
+            # You might want to add a flag to differentiate between login and registration
+            raise HTTPException(
+                status_code=409,  # Conflict
+                detail="User already exists. Please use the login endpoint instead."
+            )
         
         session_id = UserService.create_registration_session(data.phone_number, db)
         
         return {
             "message": "Phone number verified successfully",
             "session_id": session_id,
-            "next_step": 2
+            "next_step": 2,
+            "is_new_user": True  # Indicate this is a new user registration
         }
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 @router.post("/register/step2")
 async def register_step2(
@@ -154,9 +173,10 @@ async def login(
     """User login with OTP"""
     try:
         # Simple OTP validation (in production, use real OTP service)
-        if otp != 1234:
+        if not otp_matches(otp, LOGIN_OTP):
             raise HTTPException(status_code=400, detail="Invalid OTP")
         
+        phone_number = canonicalize_phone(phone_number)
         user = UserService.authenticate_user_by_phone(phone_number, db)
         if not user:
             raise HTTPException(status_code=401, detail="User not found")
@@ -191,3 +211,42 @@ async def get_user_profile(current_user: User = Depends(get_current_user)):
         "is_verified": current_user.is_verified,
         "created_at": current_user.created_at
     }
+
+@router.post("/verify-phone")
+async def verify_phone(data: PhoneVerification, db: Session = Depends(get_db)):
+    """Unified phone verification for both login and registration"""
+    try:
+        # Simple OTP validation (in production, use real OTP service)
+        if not otp_matches(data.otp, VERIFY_PHONE_OTP):
+            raise HTTPException(status_code=400, detail="Invalid OTP")
+        
+        # Check if user already exists
+        existing_user = UserService.authenticate_user_by_phone(data.phone_number, db)
+        
+        if existing_user:
+            # User exists - this is a login
+            return {
+                "message": "Login successful",
+                "is_new_user": False,
+                "user_exists": True,
+                "user_id": existing_user.id,
+                "access_token": UserService.create_user_token(existing_user)
+            }
+        else:
+            # User doesn't exist - this is a registration
+            session_id = UserService.create_registration_session(data.phone_number, db)
+            
+            return {
+                "message": "Phone number verified successfully",
+                "is_new_user": True,
+                "user_exists": False,
+                "session_id": session_id,
+                "next_step": 2
+            }
+            
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
