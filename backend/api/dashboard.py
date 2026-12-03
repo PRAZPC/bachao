@@ -3,10 +3,11 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from core.database import get_db
+from core.staff_auth import require_staff
 from model.database_models import User, UserRole
 import os
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_staff)])
 
 # Setup templates
 templates = Jinja2Templates(directory="template")
@@ -17,7 +18,7 @@ async def get_backend_dashboard(
     db: Session = Depends(get_db)
 ):
     """
-    Backend administrative dashboard - no authentication required
+    Backend administrative dashboard (staff only)
     Shows system overview, statistics, and administrative functions
     """
     
@@ -83,7 +84,7 @@ async def get_backend_dashboard_data(db: Session):
 
 @router.get("/backend-dashboard/stats")
 async def get_backend_stats(db: Session = Depends(get_db)):
-    """API endpoint to get backend dashboard statistics - no auth required"""
+    """API endpoint to get backend dashboard statistics (staff only)"""
     from model.database_models import Incident, Guardian, IncidentStatus
     
     stats = {
@@ -108,7 +109,7 @@ async def get_backend_incidents(
     db: Session = Depends(get_db),
     limit: int = 20
 ):
-    """Get all incidents for backend monitoring - no auth required"""
+    """Get all incidents for backend monitoring (staff only)"""
     from model.database_models import Incident
     
     incidents = db.query(Incident).order_by(
@@ -184,7 +185,7 @@ async def get_backend_users(
 async def get_backend_guardians(
     db: Session = Depends(get_db)
 ):
-    """Get all guardians for backend monitoring - no auth required"""
+    """Get all guardians for backend monitoring (staff only)"""
     from model.database_models import Guardian
     
     guardians = db.query(Guardian).all()
