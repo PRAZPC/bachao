@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import and_
 from model.database_models import User, RegistrationSession, UserRole
 from core.auth import create_access_token
+from core.config import settings
 from core.phone import canonical_phone_or_none, canonicalize_phone
 from datetime import datetime, timedelta
 from typing import Optional
@@ -148,7 +149,7 @@ class UserService:
     @staticmethod
     def create_user_token(user: User) -> str:
         """Create access token for user"""
-        access_token_expires = timedelta(minutes=30)
+        access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
         return create_access_token(
             data={"sub": str(user.id), "role": user.role.value},
             expires_delta=access_token_expires

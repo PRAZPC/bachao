@@ -21,7 +21,7 @@ class Settings(BaseSettings):
 
     SECRET_KEY: str = "your-secret-key-change-in-production"
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
     # Shared secret the SMS gateway sends in the X-SMS-Secret header (see core/sms_auth.py)
     SMS_INGRESS_SECRET: str = ""
     # Include exception type, message and traceback in 500 responses.
