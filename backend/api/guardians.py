@@ -94,6 +94,36 @@ async def get_guardian_profile(
         "created_at": guardian.created_at.isoformat()
     }
 
+@router.get('/my-alert')
+def get_my_alert(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """The alert the signed-in guardian is working on, or null"""
+    guardian = GuardianService.get_guardian_by_user_id(current_user.id, db)
+    if not guardian:
+        raise HTTPException(status_code=403, detail="User is not a registered guardian")
+    if not guardian.is_approved:
+        raise HTTPException(status_code=403, detail="Guardian not approved yet")
+
+    current = GuardianResponseService.get_current_alert(guardian.id, db)
+    if current is None:
+        return {"alert": None}
+    incident, stage, estimated_arrival = current
+    return {
+        "alert": {
+            "id": incident.id,
+            "external_id": incident.external_id,
+            "type": incident.type.value,
+            "latitude": incident.latitude,
+            "longitude": incident.longitude,
+            "creator": incident.creator.name if incident.creator else None,
+            "created_at": incident.created_at.isoformat(),
+            "stage": stage,
+            "estimated_arrival_min": estimated_arrival,
+        }
+    }
+
 @router.post('/respond/{incident_id}')
 def respond_to_incident(
     incident_id: int,

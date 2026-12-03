@@ -222,6 +222,39 @@ class GuardianResponseService:
         return response
 
     @staticmethod
+    def get_current_alert(guardian_id: int, db: Session):
+        """The newest in-progress incident assigned to this guardian that they have not completed.
+
+        Returns (incident, stage, estimated_arrival), or None when there is none.
+        """
+        incidents = (
+            db.query(Incident)
+            .filter(
+                Incident.assigned_guardian_id == guardian_id,
+                Incident.status == IncidentStatus.IN_PROGRESS,
+            )
+            .order_by(desc(Incident.id))
+            .all()
+        )
+        for incident in incidents:
+            responses = (
+                db.query(GuardianResponse)
+                .filter(
+                    GuardianResponse.incident_id == incident.id,
+                    GuardianResponse.guardian_id == guardian_id,
+                )
+                .order_by(desc(GuardianResponse.id))
+                .all()
+            )
+            latest = responses[0].response_type if responses else None
+            if latest == "COMPLETED":
+                continue
+            stage = "ARRIVED" if latest == "ARRIVED" else "ACCEPTED"
+            accepted = next((r for r in responses if r.response_type == "ACCEPTED"), None)
+            return incident, stage, accepted.estimated_arrival if accepted else None
+        return None
+
+    @staticmethod
     def get_responses_for_incident(incident_id: int, db: Session) -> List[GuardianResponse]:
         """Get all guardian responses for an incident"""
         return db.query(GuardianResponse).filter(GuardianResponse.incident_id == incident_id).all()
