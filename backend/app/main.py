@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from api import sms, sos, dispatcher, user, guardians, health, dashboard, metrics
+from api import sms, sos, dispatcher, user, guardians, health, dashboard, metrics, staff_auth
 from ws import incidents, guardians as guardian_ws
 from core.config import settings
 from core.init_db import init_database
@@ -110,6 +110,7 @@ app.include_router(sms.router, prefix=settings.API_PREFIX + "/sms", tags=["SMS"]
 app.include_router(sos.router, prefix=settings.API_PREFIX + "/sos", tags=["SOS"])
 app.include_router(dispatcher.router, prefix=settings.API_PREFIX + "/dispatch", tags=["Dispatcher"])
 app.include_router(dashboard.router, prefix=settings.API_PREFIX, tags=["Dashboard"])
+app.include_router(staff_auth.router, prefix=settings.API_PREFIX, tags=["Staff sign-in"])
 app.include_router(metrics.router, prefix=settings.API_PREFIX, tags=["Metrics"])
 
 # WebSocket Routes
