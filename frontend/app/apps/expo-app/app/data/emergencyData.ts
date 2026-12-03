@@ -2773,7 +2773,7 @@ export const SUB_EMERGENCY_TYPES = {
       color: '#DC2626',
       lightColor: '#FEF2F2',
       borderColor: '#FECACA',
-      backendCode: 'G',
+      backendCode: 'P',
       priority: 1,
     },
     // Violence
@@ -2825,7 +2825,7 @@ export const SUB_EMERGENCY_TYPES = {
       color: '#DC2626',
       lightColor: '#FEF2F2',
       borderColor: '#FECACA',
-      backendCode: 'G',
+      backendCode: 'P',
       priority: 1,
     },
     {
