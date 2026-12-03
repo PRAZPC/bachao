@@ -1,0 +1,102 @@
+/**
+ * Logic for the guardian alerts screen, kept apart from the screen so it can be tested.
+ */
+import type { ActiveIncident } from './api/types';
+
+export const GUARDIAN_LIST_INTERVAL_MS = 10000;
+export const MAX_ARRIVAL_MINUTES = 1440;
+
+/** Whole minutes from 0 to 1440, or null when the text is not that. */
+export function parseArrivalMinutes(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d{1,4}$/.test(t)) return null;
+  const n = parseInt(t, 10);
+  return n <= MAX_ARRIVAL_MINUTES ? n : null;
+}
+
+/** Plain words for what the respond route answered. */
+export function describeRespondError(error: any): string {
+  const code = typeof error?.statusCode === 'number' ? error.statusCode : 0;
+  if (code === 0) return 'Could not reach the server. Check your connection and try again.';
+  if (code === 400) return 'The server did not accept that response.';
+  if (code === 401) return 'Your sign-in is no longer valid. Sign in again.';
+  if (code === 403) {
+    return 'You cannot respond to this alert. It may not be assigned to you, or your guardian account is not approved.';
+  }
+  if (code === 404) return 'This alert no longer exists.';
+  if (code === 409) return 'This alert was already taken or is closed.';
+  if (code >= 500) return 'The server had a problem. Try again.';
+  return 'The response was not accepted.';
+}
+
+/** The server sends times without a zone; they are UTC. */
+export function parseServerTime(iso: string): number {
+  const hasZone = /(Z|[+-]\d\d:?\d\d)$/.test(iso);
+  return new Date(hasZone ? iso : iso + 'Z').getTime();
+}
+
+export function minutesAgo(iso: string, nowMs: number): number | null {
+  const t = parseServerTime(iso);
+  if (!isFinite(t)) return null;
+  return Math.max(0, Math.floor((nowMs - t) / 60000));
+}
+
+export function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLng = rad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/** Nearest first when the guardian's position is known, otherwise newest first. */
+export function sortIncidents(
+  list: ActiveIncident[],
+  origin: { lat: number; lng: number } | null,
+): ActiveIncident[] {
+  const copy = list.slice();
+  const newest = (a: ActiveIncident, b: ActiveIncident) =>
+    parseServerTime(b.created_at) - parseServerTime(a.created_at);
+  if (!origin) return copy.sort(newest);
+  return copy.sort((a, b) => {
+    const d =
+      distanceKm(origin.lat, origin.lng, a.latitude, a.longitude) -
+      distanceKm(origin.lat, origin.lng, b.latitude, b.longitude);
+    return d !== 0 ? d : newest(a, b);
+  });
+}
+
+/**
+ * Runs fn at once, then intervalMs after each run has finished (runs never overlap).
+ * An error inside fn does not stop the loop. Returns a function that stops it.
+ */
+export function startRepeating(
+  fn: () => Promise<void> | void,
+  intervalMs: number = GUARDIAN_LIST_INTERVAL_MS,
+  setTimer: (f: () => void, ms: number) => unknown = (f, ms) => setTimeout(f, ms),
+  clearTimer: (handle: unknown) => void = (h) => clearTimeout(h as any),
+): () => void {
+  let stopped = false;
+  let handle: unknown = null;
+  const run = async (): Promise<void> => {
+    handle = null;
+    if (stopped) return;
+    try {
+      await fn();
+    } catch {
+      // the caller shows its own error; keep checking
+    }
+    if (stopped) return;
+    handle = setTimer(run, intervalMs);
+  };
+  void run();
+  return () => {
+    stopped = true;
+    if (handle !== null) {
+      clearTimer(handle);
+      handle = null;
+    }
+  };
+}

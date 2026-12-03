@@ -34,6 +34,7 @@ export default function OnlineLayout() {
       <Stack.Screen name="home" />
       <Stack.Screen name="sub-emergency" />
       <Stack.Screen name="profile" />
+      <Stack.Screen name="guardian-incidents" />
     </Stack>
   );
 }
