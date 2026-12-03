@@ -28,12 +28,13 @@ import {
   getSubEmergencyTypeById,
   getSubTypeDisplayName,
   getEmergencyNumber,
+  getBackendCodeForEmergency,
   type EmergencyTypeId 
 } from '../data/emergencyData';
 import { 
   encodeSMS, 
   type IncidentData,
-  FrontendToBackendTypeMap,
+  getIncidentType,
   getForwardingReceiver  
 } from '../utils/smsEncoder';
 import { LocationService, type CachedLocation } from '../services/locationService';
@@ -125,11 +126,12 @@ const SOSPreviewScreen = () => {
 
     try {
       // Map frontend ID to backend type
-      const backendType = FrontendToBackendTypeMap[emergencyTypeId] || 'General';
+      const { encoderType: backendType } = getIncidentType(
+        getBackendCodeForEmergency(emergencyTypeId, subTypeId),
+      );
       
       const message = encodeSMS({
         type: backendType,
-        subType: subTypeId,
         latitude: currentLocation.latitude,
         longitude: currentLocation.longitude,
       });

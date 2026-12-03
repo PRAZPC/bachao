@@ -17,18 +17,23 @@ export const EmergencyTypes = {
   Accident: 'A',
 } as const;
 
-// Map frontend emergency types to backend codes
-export const FrontendToBackendTypeMap: Record<
-  string,
-  keyof typeof EmergencyTypes
-> = {
-  medical: 'Medical',
-  police: 'Police',
-  fire: 'Fire',
-  guardian: 'General', // Guardian maps to General
-  disaster: 'NaturalDisaster',
-  safety: 'General', // Safety maps to General
-} as const;
+// The backend code (M, P, F, G, N, A) is the single source of truth. It comes from
+// data/emergencyData.ts (getBackendCodeForEmergency). This table turns a code into the
+// encoder's type name and into the type name the online SOS API expects.
+type IncidentTypeInfo = { encoderType: keyof typeof EmergencyTypes; apiType: string };
+
+const CODE_TO_TYPE: Record<string, IncidentTypeInfo> = {
+  M: { encoderType: 'Medical', apiType: 'Medical' },
+  P: { encoderType: 'Police', apiType: 'Police' },
+  F: { encoderType: 'Fire', apiType: 'Fire' },
+  G: { encoderType: 'General', apiType: 'General' },
+  N: { encoderType: 'NaturalDisaster', apiType: 'Natural Disaster' },
+  A: { encoderType: 'Accident', apiType: 'Accident' },
+};
+
+export function getIncidentType(code: string): IncidentTypeInfo {
+  return CODE_TO_TYPE[code] ?? CODE_TO_TYPE.G;
+}
 
 // Map sub-emergency types
 export const SubEmergencyTypeMap: Record<string, string> = {
