@@ -138,6 +138,9 @@ export interface CreateSOSRequest {
     lat: number;
     lng: number;
     device_id: string;
+    // How good the position is; the server turns these into a confidence level and a search radius.
+    accuracy_m?: number; // GPS accuracy in metres, left out when the phone did not say
+    age_s?: number; // seconds since the position was taken
 }
 
 // What POST /sos answers with.
