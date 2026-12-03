@@ -19,6 +19,7 @@
 | Backend dashboard sign-out | verified | operator-confirmed (2026-12-03): the Sign out button on the dashboard pages clears the cookie and returns to the sign-in form; the dashboard then asks for sign-in again (I-39) |
 | CORS allow-list | verified | login and online SOS work from localhost:8081 after the change (OPTIONS 200, POST 200) |
 | WebSocket auth, SMS ingress secret, role check on active incidents, fixed 500 messages | implemented, not tested | merged in PR #6; no real client uses the WebSockets yet; see I-31, I-32 |
+| Incident status route (GET /api/sos/{reference}/status) | implemented, tested by calling the function on a throwaway DB copy | creator or staff only; returns the status and the accepting guardian's name, type, stage and arrival estimate; not tested over HTTP and not used by the app yet (I-57) |
 | Stress-signal API | not started | |
 
 Note: the app is a UI prototype. "unverified" mostly means "screen exists, not wired to the backend yet".
