@@ -7,25 +7,12 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8000:8000"
-    environment:
-      - DATABASE_URL=sqlite:///./bachau.db
-      - SECRET_KEY=your-secret-key-here
+    env_file:
+      - ./backend/.env
     volumes:
       - ./backend:/app
       - ./packages:/app/packages
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     
-  frontend-dev:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile.dev
-    ports:
-      - "19006:19006"  # Expo DevTools
-      - "19000:19000"  # Metro bundler
-      - "19001:19001"  # Expo CLI
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-    environment:
-      - EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
-    command: npx expo start --tunnel
+  # The Expo app is run on the host, not in Docker. The old frontend-dev service
+  # pointed at frontend/Dockerfile.dev, which does not exist.
