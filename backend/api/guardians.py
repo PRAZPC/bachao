@@ -3,7 +3,10 @@ from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends
 from sqlalchemy.orm import Session
 from typing import Dict, Optional
 from services.guardian_service import GuardianService
-from services.incident_service import GuardianResponseService
+from services.incident_service import GuardianResponseService, GuardianResponseError, IncidentService
+from ws.incidents import manager as incident_ws
+from ws.guardians import manager as guardian_ws
+from ws.publish import publish
 from core.database import get_db
 from core.auth import get_current_user
 from model.database_models import User, UserRole
@@ -92,7 +95,7 @@ async def get_guardian_profile(
     }
 
 @router.post('/respond/{incident_id}')
-async def respond_to_incident(
+def respond_to_incident(
     incident_id: int,
     response_type: str = Form(...),  # "ACCEPTED", "DECLINED"
     estimated_arrival: Optional[int] = Form(None),  # minutes
@@ -126,6 +129,22 @@ async def respond_to_incident(
             db=db
         )
         
+        incident = IncidentService.get_incident_by_id(incident_id, db)
+        event = {
+            "event": "GUARDIAN_RESPONDED",
+            "response_type": response_type,
+            "guardian_id": guardian.id,
+            "estimated_arrival": estimated_arrival,
+            "incident": {
+                "id": incident.id,
+                "external_id": incident.external_id,
+                "status": incident.status.value,
+            },
+        }
+        # Staff dashboards and other guardians see the change at once.
+        publish(incident_ws, event)
+        publish(guardian_ws, event)
+
         return {
             "message": f"Response '{response_type}' recorded successfully",
             "response_id": response.id,
@@ -133,6 +152,8 @@ async def respond_to_incident(
             "estimated_arrival": estimated_arrival
         }
         
+    except GuardianResponseError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
