@@ -64,6 +64,10 @@ export const API_ENDPOINTS = {
     UPDATE_LOCATION: '/guardians/location',
     GET: (id: number) => `/guardians/${id}`,
     APPROVE: (id: number) => `/guardians/${id}/approve`,
+    // What the backend really has: the signed-in guardian's own profile, a response to an alert, availability.
+    PROFILE: '/guardians/profile',
+    RESPOND: (incidentId: number) => `/guardians/respond/${incidentId}`,
+    AVAILABILITY: '/guardians/availability',
   },
 
   // SMS
@@ -77,6 +81,7 @@ export const API_ENDPOINTS = {
   DISPATCHER: {
     INCIDENTS: '/dispatch/incidents',
     ASSIGN: '/dispatch/assign',
+    ACTIVE: '/dispatch/incidents/active',
   },
 
   // Dashboard

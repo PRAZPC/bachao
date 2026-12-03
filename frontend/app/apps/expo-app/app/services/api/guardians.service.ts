@@ -5,7 +5,19 @@
 
 import { API_ENDPOINTS } from '../../config/api.config';
 import ApiClient from './client';
-import type { Guardian, RegisterGuardianRequest, UpdateLocationRequest } from './types';
+import type { RequestOptions } from './client';
+import type {
+    ActiveIncident,
+    Guardian,
+    GuardianProfile,
+    GuardianRespondResult,
+    GuardianResponseType,
+    RegisterGuardianRequest,
+    UpdateLocationRequest,
+} from './types';
+
+// A guardian action must not be sent twice: one attempt, a short timeout.
+const GUARDIAN_ACTION_OPTIONS: RequestOptions = { timeoutMs: 10000, retries: 0 };
 
 export class GuardiansService {
     /**
@@ -52,6 +64,63 @@ export class GuardiansService {
         return ApiClient.patch<Guardian>(
             API_ENDPOINTS.GUARDIANS.UPDATE_LOCATION,
             location
+        );
+    }
+
+    /**
+     * The signed-in user's own guardian profile. 404 means the user is not a guardian.
+     */
+    static async getMyProfile(): Promise<GuardianProfile> {
+        return ApiClient.get<GuardianProfile>(API_ENDPOINTS.GUARDIANS.PROFILE, undefined, {
+            timeoutMs: 8000,
+            retries: 0,
+            skipUnauthorizedRedirect: true,
+        });
+    }
+
+    /**
+     * Open alerts a guardian can answer (GET /dispatch/incidents/active).
+     */
+    static async getActiveIncidents(): Promise<ActiveIncident[]> {
+        return ApiClient.get<ActiveIncident[]>(API_ENDPOINTS.DISPATCHER.ACTIVE, undefined, {
+            timeoutMs: 8000,
+            retries: 0,
+        });
+    }
+
+    /**
+     * Answer an alert. estimatedArrival is in minutes and only used for ACCEPTED.
+     */
+    static async respond(
+        incidentId: number,
+        responseType: GuardianResponseType,
+        estimatedArrival?: number,
+    ): Promise<GuardianRespondResult> {
+        const form: Record<string, any> = { response_type: responseType };
+        if (estimatedArrival !== undefined) form.estimated_arrival = estimatedArrival;
+        return ApiClient.postForm<GuardianRespondResult>(
+            API_ENDPOINTS.GUARDIANS.RESPOND(incidentId),
+            form,
+            GUARDIAN_ACTION_OPTIONS,
+        );
+    }
+
+    static async setAvailability(isAvailable: boolean): Promise<{ message: string; is_available: boolean }> {
+        return ApiClient.postForm(
+            API_ENDPOINTS.GUARDIANS.AVAILABILITY,
+            { is_available: isAvailable },
+            GUARDIAN_ACTION_OPTIONS,
+        );
+    }
+
+    /**
+     * Tell the server where the guardian is now (the form route; updateLocation above is a stale PATCH).
+     */
+    static async sendLocation(latitude: number, longitude: number): Promise<{ message: string }> {
+        return ApiClient.postForm(
+            API_ENDPOINTS.GUARDIANS.UPDATE_LOCATION,
+            { latitude, longitude },
+            GUARDIAN_ACTION_OPTIONS,
         );
     }
 

@@ -40,6 +40,7 @@ import {
   type EmergencyTypeId,
 } from '../data/emergencyData';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { GuardiansService } from '../services/api/guardians.service';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -121,6 +122,15 @@ const CombinedHomeScreen = () => {
   const [selectedEmergencyType, setSelectedEmergencyType] = useState<EmergencyTypeId | null>(null);
   const [isPressingCard, setIsPressingCard] = useState<string | null>(null);
   const [vibrationAnim, setVibrationAnim] = useState(0);
+  // The Alerts button is only for people who have a guardian profile.
+  const [isGuardian, setIsGuardian] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    GuardiansService.getMyProfile()
+      .then(() => { if (alive) setIsGuardian(true); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
   
   const animatedHeight = useRef(new Animated.Value(BOTTOM_SHEET_MAX_HEIGHT)).current;
   const lastHeight = useRef(BOTTOM_SHEET_MAX_HEIGHT);
@@ -769,6 +779,16 @@ const CombinedHomeScreen = () => {
             <MaterialIcons name="person" size={wp('6%')} color={Colors.neutral[400]} />
             <Text style={styles.navText}>Profile</Text>
           </TouchableOpacity>
+          {isGuardian && (
+            <TouchableOpacity
+              style={styles.navItem}
+              onPress={() => router.push('/(online)/guardian-incidents')}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons name="shield" size={wp('6%')} color={Colors.neutral[400]} />
+              <Text style={styles.navText}>Alerts</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </Animated.View>
 

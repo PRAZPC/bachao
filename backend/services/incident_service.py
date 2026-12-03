@@ -118,8 +118,20 @@ class IncidentService:
         """Get incidents created by a specific user"""
         return db.query(Incident).filter(Incident.creator_id == user_id).order_by(desc(Incident.created_at)).all()
 
+class GuardianResponseError(ValueError):
+    """A guardian response that cannot be accepted. status_code is the HTTP code the route answers with."""
+
+    def __init__(self, message: str, status_code: int = 400):
+        super().__init__(message)
+        self.status_code = status_code
+
+
 class GuardianResponseService:
     
+    VALID_RESPONSES = ("ACCEPTED", "DECLINED", "ARRIVED", "COMPLETED")
+    MAX_ARRIVAL_MINUTES = 24 * 60
+    MAX_NOTES_LENGTH = 1000
+
     @staticmethod
     def create_response(
         incident_id: int,
@@ -131,8 +143,66 @@ class GuardianResponseService:
         notes: Optional[str] = None,
         db: Session = None
     ) -> GuardianResponse:
-        """Create a guardian response to an incident"""
-        
+        """Record a guardian response and keep the incident and the guardian in step.
+
+        ACCEPTED claims an open incident (only one guardian can win), marks the guardian busy and
+        counts the response. DECLINED is only for an open incident. ARRIVED and COMPLETED are only
+        for the guardian the incident is assigned to; COMPLETED resolves it and frees the guardian.
+        """
+        if response_type not in GuardianResponseService.VALID_RESPONSES:
+            raise GuardianResponseError(
+                "Invalid response type. Valid: " + ", ".join(GuardianResponseService.VALID_RESPONSES), 400
+            )
+        if estimated_arrival is not None and not (0 <= estimated_arrival <= GuardianResponseService.MAX_ARRIVAL_MINUTES):
+            raise GuardianResponseError("estimated_arrival must be between 0 and 1440 minutes", 400)
+        if notes is not None and len(notes) > GuardianResponseService.MAX_NOTES_LENGTH:
+            raise GuardianResponseError("notes are too long (at most 1000 characters)", 400)
+
+        incident = db.query(Incident).filter(Incident.id == incident_id).first()
+        if incident is None:
+            raise GuardianResponseError("Incident not found", 404)
+        guardian = db.query(Guardian).filter(Guardian.id == guardian_id).first()
+        if guardian is None:
+            raise GuardianResponseError("Guardian not found", 404)
+
+        if response_type in ("ACCEPTED", "DECLINED"):
+            if incident.status != IncidentStatus.ACTIVE or incident.assigned_guardian_id is not None:
+                raise GuardianResponseError("This alert has already been taken or closed", 409)
+        else:
+            if incident.assigned_guardian_id != guardian_id:
+                raise GuardianResponseError("This alert is not assigned to you", 403)
+            if incident.status != IncidentStatus.IN_PROGRESS:
+                raise GuardianResponseError("This alert is no longer in progress", 409)
+
+        if response_type == "ACCEPTED":
+            # One conditional update: if another guardian got there first, no row changes.
+            claimed = (
+                db.query(Incident)
+                .filter(
+                    Incident.id == incident_id,
+                    Incident.status == IncidentStatus.ACTIVE,
+                    Incident.assigned_guardian_id.is_(None),
+                )
+                .update(
+                    {
+                        "assigned_guardian_id": guardian_id,
+                        "status": IncidentStatus.IN_PROGRESS,
+                        "estimated_response_time": estimated_arrival,
+                    },
+                    synchronize_session=False,
+                )
+            )
+            if claimed != 1:
+                db.rollback()
+                raise GuardianResponseError("This alert has already been taken or closed", 409)
+            guardian.is_available = False
+            guardian.total_responses = (guardian.total_responses or 0) + 1
+        elif response_type == "COMPLETED":
+            incident.status = IncidentStatus.RESOLVED
+            incident.resolved_at = datetime.utcnow()
+            guardian.is_available = True
+            guardian.successful_responses = (guardian.successful_responses or 0) + 1
+
         response = GuardianResponse(
             incident_id=incident_id,
             guardian_id=guardian_id,
@@ -142,18 +212,15 @@ class GuardianResponseService:
             response_lng=response_lng,
             notes=notes
         )
-        
+        if response_type == "ARRIVED":
+            response.actual_arrival = datetime.utcnow()
         db.add(response)
-        
-        # If guardian accepted, assign them to the incident
-        if response_type == "ACCEPTED":
-            IncidentService.assign_guardian_to_incident(incident_id, guardian_id, db)
-        
+
         db.commit()
         db.refresh(response)
-        
+
         return response
-    
+
     @staticmethod
     def get_responses_for_incident(incident_id: int, db: Session) -> List[GuardianResponse]:
         """Get all guardian responses for an incident"""
