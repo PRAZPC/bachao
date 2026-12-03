@@ -283,7 +283,7 @@ const CombinedHomeScreen = () => {
   const handleSubEmergencySelect = (subTypeId: string) => {
     if (selectedEmergencyType) {
       router.push({
-        pathname: '/(online)/guardian_acceptance',
+        pathname: '/(offline)/sos-preview',
         params: { 
           type: selectedEmergencyType,
           subtype: subTypeId 
