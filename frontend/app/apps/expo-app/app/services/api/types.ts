@@ -190,6 +190,39 @@ export interface RegisterGuardianRequest {
     certification?: File | string;
 }
 
+// What GET /guardians/profile answers with for the signed-in guardian.
+export interface GuardianProfile {
+    id: number;
+    certificate_type: string;
+    is_available: boolean;
+    is_approved: boolean;
+    total_responses: number;
+    successful_responses: number;
+    created_at: string;
+}
+
+// One entry of GET /dispatch/incidents/active (more location fields may follow).
+export interface ActiveIncident {
+    id: number;
+    external_id: string;
+    type: string;
+    latitude: number;
+    longitude: number;
+    source: string;
+    creator: string | null;
+    created_at: string;
+    [key: string]: unknown;
+}
+
+export type GuardianResponseType = 'ACCEPTED' | 'DECLINED' | 'ARRIVED' | 'COMPLETED';
+
+export interface GuardianRespondResult {
+    message: string;
+    response_id: number;
+    incident_id: number;
+    estimated_arrival: number | null;
+}
+
 // SMS Types
 export interface EmergencySMS {
     id: string;
