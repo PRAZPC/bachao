@@ -37,7 +37,8 @@ Planned for later: the UI/UX will be redesigned from scratch in a second pass on
 | `(auth)/sign-up`, `otp-verify`, `document-upload` | phone, OTP, photos, login or register | real, verified | nothing now |
 | `(auth)/user-type-select` | picks citizen, guardian, volunteer or organization; only navigates | prototype | pass the choice on to the backend |
 | `(profile-forms)/civilian` | submits through `RegistrationDraft` (step 2 and 3) | real, verified | nothing now |
-| `(profile-forms)/guardian`, `volunteer-kyc`, `organization` | `handleSubmit` only navigates; no API call | prototype | guardian: `POST /guardians/register`; volunteer and organization: no backend route found |
+| `(profile-forms)/guardian` | creates the account during sign-up, then sends `POST /guardians/register` with a certificate photo | wired, mock-tested only | browser check; approval button; I-59 |
+| `(profile-forms)/volunteer-kyc`, `organization` | `handleSubmit` only navigates; no API call | prototype | no backend route found |
 | `application-submitted`, `v-application-submitted`, `contact-soon` | static confirmation screens | prototype | follow the forms above |
 | `(online)/home` | map, location, emergency cards; Quick SOS and the sub-type cards both open `sos-preview` | card taps verified (76c8f53) | nothing for SOS entry; the map and search are not covered |
 | `(online)/sub-emergency` | both handlers open `sos-preview`; no `router.push` to this screen found | probably unreachable | wire it in or retire it |
