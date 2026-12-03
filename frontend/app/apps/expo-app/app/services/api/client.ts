@@ -268,6 +268,7 @@ export class ApiClient {
   static async postForm<T>(
     endpoint: string,
     data: Record<string, any>,
+    requestOptions?: RequestOptions,
   ): Promise<T> {
     const searchParams = new URLSearchParams();
     Object.entries(data).forEach(([key, value]) => {
@@ -284,7 +285,7 @@ export class ApiClient {
       method: 'POST',
       headers,
       body: searchParams.toString(),
-    });
+    }, 0, requestOptions);
   }
 
   /**
