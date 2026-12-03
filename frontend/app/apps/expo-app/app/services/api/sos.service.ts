@@ -11,6 +11,7 @@ import type {
     CreateSOSRequest,
     CreateSOSResponse,
     SOS,
+    SOSStatusResponse,
     UpdateLocationRequest,
 } from './types';
 
@@ -20,6 +21,14 @@ export const SOS_REQUEST_OPTIONS: RequestOptions = {
     timeoutMs: 8000,
     retries: 1,
     retryDelayMs: 500,
+    skipUnauthorizedRedirect: true,
+};
+
+// Status checks run in the background after an SOS was sent: a short timeout, no retry
+// (the next check follows in seconds), and a 401 must never redirect the person.
+export const SOS_STATUS_REQUEST_OPTIONS: RequestOptions = {
+    timeoutMs: 5000,
+    retries: 0,
     skipUnauthorizedRedirect: true,
 };
 
@@ -69,6 +78,18 @@ export class SOSService {
             );
         }
         return request;
+    }
+
+    /**
+     * What happened to an alert. reference is the incident_id (UUID) from createSOS.
+     * Only the person who sent it (or staff) can read it; anyone else gets 404.
+     */
+    static async getStatus(reference: string): Promise<SOSStatusResponse> {
+        return ApiClient.get<SOSStatusResponse>(
+            API_ENDPOINTS.SOS.STATUS(reference),
+            undefined,
+            SOS_STATUS_REQUEST_OPTIONS,
+        );
     }
 
     /**

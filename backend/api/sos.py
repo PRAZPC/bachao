@@ -5,7 +5,8 @@ from services.incident_service import IncidentService
 from services.guardian_service import GuardianService
 from core.database import get_db
 from core.auth import get_current_user
-from model.database_models import User, IncidentType
+from sqlalchemy import desc
+from model.database_models import User, UserRole, IncidentType, GuardianResponse
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
@@ -95,4 +96,49 @@ def create_sos(
         "database_id": incident.id,
         "guardians_notified": len(guardians),
         "location": location_info
+    }
+
+
+def _guardian_summary(incident, db):
+    """The guardian who took the alert: name, type, latest stage and the arrival estimate they gave."""
+    guardian = incident.assigned_guardian
+    if guardian is None:
+        return None
+    responses = (
+        db.query(GuardianResponse)
+        .filter(
+            GuardianResponse.incident_id == incident.id,
+            GuardianResponse.guardian_id == guardian.id,
+        )
+        .order_by(desc(GuardianResponse.id))
+        .all()
+    )
+    accepted = next((r for r in responses if r.response_type == "ACCEPTED"), None)
+    return {
+        "name": guardian.user.name if guardian.user else None,
+        "certificate_type": guardian.certificate_type,
+        "stage": responses[0].response_type if responses else None,
+        "estimated_arrival_min": accepted.estimated_arrival if accepted else None,
+    }
+
+
+@router.get("/{external_id}/status")
+def get_sos_status(
+    external_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """What happened to an alert. Only its creator, a dispatcher or an admin can read it."""
+    incident = IncidentService.get_incident_by_external_id(external_id, db)
+    is_staff = current_user.role in (UserRole.ADMIN, UserRole.DISPATCHER)
+    is_creator = incident is not None and incident.creator_id is not None and incident.creator_id == current_user.id
+    if incident is None or not (is_staff or is_creator):
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return {
+        "reference": incident.external_id,
+        "type": incident.type.value,
+        "status": incident.status.value,
+        "created_at": incident.created_at.isoformat() if incident.created_at else None,
+        "updated_at": incident.updated_at.isoformat() if incident.updated_at else None,
+        "guardian": _guardian_summary(incident, db),
     }
