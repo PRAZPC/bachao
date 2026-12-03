@@ -36,9 +36,9 @@ Backups: database and file backups exist in `bak/` in the working copy (git-igno
 | `(profile-forms)/civilian` | submits through `RegistrationDraft` (step 2 and 3) | real, verified | nothing now |
 | `(profile-forms)/guardian`, `volunteer-kyc`, `organization` | `handleSubmit` only navigates; no API call | prototype | guardian: `POST /guardians/register`; volunteer and organization: no backend route found |
 | `application-submitted`, `v-application-submitted`, `contact-soon` | static confirmation screens | prototype | follow the forms above |
-| `(online)/home` | map, location, emergency cards; Quick SOS opens `sos-preview` (sub-type `general`); a sub-type card opens the fake `guardian_acceptance` | half-wired | send the card tap to `sos-preview` |
+| `(online)/home` | map, location, emergency cards; Quick SOS and the sub-type cards both open `sos-preview` | card taps verified (76c8f53) | nothing for SOS entry; the map and search are not covered |
 | `(online)/sub-emergency` | both handlers open `sos-preview`; no `router.push` to this screen found | probably unreachable | wire it in or retire it |
-| `(offline)/emergency-type`, `(offline)/sub-emergency` | pickers; the SOS button on the sub-emergency screen passes no type, so it defaults to medical/accident | half-wired | pass the type on the SOS button |
+| `(offline)/emergency-type`, `(offline)/sub-emergency` | pickers; the SOS button now passes the emergency type | type on the SOS button verified (b1524c6) | the SOS button always sends sub-type `general` |
 | `(offline)/sos-preview` | location, online `POST /sos`, SMS fallback through an `sms:` link | online path verified; SMS fallback not verified | lines 135-235 and 320 onward not read yet |
 | `(offline)/services` | emergency number list and dialer (`Linking`) | works locally, not verified | not read in detail |
 | `(online)/guardian_acceptance` | hard-coded guardians, timers, no API | fake | real guardian response flow |
