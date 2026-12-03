@@ -77,7 +77,7 @@ The app started as a UI prototype. These are known stubs, not bugs:
 - **I-36 (medium, open)** The rate limiter (60/min, 1000/hour per IP) runs before the SMS secret check, so a gateway phone could be throttled in a mass event.
 - **I-37 (low, open)** The dashboard shows hard-coded figures (4.2 min response time, 98%, response teams).
 - **I-38 (low, reduced)** The incident detail endpoint (`incident/{id}`) exposes the citizen's `nid`. It is now staff-only. Consider leaving the nid out of the response.
-- **I-39 (low, open)** No staff logout button. `POST /api/staff/logout` exists, but the cookie otherwise lasts 8 hours.
+- **I-39 (fixed, verified)** There was no staff logout button, so the 8-hour cookie could only be cleared through the API. The three dashboard pages (`backend_dashboard.html`, `incoming_reports.html`, `users_dashboard.html`) now have a fixed top-right "Sign out" form that posts to the existing `POST /api/staff/logout`. Verified by the operator in the browser on 2026-12-03: the button works, lands on the staff sign-in form, and opening `/api/backend-dashboard` afterwards returns to the sign-in form. The logout is cookie-only: a token already issued stays valid until it expires (8 hours), because the backend keeps no server-side session list.
 - **I-40 (medium, dev-only)** Staff sign-in uses the dev OTP (see I-27). It needs a real OTP service before deployment.
 - **I-41 (low, open)** Location confidence and search radius are stored but not shown on the SOS screen.
 - **I-42 (low, open)** The SOS request retries once after 500 ms, which can create a duplicate incident if the first request succeeded but its response was lost.
