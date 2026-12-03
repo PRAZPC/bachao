@@ -318,7 +318,11 @@ export class ApiClient {
   /**
    * Upload file with multipart/form-data
    */
-  static async upload<T>(endpoint: string, formData: FormData): Promise<T> {
+  static async upload<T>(
+    endpoint: string,
+    formData: FormData,
+    requestOptions?: RequestOptions,
+  ): Promise<T> {
     const headers = await this.buildHeaders();
     // Remove Content-Type to let browser set it with boundary
     delete (headers as any)['Content-Type'];
@@ -327,7 +331,7 @@ export class ApiClient {
       method: 'POST',
       headers,
       body: formData,
-    });
+    }, 0, requestOptions);
   }
 }
 
