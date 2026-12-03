@@ -28,6 +28,8 @@ Backups: database and file backups exist in `bak/` in the working copy (git-igno
 
 Planned for later: the UI/UX will be redesigned from scratch in a second pass once the functionality works. The current screens are not polished.
 
+SMS gateway: one real text forwarded by an Android phone over the local network was stored as an incident. The text was typed by hand; the SMS fallback inside the app is not verified (I-60).
+
 ## Screen inventory (read from the code on 2026-12-03)
 
 "Verified" means confirmed by the operator in the browser. "No API calls" means none in the lines read plus a grep count; it is not proof for lines that were not read.

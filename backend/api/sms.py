@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from model.sms import SMSPayload
 from services.decoder import decode_sms
+from services.sms_intake import clean_sender, find_repeat, phone_variants, reference_note
 from services.incident_service import IncidentService
 from services.user_service import UserService
 from core.database import get_db
@@ -30,12 +31,27 @@ def sms_ingress(
         logger.warning("SMS ingress: rejected a message that is not a valid emergency SMS (%d characters)", len(payload.body))
         raise HTTPException(status_code=422, detail="Message is not a valid emergency SMS")
     
-    # Check if sender is a registered user
+    # Link a registered user. Only the sender reported by the gateway is trusted for this.
     creator_id = None
-    if payload.sender:
-        user = UserService.get_user_by_phone(payload.sender, db)
-        creator_id = user.id if user else None
-    
+    for number in phone_variants(clean_sender(payload.sender)):
+        user = UserService.get_user_by_phone(number, db)
+        if user:
+            creator_id = user.id
+            break
+
+    # A forwarding app may deliver the same text again: answer with the first incident.
+    sender = clean_sender(payload.sender or incident_data.sender)
+    note = reference_note(payload.body)
+    repeat = find_repeat(db, note, sender, incident_data)
+    if repeat:
+        logger.info("SMS ingress: repeated delivery for incident %s ignored", repeat.external_id)
+        return {
+            "status": "duplicate",
+            "source": "sms",
+            "incident_id": repeat.external_id,
+            "database_id": repeat.id
+        }
+
     # Create incident in database
     incident = IncidentService.create_incident(
         incident_type=incident_data.type,
@@ -43,10 +59,11 @@ def sms_ingress(
         longitude=incident_data.lng,
         source=incident_data.source,
         creator_id=creator_id,
-        sender_phone=payload.sender or incident_data.sender,
+        sender_phone=sender,
+        description=note,
         db=db
     )
-    
+
     # Find nearest guardians
     guardians = GuardianService.find_nearest_guardians(
         incident.latitude, incident.longitude, db=db
