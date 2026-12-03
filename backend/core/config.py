@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     # Shared secret the SMS gateway sends in the X-SMS-Secret header (see core/sms_auth.py)
     SMS_INGRESS_SECRET: str = ""
+    # Include exception type, message and traceback in 500 responses.
+    # Keep False everywhere except short local debugging sessions; debug mode alone does not enable it.
+    EXPOSE_ERROR_DETAILS: bool = False
 
     @property
     def allowed_origins_list(self) -> List[str]:
