@@ -133,10 +133,74 @@ async def get_backend_incidents(
         for incident in incidents
     ]
 
+CERTIFICATE_DIR = "uploads/certificates"
+
+def require_admin(staff):
+    from model.database_models import UserRole
+    if staff.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+def pending_guardian_context(staff, db: Session):
+    """Pending guardian applications, listed for admins only"""
+    from model.database_models import Guardian, UserRole
+    if staff.role != UserRole.ADMIN:
+        return {"can_approve": False, "pending_guardians": []}
+    pending = db.query(Guardian).filter(Guardian.is_approved == False).order_by(Guardian.id).all()
+    return {
+        "can_approve": True,
+        "pending_guardians": [
+            {
+                "id": g.id,
+                "name": g.user.name if g.user else None,
+                "certificate_type": g.certificate_type,
+                "applied": g.created_at.isoformat()[:10] if g.created_at else "",
+            }
+            for g in pending
+        ],
+    }
+
+@router.get("/backend-dashboard/guardian-certificate/{guardian_id}")
+async def get_guardian_certificate(
+    guardian_id: int,
+    db: Session = Depends(get_db),
+    staff = Depends(require_staff)
+):
+    """The certificate photo of a guardian application (admin only)"""
+    import os
+    from fastapi.responses import FileResponse
+    from model.database_models import Guardian
+    require_admin(staff)
+    guardian = db.query(Guardian).filter(Guardian.id == guardian_id).first()
+    if not guardian or not guardian.certificate_photo_path:
+        raise HTTPException(status_code=404, detail="Certificate not found")
+    # Only the file name is used, so a stored path cannot point outside the folder.
+    name = os.path.basename(guardian.certificate_photo_path.replace("\\", "/"))
+    path = os.path.join(CERTIFICATE_DIR, name)
+    if not name or not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Certificate not found")
+    return FileResponse(path)
+
+@router.post("/backend-dashboard/approve-guardian")
+async def approve_guardian_from_dashboard(
+    guardian_id: int = Form(...),
+    db: Session = Depends(get_db),
+    staff = Depends(require_staff)
+):
+    """Approve a guardian application (admin only)"""
+    from fastapi.responses import RedirectResponse
+    from services.guardian_service import GuardianService
+    require_admin(staff)
+    try:
+        GuardianService.approve_guardian(guardian_id, db)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Guardian not found")
+    return RedirectResponse("/api/backend-dashboard/users", status_code=303)
+
 @router.get("/backend-dashboard/users", response_class=HTMLResponse)
 async def get_backend_users(
     request: Request,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    staff = Depends(require_staff)
 ):
     """Get all users for backend dashboard with HTML interface"""
     
@@ -176,7 +240,8 @@ async def get_backend_users(
         "users": users_data,
         "total_users": len(users_data),
         "role_stats": role_stats,
-        "active_emergencies": active_emergencies
+        "active_emergencies": active_emergencies,
+        **pending_guardian_context(staff, db)
     }
     
     return templates.TemplateResponse("users_dashboard.html", {"request": request, **context})
