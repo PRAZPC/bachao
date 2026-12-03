@@ -26,6 +26,8 @@ Note: the app is a UI prototype. "unverified" mostly means "screen exists, not w
 
 Backups: database and file backups exist in `bak/` in the working copy (git-ignored, never committed), for example `bak/post-merge-sanity-check/`. For the current state of master, use `git log origin/master`.
 
+Planned for later: the UI/UX will be redesigned from scratch in a second pass once the functionality works. The current screens are not polished.
+
 ## Screen inventory (read from the code on 2026-12-03)
 
 "Verified" means confirmed by the operator in the browser. "No API calls" means none in the lines read plus a grep count; it is not proof for lines that were not read.
