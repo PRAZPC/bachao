@@ -227,6 +227,7 @@ export class ApiClient {
   static async get<T>(
     endpoint: string,
     params?: Record<string, any>,
+    requestOptions?: RequestOptions,
   ): Promise<T> {
     let url = endpoint;
 
@@ -243,7 +244,7 @@ export class ApiClient {
       }
     }
 
-    return this.request<T>(url, { method: 'GET' });
+    return this.request<T>(url, { method: 'GET' }, 0, requestOptions);
   }
 
   /**
