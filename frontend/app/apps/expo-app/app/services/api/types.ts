@@ -223,6 +223,23 @@ export interface GuardianRespondResult {
     estimated_arrival: number | null;
 }
 
+// GET /guardians/my-alert
+export interface GuardianCurrentAlert {
+    id: number;
+    external_id: string;
+    type: string;
+    latitude: number;
+    longitude: number;
+    creator: string | null;
+    created_at: string;
+    stage: 'ACCEPTED' | 'ARRIVED';
+    estimated_arrival_min: number | null;
+}
+
+export interface GuardianMyAlertResult {
+    alert: GuardianCurrentAlert | null;
+}
+
 // SMS Types
 export interface EmergencySMS {
     id: string;

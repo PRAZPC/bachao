@@ -9,6 +9,7 @@ import type { RequestOptions } from './client';
 import type {
     ActiveIncident,
     Guardian,
+    GuardianMyAlertResult,
     GuardianProfile,
     GuardianRespondResult,
     GuardianResponseType,
@@ -58,6 +59,13 @@ export class GuardiansService {
     }
 
     /**
+     * Apply to become a guardian (multipart: certificate_type and certificate_photo). Sent once.
+     */
+    static async register(form: FormData): Promise<{ guardian_id: number; status: string }> {
+        return ApiClient.upload(API_ENDPOINTS.GUARDIANS.REGISTER, form, { timeoutMs: 30000, retries: 0 });
+    }
+
+    /**
      * Update guardian location
      */
     static async updateLocation(location: UpdateLocationRequest): Promise<Guardian> {
@@ -83,6 +91,16 @@ export class GuardiansService {
      */
     static async getActiveIncidents(): Promise<ActiveIncident[]> {
         return ApiClient.get<ActiveIncident[]>(API_ENDPOINTS.DISPATCHER.ACTIVE, undefined, {
+            timeoutMs: 8000,
+            retries: 0,
+        });
+    }
+
+    /**
+     * The alert this guardian is working on, so it survives a reload.
+     */
+    static async getMyAlert(): Promise<GuardianMyAlertResult> {
+        return ApiClient.get<GuardianMyAlertResult>(API_ENDPOINTS.GUARDIANS.MY_ALERT, undefined, {
             timeoutMs: 8000,
             retries: 0,
         });

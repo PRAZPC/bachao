@@ -12,7 +12,6 @@ from core.auth import get_current_user
 from model.database_models import User, UserRole
 import os
 import uuid
-import shutil
 
 router = APIRouter()
 
@@ -20,16 +19,21 @@ router = APIRouter()
 CERT_UPLOAD_DIR = "uploads/certificates"
 os.makedirs(CERT_UPLOAD_DIR, exist_ok=True)
 
-async def save_certificate_file(file: UploadFile) -> str:
-    """Save uploaded certificate file"""
-    file_extension = file.filename.split('.')[-1] if '.' in file.filename else ''
-    unique_filename = f"{uuid.uuid4()}.{file_extension}"
-    file_path = os.path.join(CERT_UPLOAD_DIR, unique_filename)
-    
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-    
-    return file_path
+MAX_CERTIFICATE_BYTES = 5 * 1024 * 1024
+MAX_CERTIFICATE_TYPE_LENGTH = 50
+IMAGE_SIGNATURES = ((b"\xff\xd8\xff", "jpg"), (b"\x89PNG\r\n\x1a\n", "png"))
+
+async def read_certificate_image(file: UploadFile):
+    """Return (bytes, extension) for a JPEG or PNG within the size limit, otherwise raise 400"""
+    if file.content_type not in ("image/jpeg", "image/png", "image/jpg"):
+        raise HTTPException(status_code=400, detail="Certificate photo must be a JPEG or PNG image")
+    data = await file.read(MAX_CERTIFICATE_BYTES + 1)
+    if len(data) > MAX_CERTIFICATE_BYTES:
+        raise HTTPException(status_code=400, detail="Certificate photo must be 5 MB or smaller")
+    for signature, extension in IMAGE_SIGNATURES:
+        if data.startswith(signature):
+            return data, extension
+    raise HTTPException(status_code=400, detail="Certificate photo must be a JPEG or PNG image")
 
 @router.post('/register')
 async def register_guardian(
@@ -38,40 +42,41 @@ async def register_guardian(
         current_user: User = Depends(get_current_user),
         db: Session = Depends(get_db)
 ):
-    """Register user as a guardian (requires completed user registration)"""
-    
-    # Validate file type
-    allowed_types = ["image/jpeg", "image/png", "image/jpg"]
-    if certificate_photo.content_type not in allowed_types:
-        raise HTTPException(
-            status_code=400,
-            detail="Certificate photo must be a JPEG or PNG image"
-        )
-    
+    """Apply to become a guardian (requires completed user registration)"""
+    certificate_type = certificate_type.strip()
+    if not certificate_type or len(certificate_type) > MAX_CERTIFICATE_TYPE_LENGTH:
+        raise HTTPException(status_code=400, detail="Certificate type must be 1 to 50 characters")
+    if GuardianService.get_guardian_by_user_id(current_user.id, db):
+        raise HTTPException(status_code=400, detail="User is already a guardian")
+
+    data, extension = await read_certificate_image(certificate_photo)
+    certificate_path = os.path.join(CERT_UPLOAD_DIR, f"{uuid.uuid4()}.{extension}")
+    saved = False
     try:
-        # Save certificate file
-        certificate_path = await save_certificate_file(certificate_photo)
-        
-        # Create guardian profile
+        with open(certificate_path, "wb") as buffer:
+            buffer.write(data)
         guardian = GuardianService.create_guardian(
             user_id=current_user.id,
             certificate_type=certificate_type,
             certificate_photo_path=certificate_path,
             db=db
         )
-        
+        saved = True
         return {
             "message": "Guardian registration submitted successfully",
             "guardian_id": guardian.id,
             "status": "pending_approval",
             "certificate_type": guardian.certificate_type
         }
-        
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception:
         logging.getLogger("bachao.api").exception("Unhandled error during guardian registration")
         raise HTTPException(status_code=500, detail="Internal server error")
+    finally:
+        # No application, no stored file.
+        if not saved and os.path.exists(certificate_path):
+            os.remove(certificate_path)
 
 @router.get('/profile')
 async def get_guardian_profile(
@@ -92,6 +97,36 @@ async def get_guardian_profile(
         "total_responses": guardian.total_responses,
         "successful_responses": guardian.successful_responses,
         "created_at": guardian.created_at.isoformat()
+    }
+
+@router.get('/my-alert')
+def get_my_alert(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """The alert the signed-in guardian is working on, or null"""
+    guardian = GuardianService.get_guardian_by_user_id(current_user.id, db)
+    if not guardian:
+        raise HTTPException(status_code=403, detail="User is not a registered guardian")
+    if not guardian.is_approved:
+        raise HTTPException(status_code=403, detail="Guardian not approved yet")
+
+    current = GuardianResponseService.get_current_alert(guardian.id, db)
+    if current is None:
+        return {"alert": None}
+    incident, stage, estimated_arrival = current
+    return {
+        "alert": {
+            "id": incident.id,
+            "external_id": incident.external_id,
+            "type": incident.type.value,
+            "latitude": incident.latitude,
+            "longitude": incident.longitude,
+            "creator": incident.creator.name if incident.creator else None,
+            "created_at": incident.created_at.isoformat(),
+            "stage": stage,
+            "estimated_arrival_min": estimated_arrival,
+        }
     }
 
 @router.post('/respond/{incident_id}')

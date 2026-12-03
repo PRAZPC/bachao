@@ -17,17 +17,19 @@ import { GuardiansService } from '../services/api/guardians.service';
 import type { ActiveIncident, GuardianProfile } from '../services/api/types';
 import { LocationService } from '../services/locationService';
 import {
+  createActionClock,
   describeRespondError,
   distanceKm,
   minutesAgo,
   parseArrivalMinutes,
   sortIncidents,
   startRepeating,
+  toMyAlert,
 } from '../services/guardianIncidents';
+import type { MyAlert } from '../services/guardianIncidents';
 
 type Gate = 'loading' | 'guardian' | 'not_guardian' | 'error';
 type Notice = { kind: 'ok' | 'error'; text: string } | null;
-type MyAlert = { id: number; type: string; stage: 'ACCEPTED' | 'ARRIVED' };
 
 export default function GuardianIncidentsScreen() {
   const router = useRouter();
@@ -41,6 +43,7 @@ export default function GuardianIncidentsScreen() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
+  const [actions] = useState(createActionClock);
 
   const loadProfile = useCallback(async () => {
     setGate('loading');
@@ -61,15 +64,22 @@ export default function GuardianIncidentsScreen() {
   useEffect(() => {
     if (!approved) return undefined;
     return startRepeating(async () => {
+      const stillCurrent = actions.snapshot();
+      try {
+        const mine = await GuardiansService.getMyAlert();
+        if (stillCurrent()) setMyAlert(toMyAlert(mine));
+      } catch {
+        // keep what is on screen; the next check tries again
+      }
       try {
         const list = await GuardiansService.getActiveIncidents();
-        setIncidents(Array.isArray(list) ? list : []);
+        if (stillCurrent()) setIncidents(Array.isArray(list) ? list : []);
         setListFailed(false);
       } catch {
         setListFailed(true);
       }
     });
-  }, [approved]);
+  }, [approved, actions]);
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
@@ -129,6 +139,7 @@ export default function GuardianIncidentsScreen() {
     }
     setBusy(true);
     setNotice(null);
+    actions.begin();
     try {
       await GuardiansService.respond(incident.id, type, eta);
       if (type === 'ACCEPTED') {
@@ -146,6 +157,7 @@ export default function GuardianIncidentsScreen() {
       }
       setNotice({ kind: 'error', text: describeRespondError(e) });
     } finally {
+      actions.end();
       setBusy(false);
     }
   };
@@ -154,6 +166,7 @@ export default function GuardianIncidentsScreen() {
     if (busy || !myAlert) return;
     setBusy(true);
     setNotice(null);
+    actions.begin();
     try {
       await GuardiansService.respond(myAlert.id, type);
       if (type === 'ARRIVED') {
@@ -168,6 +181,7 @@ export default function GuardianIncidentsScreen() {
       if (e?.statusCode === 409 || e?.statusCode === 404) setMyAlert(null);
       setNotice({ kind: 'error', text: describeRespondError(e) });
     } finally {
+      actions.end();
       setBusy(false);
     }
   };
@@ -239,8 +253,7 @@ export default function GuardianIncidentsScreen() {
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Your alert: {myAlert.type}</Text>
               <Text style={styles.muted}>
-                {myAlert.stage === 'ACCEPTED' ? 'On your way.' : 'You have arrived.'} Keep this screen open: it is
-                not saved if you reload.
+                {myAlert.stage === 'ACCEPTED' ? 'On your way.' : 'You have arrived.'}
               </Text>
               <View style={styles.row}>
                 {myAlert.stage === 'ACCEPTED' && (

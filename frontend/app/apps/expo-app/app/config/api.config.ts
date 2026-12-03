@@ -68,6 +68,7 @@ export const API_ENDPOINTS = {
     PROFILE: '/guardians/profile',
     RESPOND: (incidentId: number) => `/guardians/respond/${incidentId}`,
     AVAILABILITY: '/guardians/availability',
+    MY_ALERT: '/guardians/my-alert',
   },
 
   // SMS

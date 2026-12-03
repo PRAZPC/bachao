@@ -13,7 +13,7 @@
 | Online SOS (at /sos-preview) | verified | operator-confirmed on merged master (2026-12-03): POST /api/sos returned 200 from localhost:8081; the incident stored source APP, type ACCIDENT, accuracy 103 m, confidence approximate, radius 191 m; the test incident was deleted afterwards. The Home SOS flow is a fake prototype (I-30) |
 | Offline SMS screens | unverified | see I-04, I-07 |
 | SMS gateway to /api/sms/ingress | not started | backend/services/sms-ingest/main.py is a one-line comment (placeholder); the ingress route and decoder exist; see I-06 |
-| Guardian network | partial | guardian alerts screen: accept, arrived and completed verified in the browser; decline and location sharing not verified (I-56, I-58); the rest is unverified |
+| Guardian network | partial | guardian alerts screen: accept, arrived, completed and keeping the alert after a reload verified in the browser; decline and location sharing not verified (I-56, I-58); the rest is unverified |
 | Live tracking | partial | |
 | Backend dashboard staff sign-in | verified | operator-confirmed on merged master; the log shows an unauthenticated request answered 303 to /api/staff/login and 200 after sign-in with the dev OTP (d80563b). Figures on the page are hard-coded (I-37) |
 | Backend dashboard sign-out | verified | operator-confirmed (2026-12-03): the Sign out button on the dashboard pages clears the cookie and returns to the sign-in form; the dashboard then asks for sign-in again (I-39) |
@@ -37,7 +37,8 @@ Planned for later: the UI/UX will be redesigned from scratch in a second pass on
 | `(auth)/sign-up`, `otp-verify`, `document-upload` | phone, OTP, photos, login or register | real, verified | nothing now |
 | `(auth)/user-type-select` | picks citizen, guardian, volunteer or organization; only navigates | prototype | pass the choice on to the backend |
 | `(profile-forms)/civilian` | submits through `RegistrationDraft` (step 2 and 3) | real, verified | nothing now |
-| `(profile-forms)/guardian`, `volunteer-kyc`, `organization` | `handleSubmit` only navigates; no API call | prototype | guardian: `POST /guardians/register`; volunteer and organization: no backend route found |
+| `(profile-forms)/guardian` | creates the account during sign-up, then sends `POST /guardians/register` with a certificate photo | sign-up, application and approval verified in the browser | I-59 |
+| `(profile-forms)/volunteer-kyc`, `organization` | `handleSubmit` only navigates; no API call | prototype | no backend route found |
 | `application-submitted`, `v-application-submitted`, `contact-soon` | static confirmation screens | prototype | follow the forms above |
 | `(online)/home` | map, location, emergency cards; Quick SOS and the sub-type cards both open `sos-preview` | card taps verified (76c8f53) | nothing for SOS entry; the map and search are not covered |
 | `(online)/sub-emergency` | both handlers open `sos-preview`; no `router.push` to this screen found | probably unreachable | wire it in or retire it |
@@ -45,13 +46,13 @@ Planned for later: the UI/UX will be redesigned from scratch in a second pass on
 | `(offline)/sos-preview` | location, online `POST /sos`, SMS fallback through an `sms:` link | online path verified; SMS fallback not verified | lines 135-235 and 320 onward not read yet |
 | `(offline)/services` | emergency number list and dialer (`Linking`) | works locally, not verified | not read in detail |
 | `(online)/guardian_acceptance` | hard-coded guardians, timers, no API | fake | real guardian response flow |
-| `(online)/guardian-incidents` | guardian profile check, open alerts every 10 s, accept or decline, arrived, completed, availability, share location; Home shows an Alerts button only for guardians | accept, arrived and completed verified; decline and location sharing not verified | location check on Android; I-58 |
+| `(online)/guardian-incidents` | guardian profile check, open alerts every 10 s, accept or decline, arrived, completed, availability, share location; Home shows an Alerts button only for guardians | accept, arrived, completed and reload verified; decline and location sharing not verified | location check on Android; I-58 |
 | `(online)/profile` | static mock; only Log out is real (I-23) | mock | real profile data |
 | `(app)/(main)/settings/*`, `(app)/auth/*` | template leftovers, no API use | unreachable or unknown | keep or delete (I-09, I-28) |
 | Backend dashboard (HTML) | staff sign-in and sign-out | real, verified | hard-coded figures (I-37); assign-guardian routes untested |
 
 Frontend endpoints in `config/api.config.ts` with no matching backend route (compared by name only):
 - SOS: only `POST /sos` exists on the backend; get, location and cancel do not.
-- Guardians: the list route and `/{id}/approve` do not exist (the backend has `register`, `profile`, `respond/{id}`, `location`, `availability`, `pending`, `approve/{id}`).
+- Guardians: the list route and `/{id}/approve` do not exist (the backend has `register`, `profile`, `respond/{id}`, `location`, `availability`, `my-alert`, `pending`, `approve/{id}`).
 - SMS: only `/sms/ingress` exists; `/sms/emergency` is stale.
 - Auth: `/users/register`, `/users/verify-otp` and `/users/refresh` are stale.

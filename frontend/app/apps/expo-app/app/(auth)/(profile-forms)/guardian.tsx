@@ -12,19 +12,23 @@ import {
   Modal,
   FlatList,
   TextInput,
+  Image,
 } from 'react-native';
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from 'react-native-responsive-screen';
 import { useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../../config/colors';
+import { submitGuardianApplication } from '../../services/guardianApplication';
 
 const GuardianApplicationScreen = () => {
   const router = useRouter();
 const [formData, setFormData] = useState({
   fullName: '',
+  age: '',
   email: '',
   serviceType: '',
   organization: '', 
@@ -32,6 +36,18 @@ const [formData, setFormData] = useState({
   shiftPreference: '',
   specialization: '',
 });
+  const [certificateUri, setCertificateUri] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  const pickCertificate = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.8 });
+      if (!result.canceled) setCertificateUri(result.assets[0].uri);
+    } catch {
+      setError('Could not open the photo library.');
+    }
+  };
 
 
 const [dropdownVisible, setDropdownVisible] = useState(false);
@@ -108,9 +124,30 @@ const getDropdownTitle = () => {
   return 'Select';
 };
 
-  const handleSubmit = () => {
-    // Submit application and navigate to main
-    router.push('/(auth)/(profile-forms)/application-submitted');
+  const handleSubmit = async () => {
+    if (submitting || !certificateUri) return;
+    const age = Number(formData.age);
+    if (!Number.isInteger(age) || age < 1 || age > 120) {
+      setError('Enter your age in whole years.');
+      return;
+    }
+    setSubmitting(true);
+    setError('');
+    try {
+      await submitGuardianApplication({
+        name: formData.fullName,
+        email: formData.email,
+        age,
+        certificateType: formData.serviceType,
+        photoUri: certificateUri,
+      });
+      router.replace('/(auth)/(profile-forms)/application-submitted');
+    } catch (e: any) {
+      const detail = e?.data?.detail;
+      setError(typeof detail === 'string' ? detail : e?.message || 'Could not send your application.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const isFormValid = () => {
@@ -118,7 +155,9 @@ const getDropdownTitle = () => {
            formData.email && 
            formData.serviceType && 
            formData.organization && 
-           formData.zoneRegion;
+           formData.zoneRegion &&
+           formData.age &&
+           certificateUri;
   };
 
   return (
@@ -174,6 +213,21 @@ const getDropdownTitle = () => {
                 placeholderTextColor={Colors.textTertiary}
                 value={formData.fullName}
                 onChangeText={(text) => handleInputChange('fullName', text)}
+              />
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>
+                Age <Text style={styles.requiredStar}>*</Text>
+              </Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. 28"
+                placeholderTextColor={Colors.textTertiary}
+                keyboardType="number-pad"
+                maxLength={3}
+                value={formData.age}
+                onChangeText={(text) => handleInputChange('age', text)}
               />
             </View>
 
@@ -275,6 +329,18 @@ const getDropdownTitle = () => {
             </View>
           </View>
 
+          {/* Certificate */}
+          <View style={styles.section}>
+            <Text style={styles.inputLabel}>
+              Certificate photo (JPEG or PNG, up to 5 MB) <Text style={styles.requiredStar}>*</Text>
+            </Text>
+            <TouchableOpacity style={styles.dropdownContainer} onPress={pickCertificate} activeOpacity={0.7}>
+              <Text style={styles.dropdownText}>{certificateUri ? 'Change photo' : 'Choose photo'}</Text>
+              <MaterialIcons name="cloud-upload" size={wp('5%')} color={Colors.textSecondary} />
+            </TouchableOpacity>
+            {certificateUri && <Image source={{ uri: certificateUri }} style={styles.certificatePreview} />}
+          </View>
+
           {/* Logistics (Optional) */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
@@ -334,6 +400,8 @@ const getDropdownTitle = () => {
 
         {/* Sticky Bottom Action Area */}
         <View style={styles.bottomActionArea}>
+          {!!error && <Text style={styles.errorText}>{error}</Text>}
+
           {/* Submit Application Button */}
           <TouchableOpacity
             style={[
@@ -341,10 +409,10 @@ const getDropdownTitle = () => {
               !isFormValid() && styles.submitButtonDisabled,
             ]}
             onPress={handleSubmit}
-            disabled={!isFormValid()}
+            disabled={!isFormValid() || submitting}
             activeOpacity={0.95}
           >
-            <Text style={styles.submitButtonText}>Submit Application</Text>
+            <Text style={styles.submitButtonText}>{submitting ? 'Sending...' : 'Submit Application'}</Text>
             <MaterialIcons
               name="arrow-forward"
               size={wp('5%')}
@@ -561,6 +629,18 @@ const styles = StyleSheet.create({
   boldText: {
     fontFamily: 'PublicSans_700Bold',
     color: Colors.textPrimary,
+  },
+  certificatePreview: {
+    width: '100%',
+    height: hp('20%'),
+    borderRadius: wp('3%'),
+    marginTop: hp('1%'),
+  },
+  errorText: {
+    fontFamily: 'PublicSans_500Medium',
+    fontSize: wp('3.5%'),
+    color: Colors.accentRed,
+    marginBottom: hp('1%'),
   },
   bottomSpacer: {
     height: hp('2%'),

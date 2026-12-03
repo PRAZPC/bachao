@@ -24,7 +24,7 @@ const draft: Draft = {
   userPhotoUri: null,
 };
 
-async function appendImage(
+export async function appendImage(
   form: FormData,
   field: string,
   uri: string,
@@ -51,6 +51,10 @@ const RegistrationDraft = {
   setPhotos(photos: { citizenship: string | null; userPhoto: string | null }) {
     draft.citizenshipUri = photos.citizenship;
     draft.userPhotoUri = photos.userPhoto;
+  },
+
+  hasSession() {
+    return !!draft.sessionId;
   },
 
   async submit(profile: { name: string; age: number; email: string }) {

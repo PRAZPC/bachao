@@ -147,6 +147,27 @@
                     {% endfor %}
                 </div>
 
+                {% if can_approve %}
+                <!-- Pending guardian applications -->
+                <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-8 p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Pending guardian applications ({{ pending_guardians|length }})</h2>
+                    {% for g in pending_guardians %}
+                    <div class="flex items-center justify-between border-t border-gray-100 py-3">
+                        <div class="text-sm text-gray-900">{{ g.name or 'No name' }} - {{ g.certificate_type }} <span class="text-gray-500">{{ g.applied }}</span></div>
+                        <div class="flex items-center space-x-3">
+                            <a href="/api/backend-dashboard/guardian-certificate/{{ g.id }}" target="_blank" rel="noopener" class="text-sm text-blue-600 hover:underline">View certificate</a>
+                            <form method="post" action="/api/backend-dashboard/approve-guardian" style="margin:0">
+                                <input type="hidden" name="guardian_id" value="{{ g.id }}">
+                                <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-green-700">Approve</button>
+                            </form>
+                        </div>
+                    </div>
+                    {% else %}
+                    <p class="text-sm text-gray-500">No applications waiting.</p>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
                 <!-- Users Table -->
                 <div class="bg-white rounded-lg shadow-sm border border-gray-200">
                     <div class="px-6 py-4 border-b border-gray-200">
