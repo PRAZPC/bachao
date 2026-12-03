@@ -42,6 +42,8 @@
     </style>
 </head>
 <body class="bg-gray-50">
+    <!-- Staff sign-out: posts to the logout route, which clears the session cookie -->
+    <form method="post" action="/api/staff/logout" style="position:fixed;top:12px;right:16px;z-index:40;margin:0"><button type="submit" class="text-sm px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 card-shadow"><i class="fas fa-right-from-bracket"></i> Sign out</button></form>
     <!-- Header -->
     <div class="bg-white shadow-sm border-b border-gray-200">
         <div class="max-w-7xl mx-auto px-6 py-4">
