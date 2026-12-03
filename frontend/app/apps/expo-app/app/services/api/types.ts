@@ -25,6 +25,10 @@ export interface User {
     id: number;
     phone: string;
     full_name?: string;
+    // Fields the backend actually returns from /users/profile
+    name?: string;
+    phone_number?: string;
+    age?: number;
     email?: string;
     role: 'citizen' | 'guardian' | 'dispatcher' | 'admin';
     is_verified: boolean;
