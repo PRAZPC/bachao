@@ -54,12 +54,14 @@ def startup_event():
 
 # Register middleware in reverse order (last added executes first)
 # Error handler should catch errors from all other middleware
-app.add_middleware(ErrorHandlerMiddleware, debug=settings.debug)
+# Error detail in responses is controlled by its own flag, never by debug mode.
+app.add_middleware(ErrorHandlerMiddleware, debug=settings.EXPOSE_ERROR_DETAILS)
 
-# CORS middleware - Allow all origins in development
+# CORS middleware - only the origins in ALLOWED_ORIGINS (plus local dev origins while debug is on).
+# Never use a wildcard or a catch-all regex together with credentials.
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex="https?://.*",  # Allow any http/https origin using regex
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

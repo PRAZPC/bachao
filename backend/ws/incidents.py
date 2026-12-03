@@ -2,6 +2,7 @@ import logging
 from typing import List
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from core.ws_auth import authenticate_websocket, staff_roles
 
 logger = logging.getLogger("bachao.ws")
 
@@ -14,6 +15,10 @@ class ConnectionManager:
 
     async def connect(self, websocket: WebSocket):
         await websocket.accept()
+        self.active_connections.append(websocket)
+
+    def add(self, websocket: WebSocket):
+        # Called only after the client has been authenticated.
         self.active_connections.append(websocket)
 
     def disconnect(self, websocket: WebSocket):
@@ -40,7 +45,10 @@ manager = ConnectionManager()
 
 @router.websocket("/incidents")
 async def incidents_ws(websocket: WebSocket):
-    await manager.connect(websocket)
+    # Staff only. Token via ?token=... or a first auth message (see core/ws_auth.py).
+    if await authenticate_websocket(websocket, staff_roles()) is None:
+        return
+    manager.add(websocket)
     try:
         while True:
             await websocket.receive_text()  # keep alive

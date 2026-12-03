@@ -147,20 +147,10 @@ def decode_sms(body: str, source: str = "SMS") -> Incident:
     """
     try:
 
-        print("=" * 60)
-        print("SMS DECODER - INCOMING MESSAGE")
-        print("=" * 60)
-        print(f"RAW MESSAGE BODY:\n{repr(body)}")
-        print(f"RAW MESSAGE (readable):\n{body}")
-        print("-" * 40)
         
 
         cleaned_body, sender = extract_sender_info(body)
         
-        print(f"EXTRACTED SENDER: {sender}")
-        print(f"CLEANED BODY: {repr(cleaned_body)}")
-        print(f"CLEANED BODY (readable): {cleaned_body}")
-        print("-" * 40)
         
 
         cleaned_body = cleaned_body.strip().upper()
@@ -168,13 +158,8 @@ def decode_sms(body: str, source: str = "SMS") -> Incident:
 
         parts = cleaned_body.split("-")
         
-        print(f"MESSAGE PARTS: {parts}")
 
         if len(parts) < 3 or parts[0] not in ["SOS", "SMS"]:
-            print(f"VALIDATION FAILED: Invalid format")
-            print(f"   Expected: SOS-TYPE-GEOHASH-ID or SMS-TYPE-GEOHASH-ID")
-            print(f"   Got: {cleaned_body}")
-            print("=" * 60)
             raise SMSDecodeError(f"Invalid emergency format. Expected: SOS-TYPE-GEOHASH-ID or SMS-TYPE-GEOHASH-ID, got: {cleaned_body}")
         
         # Extract components
@@ -183,33 +168,18 @@ def decode_sms(body: str, source: str = "SMS") -> Incident:
         geohash = parts[2]
         incident_id = parts[3] if len(parts) > 3 else None
         
-        print(f"PARSED COMPONENTS:")
-        print(f"   Prefix: {prefix}")
-        print(f"   Emergency Code: {emergency_code}")
-        print(f"   Geohash: {geohash}")
-        print(f"   Incident ID: {incident_id}")
         
         # Validate emergency type
         if emergency_code not in TYPE_MAP:
-            print(f" VALIDATION FAILED: Unknown emergency type '{emergency_code}'")
-            print(f"   Valid types: {list(TYPE_MAP.keys())}")
-            print("=" * 60)
             raise SMSDecodeError(f"Unknown emergency type: {emergency_code}. Valid types: {list(TYPE_MAP.keys())}")
         
         # Validate geohash (basic check)
         if not geohash or len(geohash) < 3:
-            print(f"VALIDATION FAILED: Invalid geohash '{geohash}'")
-            print("=" * 60)
             raise SMSDecodeError(f"Invalid geohash: {geohash}")
         
 
         lat, lng = decode_geohash(geohash)
         
-        print(f"PARSING SUCCESSFUL:")
-        print(f"   Type: {TYPE_MAP[emergency_code]}")
-        print(f"   Coordinates: ({lat}, {lng})")
-        print(f"   Sender: {sender}")
-        print("=" * 60)
         
 
         incident = Incident(
@@ -220,8 +190,6 @@ def decode_sms(body: str, source: str = "SMS") -> Incident:
             sender=sender  # Include sender info if available
         )
         
-        print(f"INCIDENT CREATED: {incident.id}")
-        print("=" * 60)
         
         return incident
         

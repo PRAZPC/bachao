@@ -48,8 +48,17 @@ def list_active_incidents(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Get active incidents"""
-    incidents = IncidentService.get_active_incidents(db)
+    """Get active incidents (requires authentication)"""
+    # Same visibility rules as /incidents, limited to active incidents.
+    if current_user.role in [UserRole.DISPATCHER, UserRole.ADMIN, UserRole.GUARDIAN]:
+        incidents = IncidentService.get_active_incidents(db)
+    else:
+        # Regular users only see their own incidents that are still active
+        active_ids = {i.id for i in IncidentService.get_active_incidents(db)}
+        incidents = [
+            i for i in IncidentService.get_incidents_for_user(current_user.id, db)
+            if i.id in active_ids
+        ]
     
     return [
         {

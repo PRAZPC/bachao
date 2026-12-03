@@ -2,6 +2,15 @@ from pydantic_settings import BaseSettings
 from typing import List
 
 
+# Browser origins that are always allowed while debug is on (local development only).
+DEV_ORIGINS = [
+    "http://localhost:8081",
+    "http://127.0.0.1:8081",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+]
+
+
 class Settings(BaseSettings):
     API_PREFIX: str = "/api"
     debug: bool = False
@@ -13,10 +22,27 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "your-secret-key-change-in-production"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    # Shared secret the SMS gateway sends in the X-SMS-Secret header (see core/sms_auth.py)
+    SMS_INGRESS_SECRET: str = ""
+    # Include exception type, message and traceback in 500 responses.
+    # Keep False everywhere except short local debugging sessions; debug mode alone does not enable it.
+    EXPOSE_ERROR_DETAILS: bool = False
 
     @property
     def allowed_origins_list(self) -> List[str]:
-        return self.ALLOWED_ORIGINS.split(",") if self.ALLOWED_ORIGINS else []
+        # Whitespace trimmed; empty entries and the wildcard are dropped
+        # (a wildcard must never be combined with credentials).
+        items = [o.strip().rstrip("/") for o in (self.ALLOWED_ORIGINS or "").split(",")]
+        return [o for o in items if o and o != "*"]
+
+    @property
+    def cors_origins(self) -> List[str]:
+        origins = list(self.allowed_origins_list)
+        if self.debug:
+            for dev in DEV_ORIGINS:
+                if dev not in origins:
+                    origins.append(dev)
+        return origins
 
     model_config = {
         "env_file": ".env",
