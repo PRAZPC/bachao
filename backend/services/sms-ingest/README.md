@@ -12,3 +12,11 @@ The gateway is an Android phone with a SIM that forwards each SOS text to the ba
   Without it the app falls back to the placeholder `0000`.
 - Test without a phone (from `backend/`): `./venv/bin/python services/sms-ingest/send_test_sms.py --dry-run`.
   Without `--dry-run` it creates a real incident.
+
+### Tested setup
+
+- App: "Incoming SMS to URL forwarder" (open source, F-Droid or GitHub releases).
+- Rule: sender `*`, text filter `(?i)^\s*(SMS|SOS)-`, local network mode on.
+- JSON template: `{"sender":"%from%","body":"%text%"}`; header `X-SMS-Secret`.
+- Backend in WSL: the phone reached it through a temporary Windows port proxy and firewall rule on port 8000.
+  Remove both after testing: the development login codes are reachable while the port is open.
