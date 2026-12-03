@@ -23,4 +23,31 @@
 
 Note: the app is a UI prototype. "unverified" mostly means "screen exists, not wired to the backend yet".
 
-Backups: database and file backups exist in `bak/` in the working copy (git-ignored, never committed), for example `bak/post-merge-sanity-check/`. origin/master is at 10a705e after PRs #4, #5 and #6.
+Backups: database and file backups exist in `bak/` in the working copy (git-ignored, never committed), for example `bak/post-merge-sanity-check/`. For the current state of master, use `git log origin/master`.
+
+## Screen inventory (read from the code on 2026-12-03)
+
+"Verified" means confirmed by the operator in the browser. "No API calls" means none in the lines read plus a grep count; it is not proof for lines that were not read.
+
+| Screen | What it does | Status | What it needs |
+|---|---|---|---|
+| `(auth)/sign-up`, `otp-verify`, `document-upload` | phone, OTP, photos, login or register | real, verified | nothing now |
+| `(auth)/user-type-select` | picks citizen, guardian, volunteer or organization; only navigates | prototype | pass the choice on to the backend |
+| `(profile-forms)/civilian` | submits through `RegistrationDraft` (step 2 and 3) | real, verified | nothing now |
+| `(profile-forms)/guardian`, `volunteer-kyc`, `organization` | `handleSubmit` only navigates; no API call | prototype | guardian: `POST /guardians/register`; volunteer and organization: no backend route found |
+| `application-submitted`, `v-application-submitted`, `contact-soon` | static confirmation screens | prototype | follow the forms above |
+| `(online)/home` | map, location, emergency cards; Quick SOS opens `sos-preview` (sub-type `general`); a sub-type card opens the fake `guardian_acceptance` | half-wired | send the card tap to `sos-preview` |
+| `(online)/sub-emergency` | both handlers open `sos-preview`; no `router.push` to this screen found | probably unreachable | wire it in or retire it |
+| `(offline)/emergency-type`, `(offline)/sub-emergency` | pickers; the SOS button on the sub-emergency screen passes no type, so it defaults to medical/accident | half-wired | pass the type on the SOS button |
+| `(offline)/sos-preview` | location, online `POST /sos`, SMS fallback through an `sms:` link | online path verified; SMS fallback not verified | lines 135-235 and 320 onward not read yet |
+| `(offline)/services` | emergency number list and dialer (`Linking`) | works locally, not verified | not read in detail |
+| `(online)/guardian_acceptance` | hard-coded guardians, timers, no API | fake | real guardian response flow |
+| `(online)/profile` | static mock; only Log out is real (I-23) | mock | real profile data |
+| `(app)/(main)/settings/*`, `(app)/auth/*` | template leftovers, no API use | unreachable or unknown | keep or delete (I-09, I-28) |
+| Backend dashboard (HTML) | staff sign-in and sign-out | real, verified | hard-coded figures (I-37); assign-guardian routes untested |
+
+Frontend endpoints in `config/api.config.ts` with no matching backend route (compared by name only):
+- SOS: only `POST /sos` exists on the backend; get, location and cancel do not.
+- Guardians: the list route and `/{id}/approve` do not exist (the backend has `register`, `profile`, `respond/{id}`, `location`, `availability`, `pending`, `approve/{id}`).
+- SMS: only `/sms/ingress` exists; `/sms/emergency` is stale.
+- Auth: `/users/register`, `/users/verify-otp` and `/users/refresh` are stale.
