@@ -30,14 +30,11 @@ class GuardianService:
             user_id=user_id,
             certificate_type=certificate_type,
             certificate_photo_path=certificate_photo_path,
-            is_available=True,
+            is_available=False,
             is_approved=False  # Requires admin approval
         )
         
         db.add(guardian)
-        
-        # Update user role to guardian
-        user.role = UserRole.GUARDIAN
         
         db.commit()
         db.refresh(guardian)
@@ -159,6 +156,9 @@ class GuardianService:
             raise ValueError("Guardian not found")
         
         guardian.is_approved = True
+        # The role comes with approval; staff roles are left as they are.
+        if guardian.user and guardian.user.role == UserRole.USER:
+            guardian.user.role = UserRole.GUARDIAN
         
         db.commit()
         db.refresh(guardian)
