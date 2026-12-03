@@ -1,10 +1,43 @@
 /**
  * Logic for the guardian alerts screen, kept apart from the screen so it can be tested.
  */
-import type { ActiveIncident } from './api/types';
+import type { ActiveIncident, GuardianMyAlertResult } from './api/types';
 
 export const GUARDIAN_LIST_INTERVAL_MS = 10000;
 export const MAX_ARRIVAL_MINUTES = 1440;
+
+export type MyAlert = { id: number; type: string; stage: 'ACCEPTED' | 'ARRIVED' };
+
+/** The server's answer about the current alert, in the shape the screen keeps. */
+export function toMyAlert(result: GuardianMyAlertResult | null | undefined): MyAlert | null {
+  const a = result?.alert;
+  if (!a) return null;
+  return { id: a.id, type: a.type, stage: a.stage === 'ARRIVED' ? 'ARRIVED' : 'ACCEPTED' };
+}
+
+/**
+ * Tells a background check whether its answer is still safe to show.
+ * snapshot() is taken before the check; the function it returns is false if an action
+ * was running then, is running now, or happened in between.
+ */
+export function createActionClock() {
+  let version = 0;
+  let running = 0;
+  return {
+    begin() {
+      running += 1;
+      version += 1;
+    },
+    end() {
+      running -= 1;
+      version += 1;
+    },
+    snapshot(): () => boolean {
+      const seen = version;
+      return () => running === 0 && version === seen;
+    },
+  };
+}
 
 /** Whole minutes from 0 to 1440, or null when the text is not that. */
 export function parseArrivalMinutes(text: string): number | null {

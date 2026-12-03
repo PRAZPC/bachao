@@ -9,6 +9,7 @@ import type { RequestOptions } from './client';
 import type {
     ActiveIncident,
     Guardian,
+    GuardianMyAlertResult,
     GuardianProfile,
     GuardianRespondResult,
     GuardianResponseType,
@@ -83,6 +84,16 @@ export class GuardiansService {
      */
     static async getActiveIncidents(): Promise<ActiveIncident[]> {
         return ApiClient.get<ActiveIncident[]>(API_ENDPOINTS.DISPATCHER.ACTIVE, undefined, {
+            timeoutMs: 8000,
+            retries: 0,
+        });
+    }
+
+    /**
+     * The alert this guardian is working on, so it survives a reload.
+     */
+    static async getMyAlert(): Promise<GuardianMyAlertResult> {
+        return ApiClient.get<GuardianMyAlertResult>(API_ENDPOINTS.GUARDIANS.MY_ALERT, undefined, {
             timeoutMs: 8000,
             retries: 0,
         });
