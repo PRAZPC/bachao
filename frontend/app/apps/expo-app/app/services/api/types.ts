@@ -151,6 +151,23 @@ export interface CreateSOSResponse {
     guardians_notified: number;
 }
 
+// What GET /sos/{reference}/status answers with. The guardian is null until one accepts.
+export interface SOSStatusGuardian {
+    name: string | null;
+    certificate_type: string | null;
+    stage: string | null;
+    estimated_arrival_min: number | null;
+}
+
+export interface SOSStatusResponse {
+    reference: string;
+    type: string;
+    status: string;
+    created_at: string | null;
+    updated_at: string | null;
+    guardian: SOSStatusGuardian | null;
+}
+
 export interface UpdateLocationRequest {
     location: Location;
 }

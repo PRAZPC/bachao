@@ -53,6 +53,8 @@ export const API_ENDPOINTS = {
     UPDATE_LOCATION: (id: number) => `/sos/${id}/location`,
     CANCEL: (id: number) => `/sos/${id}/cancel`,
     LIST: '/sos',
+    // What happened to an alert; reference is the incident_id (UUID) that POST /sos returns.
+    STATUS: (reference: string) => `/sos/${encodeURIComponent(reference)}/status`,
   },
 
   // Guardians
