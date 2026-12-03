@@ -88,3 +88,9 @@ The app started as a UI prototype. These are known stubs, not bugs:
 - **I-47 (low, open)** `@rnmapbox/maps` fails in Expo Go.
 - **I-48 (low, open)** `GET /api/dispatch/incidents` returns incidents unsorted.
 - **I-49 (done, verified)** `registration_sessions` had 5 rows: one completed registration and four unfinished step-1 rows, one of them for a 13-digit number. On 2026-12-03 the operator chose deletion. The four unfinished rows were deleted after a backup (`bak/police-code-and-cleanup/`); the completed row was kept. Verified from the printed result (1 row remaining, is_completed = 1).
+
+
+## Found while preparing the deployment (2026-12-03)
+- **I-50 (low, open)** The health response hard-codes the database name. `GET /api/health` in `backend/app/main.py` (line 136) always reports "SQLite with SQLAlchemy", even when `DATABASE_URL` points to another database (see I-46). It should report the engine's real dialect.
+- **I-51 (low, open)** `backend/assign_admin.py` opens the database with `sqlite3` directly, so it only works on the SQLite file and ignores `DATABASE_URL`. It must use the SQLAlchemy session before the move to PostgreSQL (I-53).
+- **I-52 (low, open, information)** The real setting is the lowercase `debug` in `backend/core/config.py` (default False); the upper-case `.env` key DEBUG reaches it (checked 2026-12-03 by loading `core.config`: DEBUG=true gave `debug` True, DEBUG=false gave False). With `debug` on, the local dev origins listed at the top of `config.py` are added to the CORS allow-list (`config.py` line 41). It does not control error details in responses: those use their own flag `EXPOSE_ERROR_DETAILS` (`main.py` lines 57-58). For the SMS ingress, an earlier read of the route found it stays open while `SMS_INGRESS_SECRET` is unset and debug is on, and answers 503 with debug off and no secret (not re-read now). `backend/.env` has a DEBUG key; its value was not read. Related to I-32.
