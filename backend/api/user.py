@@ -1,3 +1,4 @@
+import logging
 from typing import Optional
 from fastapi import APIRouter, Form, File, UploadFile, HTTPException, Depends
 from fastapi.security import HTTPBearer
@@ -69,8 +70,9 @@ async def register_step1(data: PhoneVerification, db: Session = Depends(get_db))
         raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+    except Exception:
+        logging.getLogger("bachao.api").exception("Unhandled error in a user API request")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 @router.post("/register/step2")
 async def register_step2(
@@ -102,8 +104,9 @@ async def register_step2(
         }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Validation error: {str(e)}")
+    except Exception:
+        logging.getLogger("bachao.api").exception("Unhandled error while saving basic registration information")
+        raise HTTPException(status_code=400, detail="Could not save the basic information")
 
 @router.post("/register/step3")
 async def register_step3(
@@ -160,8 +163,9 @@ async def register_step3(
         
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Registration failed: {str(e)}")
+    except Exception:
+        logging.getLogger("bachao.api").exception("Unhandled error during registration")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 @router.post("/login")
 async def login(
@@ -247,5 +251,6 @@ async def verify_phone(data: PhoneVerification, db: Session = Depends(get_db)):
         raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+    except Exception:
+        logging.getLogger("bachao.api").exception("Unhandled error in a user API request")
+        raise HTTPException(status_code=500, detail="Internal server error")

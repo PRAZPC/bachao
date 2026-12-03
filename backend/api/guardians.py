@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends
 from sqlalchemy.orm import Session
 from typing import Dict, Optional
@@ -65,8 +66,9 @@ async def register_guardian(
         
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Registration failed: {str(e)}")
+    except Exception:
+        logging.getLogger("bachao.api").exception("Unhandled error during guardian registration")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 @router.get('/profile')
 async def get_guardian_profile(
