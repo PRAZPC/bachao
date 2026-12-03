@@ -59,7 +59,7 @@ const SubEmergencyScreen = () => {
   };
 
   const handleSOS = () => {
-    router.push('/(offline)/sos-preview');
+    router.push({ pathname: '/(offline)/sos-preview', params: { type: emergencyTypeId, subtype: 'general' } });
   };
 
   const handleBack = () => {
