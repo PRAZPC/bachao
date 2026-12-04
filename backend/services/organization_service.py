@@ -1,0 +1,195 @@
+"""Organization onboarding: staged approval by Bachao staff, then members managed by the owner."""
+from datetime import datetime
+from typing import Optional
+from sqlalchemy.orm import Session
+from core.phone import canonical_phone_or_none
+from model.database_models import (
+    Organization, OrganizationMember, OrganizationEvent, OrganizationStage as S, User
+)
+from services.user_service import UserService
+
+MAX_NAME_LENGTH = 200
+MAX_TYPE_LENGTH = 100
+MAX_NOTE_LENGTH = 500
+MAX_TEXT_LENGTH = 2000
+MAX_MEMBERS = 50
+
+# Stages an application passes through, in order. Rejection is possible before approval.
+OPEN_STAGES = (S.SUBMITTED, S.VERIFIED, S.MEETING_SCHEDULED, S.TERMS_AGREED)
+
+
+class OrganizationError(Exception):
+    """A refused action; status_code is the HTTP status the route should answer with."""
+    def __init__(self, status_code: int, message: str):
+        super().__init__(message)
+        self.status_code = status_code
+        self.message = message
+
+
+def _clean(value, label: str, max_len: int, required: bool = True) -> Optional[str]:
+    value = (value or "").strip()
+    if required and not value:
+        raise OrganizationError(400, "%s is required" % label)
+    if len(value) > max_len:
+        raise OrganizationError(400, "%s must be at most %d characters" % (label, max_len))
+    return value or None
+
+
+def _get(org_id: int, db: Session) -> Organization:
+    org = db.query(Organization).filter(Organization.id == org_id).first()
+    if not org:
+        raise OrganizationError(404, "Organization not found")
+    return org
+
+
+def _expect(org: Organization, *stages):
+    if org.stage not in stages:
+        wanted = " or ".join(s.value for s in stages)
+        raise OrganizationError(409, "Organization is at stage '%s'; this step needs '%s'" % (org.stage.value, wanted))
+
+
+def _event(org: Organization, to_stage, actor_id, note, db: Session):
+    db.add(OrganizationEvent(
+        organization_id=org.id,
+        actor_id=actor_id,
+        from_stage=org.stage.value if org.stage else None,
+        to_stage=to_stage.value,
+        note=(note or "")[:MAX_NOTE_LENGTH] or None,
+    ))
+    org.stage = to_stage
+
+
+class OrganizationService:
+
+    @staticmethod
+    def create(owner_id: int, name: str, organization_type: str, document_path: str, db: Session) -> Organization:
+        name = _clean(name, "Organization name", MAX_NAME_LENGTH)
+        organization_type = _clean(organization_type, "Organization type", MAX_TYPE_LENGTH)
+        if not db.query(User).filter(User.id == owner_id).first():
+            raise OrganizationError(404, "User not found")
+        existing = db.query(Organization).filter(
+            Organization.owner_id == owner_id, Organization.stage != S.REJECTED
+        ).first()
+        if existing:
+            raise OrganizationError(409, "You already have an organization application or organization")
+        org = Organization(
+            name=name, organization_type=organization_type, owner_id=owner_id,
+            document_path=document_path, stage=S.SUBMITTED,
+        )
+        db.add(org)
+        db.flush()
+        # The owner link stays inactive until Bachao approves the organization.
+        db.add(OrganizationMember(organization_id=org.id, user_id=owner_id, role="owner", is_active=False))
+        db.add(OrganizationEvent(organization_id=org.id, actor_id=owner_id, from_stage=None,
+                                 to_stage=S.SUBMITTED.value, note="Application submitted"))
+        db.commit()
+        db.refresh(org)
+        return org
+
+    @staticmethod
+    def verify(org_id: int, actor_id, note, db: Session) -> Organization:
+        org = _get(org_id, db)
+        _expect(org, S.SUBMITTED)
+        _event(org, S.VERIFIED, actor_id, _clean(note, "Note", MAX_NOTE_LENGTH, required=False), db)
+        db.commit()
+        return org
+
+    @staticmethod
+    def schedule_meeting(org_id: int, actor_id, meeting_at, details, db: Session) -> Organization:
+        """Set the online meeting. Allowed again while the stage is meeting_scheduled (a reschedule)."""
+        org = _get(org_id, db)
+        _expect(org, S.VERIFIED, S.MEETING_SCHEDULED)
+        if not isinstance(meeting_at, datetime):
+            raise OrganizationError(400, "Meeting date and time are required")
+        details = _clean(details, "Meeting details", MAX_NOTE_LENGTH)
+        org.meeting_at = meeting_at
+        org.meeting_details = details
+        _event(org, S.MEETING_SCHEDULED, actor_id, "Meeting set for %s" % meeting_at.strftime("%Y-%m-%d %H:%M"), db)
+        db.commit()
+        return org
+
+    @staticmethod
+    def record_terms(org_id: int, actor_id, needs, terms, db: Session) -> Organization:
+        org = _get(org_id, db)
+        _expect(org, S.MEETING_SCHEDULED)
+        org.needs = _clean(needs, "Needs", MAX_TEXT_LENGTH)
+        org.agreed_terms = _clean(terms, "Agreed terms", MAX_TEXT_LENGTH)
+        _event(org, S.TERMS_AGREED, actor_id, "Needs and terms recorded after the meeting", db)
+        db.commit()
+        return org
+
+    @staticmethod
+    def approve(org_id: int, actor_id, note, db: Session) -> Organization:
+        org = _get(org_id, db)
+        _expect(org, S.TERMS_AGREED)
+        _event(org, S.APPROVED, actor_id, _clean(note, "Note", MAX_NOTE_LENGTH, required=False), db)
+        owner_link = db.query(OrganizationMember).filter(
+            OrganizationMember.organization_id == org.id, OrganizationMember.user_id == org.owner_id
+        ).first()
+        if owner_link:
+            owner_link.is_active = True
+        db.commit()
+        return org
+
+    @staticmethod
+    def reject(org_id: int, actor_id, reason, db: Session) -> Organization:
+        org = _get(org_id, db)
+        _expect(org, *OPEN_STAGES)
+        reason = _clean(reason, "Reason", MAX_NOTE_LENGTH)
+        org.rejection_reason = reason
+        _event(org, S.REJECTED, actor_id, reason, db)
+        db.commit()
+        return org
+
+    @staticmethod
+    def get_for_user(user_id: int, db: Session) -> Optional[Organization]:
+        """The user's own organization (any stage), else one they are an active member of."""
+        owned = db.query(Organization).filter(Organization.owner_id == user_id).order_by(Organization.id.desc()).first()
+        if owned:
+            return owned
+        link = db.query(OrganizationMember).filter(
+            OrganizationMember.user_id == user_id, OrganizationMember.is_active == True
+        ).first()
+        return link.organization if link else None
+
+    @staticmethod
+    def add_member(org_id: int, actor: User, phone_number: str, db: Session) -> OrganizationMember:
+        org = _get(org_id, db)
+        if org.owner_id != actor.id:
+            raise OrganizationError(403, "Only the owner can add members")
+        _expect(org, S.APPROVED)
+        canonical = canonical_phone_or_none(phone_number)
+        if canonical is None:
+            raise OrganizationError(400, "Phone number must be 10 digits (the +977 country code is optional)")
+        user = UserService.get_user_by_phone(canonical, db)
+        if not user or not user.is_active:
+            raise OrganizationError(404, "No registered user with that phone number")
+        if db.query(OrganizationMember).filter(
+            OrganizationMember.organization_id == org.id, OrganizationMember.user_id == user.id
+        ).first():
+            raise OrganizationError(409, "That user is already a member")
+        active = db.query(OrganizationMember).filter(
+            OrganizationMember.organization_id == org.id, OrganizationMember.is_active == True
+        ).count()
+        if active >= MAX_MEMBERS:
+            raise OrganizationError(409, "Member limit reached")
+        member = OrganizationMember(organization_id=org.id, user_id=user.id, role="member", is_active=True)
+        db.add(member)
+        db.commit()
+        db.refresh(member)
+        return member
+
+    @staticmethod
+    def remove_member(org_id: int, actor: User, user_id: int, db: Session) -> None:
+        org = _get(org_id, db)
+        if org.owner_id != actor.id:
+            raise OrganizationError(403, "Only the owner can remove members")
+        link = db.query(OrganizationMember).filter(
+            OrganizationMember.organization_id == org.id, OrganizationMember.user_id == user_id
+        ).first()
+        if not link:
+            raise OrganizationError(404, "That user is not a member")
+        if link.role == "owner":
+            raise OrganizationError(409, "The owner cannot be removed")
+        db.delete(link)
+        db.commit()
