@@ -16,7 +16,7 @@ export interface OrganizationMember {
     user_id: number;
     name: string | null;
     phone_number: string | null;
-    role: 'owner' | 'member';
+    role: string; // owner, member, or any role staff add
 }
 
 export interface MyOrganization {
@@ -32,6 +32,7 @@ export interface MyOrganization {
     needs?: string;
     agreed_terms?: string;
     members?: OrganizationMember[];
+    can_manage_members?: boolean; // only sent once the organization is approved
 }
 
 export interface OrganizationAbilities {
@@ -104,5 +105,23 @@ export class OrganizationsService {
             { status },
             { timeoutMs: 10000, retries: 0 },
         );
+    }
+
+    /**
+     * Add a registered user to the organization by phone number
+     */
+    static async addMember(organizationId: number, phoneNumber: string): Promise<{ message: string; user_id: number }> {
+        return ApiClient.postForm<{ message: string; user_id: number }>(
+            API_ENDPOINTS.ORGANIZATIONS.MEMBERS(organizationId),
+            { phone_number: phoneNumber },
+            { timeoutMs: 10000, retries: 0 },
+        );
+    }
+
+    /**
+     * Remove a member (the owner cannot be removed)
+     */
+    static async removeMember(organizationId: number, userId: number): Promise<{ message: string }> {
+        return ApiClient.delete<{ message: string }>(API_ENDPOINTS.ORGANIZATIONS.MEMBER(organizationId, userId));
     }
 }
