@@ -49,7 +49,7 @@ SMS gateway: one real text forwarded by an Android phone over the local network 
 | `(offline)/services` | emergency number list and dialer (`Linking`) | works locally, not verified | not read in detail |
 | `(online)/guardian_acceptance` | hard-coded guardians, timers, no API | fake | real guardian response flow |
 | `(online)/guardian-incidents` | guardian profile check, open alerts every 10 s, accept or decline, arrived, completed, availability, share location; Home shows an Alerts button only for guardians | accept, arrived, completed and reload verified; decline and location sharing not verified | location check on Android; I-58 |
-| `(online)/profile` | static mock; only Log out is real (I-23) | mock | real profile data |
+| `(online)/profile` | loads the signed-in user from `GET /users/profile` (name, phone, email, age, role, phone verified, join date) and, for guardians, `GET /guardians/profile` (certificate, status, response counts); Log out clears the cached profile; no editing | browser-checked (operator-confirmed); display helpers function-tested | profile editing needs backend update routes; the backend has no address, emergency contact, blood type or medical fields |
 | `(app)/(main)/settings/*`, `(app)/auth/*` | template leftovers, no API use | unreachable or unknown | keep or delete (I-09, I-28) |
 | Backend dashboard (HTML) | staff sign-in and sign-out | real, verified | hard-coded figures (I-37); assign-guardian routes untested |
 
