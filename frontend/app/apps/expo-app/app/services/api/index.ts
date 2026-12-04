@@ -12,7 +12,6 @@ export { UserService } from './user.service';
 export { default as InterceptorRegistry, setupDefaultInterceptors } from './interceptors';
 export { default as OfflineQueueManager, queueRequest, queueSOSRequest, RequestPriority } from './offline-queue';
 export { default as CacheManager, cacheFirst, networkFirst, staleWhileRevalidate, CacheStrategy } from './cache.middleware';
-export { default as WebSocketManager, createIncidentWebSocket, createGuardianWebSocket, WebSocketState } from './websocket.middleware';
 export { retryWithBackoff, CircuitBreaker, IdempotencyKeyGenerator, RetryPolicyManager, RetryStrategy } from './retry.middleware';
 
 export * from './types';

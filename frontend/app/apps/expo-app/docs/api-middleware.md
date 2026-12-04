@@ -158,34 +158,6 @@ const cache = CacheManager.getInstance();
 cache.invalidatePattern(/^\/api\/sos/); // Invalidate all SOS endpoints
 ```
 
-### WebSocket Middleware
-
-Manage WebSocket connections with auto-reconnection:
-
-```typescript
-import { createIncidentWebSocket, WebSocketState } from '@/services/api';
-
-const ws = createIncidentWebSocket(token);
-
-// Connect
-ws.connect();
-
-// Listen to messages
-ws.onMessage((message) => {
-    console.log('Received:', message);
-});
-
-// Listen to state changes
-ws.onStateChange((state) => {
-    if (state === WebSocketState.CONNECTED) {
-        console.log('Connected!');
-    }
-});
-
-// Send message
-ws.send({ type: 'subscribe', data: { channel: 'incidents' } });
-```
-
 ### Retry Middleware
 
 Advanced retry with circuit breaker:
@@ -371,16 +343,6 @@ import { CacheManager } from '@/services/api';
 const cache = CacheManager.getInstance();
 console.log(cache.getStats());
 ```
-
-### WebSocket Not Reconnecting
-
-Check reconnection attempts:
-```typescript
-const ws = createIncidentWebSocket(token);
-ws.onStateChange((state) => console.log('State:', state));
-```
-
----
 
 ## API Reference
 
