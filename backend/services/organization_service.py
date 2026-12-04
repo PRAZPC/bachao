@@ -217,3 +217,31 @@ class OrganizationService:
             raise OrganizationError(409, "The owner cannot be removed")
         db.delete(link)
         db.commit()
+
+    @staticmethod
+    def assignable_roles(db: Session) -> list:
+        """Role names a member can be given: every role except owner."""
+        from services.ability_service import OrganizationRole
+        return sorted(r.name for r in db.query(OrganizationRole).all() if r.name != "owner")
+
+    @staticmethod
+    def set_member_role(org_id: int, actor: User, user_id: int, role: str, db: Session) -> OrganizationMember:
+        org = _get(org_id, db)
+        from services.ability_service import can_manage_members
+        if not can_manage_members(org, actor.id, db):
+            raise OrganizationError(403, "You may not change roles in this organization")
+        _expect(org, S.APPROVED)
+        link = db.query(OrganizationMember).filter(
+            OrganizationMember.organization_id == org.id, OrganizationMember.user_id == user_id
+        ).first()
+        if not link:
+            raise OrganizationError(404, "That user is not a member")
+        if link.role == "owner" or link.user_id == org.owner_id:
+            raise OrganizationError(409, "The owner's role cannot be changed")
+        name = str(role or "").strip().lower()
+        if name not in OrganizationService.assignable_roles(db):
+            raise OrganizationError(400, "That role cannot be assigned")
+        link.role = name
+        db.commit()
+        db.refresh(link)
+        return link

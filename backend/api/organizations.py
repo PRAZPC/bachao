@@ -120,6 +120,8 @@ def get_my_organization(
     if data is not None and org.stage == OrganizationStage.APPROVED:
         # Tells the app whether to show the add and remove controls
         data["can_manage_members"] = can_manage_members(org, current_user.id, db)
+        if data["can_manage_members"]:
+            data["assignable_roles"] = OrganizationService.assignable_roles(db)
     return {"organization": data}
 
 
@@ -151,3 +153,19 @@ def remove_organization_member(
     except OrganizationError as e:
         _refuse(e)
     return {"message": "Member removed"}
+
+
+@router.post('/{organization_id}/members/{user_id}/role')
+def set_organization_member_role(
+    organization_id: int,
+    user_id: int,
+    role: str = Form(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Change a member's role (whoever may manage members; never to or from owner)"""
+    try:
+        member = OrganizationService.set_member_role(organization_id, current_user, user_id, role, db)
+    except OrganizationError as e:
+        _refuse(e)
+    return {"message": "Role changed", "user_id": member.user_id, "role": member.role}
