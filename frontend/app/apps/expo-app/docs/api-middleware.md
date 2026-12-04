@@ -158,34 +158,6 @@ const cache = CacheManager.getInstance();
 cache.invalidatePattern(/^\/api\/sos/); // Invalidate all SOS endpoints
 ```
 
-### WebSocket Middleware
-
-Manage WebSocket connections with auto-reconnection:
-
-```typescript
-import { createIncidentWebSocket, WebSocketState } from '@/services/api';
-
-const ws = createIncidentWebSocket(token);
-
-// Connect
-ws.connect();
-
-// Listen to messages
-ws.onMessage((message) => {
-    console.log('Received:', message);
-});
-
-// Listen to state changes
-ws.onStateChange((state) => {
-    if (state === WebSocketState.CONNECTED) {
-        console.log('Connected!');
-    }
-});
-
-// Send message
-ws.send({ type: 'subscribe', data: { channel: 'incidents' } });
-```
-
 ### Retry Middleware
 
 Advanced retry with circuit breaker:
@@ -216,49 +188,6 @@ try {
         // Service is down, show error
     }
 }
-```
-
----
-
-## Middleware Monitoring
-
-The middleware system is actively monitored by the `MonitoringService` to ensure reliability and performance.
-
-### Architecture
-
-```mermaid
-graph LR
-    A[Monitoring Service] --> B[Offline Queue]
-    A --> C[Cache Manager]
-    A --> D[WebSocket State]
-    A --> E[Network State]
-    
-    B -->|Size Updates| A
-    C -->|Hit Rate| A
-    D -->|Connection Status| A
-    
-    A -->|Critical Events| F[Alert Service]
-    F -->|Notifications| G[User Device]
-    F -->|Banner| H[In-App UI]
-```
-
-### Monitored Metrics
-
-1.  **Queue Health**: Monitors offline queue size. Alerts if requests pile up without network.
-2.  **Cache Performance**: Tracks hit/miss rates to ensure caching strategy effectiveness.
-3.  **WebSocket Stability**: Tracks connection state and reconnection attempts.
-4.  **Circuit Breaker Status**: Monitors service availability and failure thresholds.
-
-### Integration
-
-To access monitoring data or configure alerts, refer to the [Monitoring Setup Guide](monitoring-setup.md).
-
-```typescript
-import MonitoringService from '@/services/monitoring.service';
-
-// Check component health
-const health = await MonitoringService.getInstance().getSystemHealth();
-console.log(health.components.offlineQueue.status); // 'healthy' | 'warning' | 'critical'
 ```
 
 ---
@@ -324,23 +253,6 @@ const guardians = await cacheFirst(
 );
 ```
 
-### Real-time Incident Updates
-
-```typescript
-import { createIncidentWebSocket } from '@/services/api';
-
-const ws = createIncidentWebSocket(token);
-
-ws.onMessage((message) => {
-    if (message.type === 'incident_created') {
-        // Update UI with new incident
-        updateIncidentList(message.data);
-    }
-});
-
-ws.connect();
-```
-
 ---
 
 ## Best Practices
@@ -349,7 +261,6 @@ ws.connect();
 2. **Cache Appropriately**: Don't cache sensitive or real-time data
 3. **Handle Offline State**: Show appropriate UI when queue is building up
 4. **Monitor Circuit Breaker**: Show service status based on circuit state
-5. **Cleanup WebSockets**: Always disconnect when component unmounts
 
 ---
 
@@ -372,16 +283,6 @@ const cache = CacheManager.getInstance();
 console.log(cache.getStats());
 ```
 
-### WebSocket Not Reconnecting
-
-Check reconnection attempts:
-```typescript
-const ws = createIncidentWebSocket(token);
-ws.onStateChange((state) => console.log('State:', state));
-```
-
----
-
 ## API Reference
 
 For detailed API documentation, see individual middleware files:
@@ -389,5 +290,4 @@ For detailed API documentation, see individual middleware files:
 - [interceptors.ts](file:///c:/Users/Admin/Documents/bachao/frontend/app/apps/expo-app/app/services/api/interceptors.ts)
 - [offline-queue.ts](file:///c:/Users/Admin/Documents/bachao/frontend/app/apps/expo-app/app/services/api/offline-queue.ts)
 - [cache.middleware.ts](file:///c:/Users/Admin/Documents/bachao/frontend/app/apps/expo-app/app/services/api/cache.middleware.ts)
-- [websocket.middleware.ts](file:///c:/Users/Admin/Documents/bachao/frontend/app/apps/expo-app/app/services/api/websocket.middleware.ts)
 - [retry.middleware.ts](file:///c:/Users/Admin/Documents/bachao/frontend/app/apps/expo-app/app/services/api/retry.middleware.ts)

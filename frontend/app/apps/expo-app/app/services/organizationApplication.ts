@@ -11,6 +11,14 @@ export interface OrganizationApplication {
   organizationName: string;
   organizationType: string;
   documentUri: string;
+  // Optional details from the form; the server stores them with the application.
+  zone?: string;
+  isPublic?: boolean;
+  staffCount?: string;
+  shiftHours?: string;
+  specialization?: string;
+  emergencyVehicles?: string;
+  additionalDetails?: string;
 }
 
 export async function submitOrganizationApplication(a: OrganizationApplication): Promise<void> {
@@ -22,6 +30,18 @@ export async function submitOrganizationApplication(a: OrganizationApplication):
   const form = new FormData();
   form.append('name', a.organizationName.trim());
   form.append('organization_type', a.organizationType);
+  const optional: Array<[string, string | undefined]> = [
+    ['zone', a.zone],
+    ['staff_count', a.staffCount],
+    ['shift_hours', a.shiftHours],
+    ['specialization', a.specialization],
+    ['emergency_vehicles', a.emergencyVehicles],
+    ['additional_details', a.additionalDetails],
+  ];
+  for (const [key, value] of optional) {
+    if (value && value.trim()) form.append(key, value.trim());
+  }
+  if (typeof a.isPublic === 'boolean') form.append('is_public', a.isPublic ? 'true' : 'false');
   await appendImage(form, 'document', a.documentUri, 'document.jpg');
   await OrganizationsService.register(form);
 }

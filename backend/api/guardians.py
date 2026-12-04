@@ -23,6 +23,13 @@ MAX_CERTIFICATE_BYTES = 5 * 1024 * 1024
 MAX_CERTIFICATE_TYPE_LENGTH = 50
 IMAGE_SIGNATURES = ((b"\xff\xd8\xff", "jpg"), (b"\x89PNG\r\n\x1a\n", "png"))
 
+def clean_guardian_field(value, label: str, max_len: int):
+    """An optional text field of the application: trimmed, empty means not given, too long is a 400"""
+    value = (value or "").strip()
+    if len(value) > max_len:
+        raise HTTPException(status_code=400, detail="%s must be at most %d characters" % (label, max_len))
+    return value or None
+
 async def read_certificate_image(file: UploadFile):
     """Return (bytes, extension) for a JPEG or PNG within the size limit, otherwise raise 400"""
     if file.content_type not in ("image/jpeg", "image/png", "image/jpg"):
@@ -39,6 +46,10 @@ async def read_certificate_image(file: UploadFile):
 async def register_guardian(
         certificate_type: str = Form(...),
         certificate_photo: UploadFile = File(...),
+        organization_name: Optional[str] = Form(None),
+        zone: Optional[str] = Form(None),
+        shift_preference: Optional[str] = Form(None),
+        specialization: Optional[str] = Form(None),
         current_user: User = Depends(get_current_user),
         db: Session = Depends(get_db)
 ):
@@ -46,6 +57,12 @@ async def register_guardian(
     certificate_type = certificate_type.strip()
     if not certificate_type or len(certificate_type) > MAX_CERTIFICATE_TYPE_LENGTH:
         raise HTTPException(status_code=400, detail="Certificate type must be 1 to 50 characters")
+    details = {
+        "organization_name": clean_guardian_field(organization_name, "Organization", 200),
+        "zone": clean_guardian_field(zone, "Zone", 200),
+        "shift_preference": clean_guardian_field(shift_preference, "Shift preference", 100),
+        "specialization": clean_guardian_field(specialization, "Specialization", 300),
+    }
     if GuardianService.get_guardian_by_user_id(current_user.id, db):
         raise HTTPException(status_code=400, detail="User is already a guardian")
 
@@ -59,7 +76,8 @@ async def register_guardian(
             user_id=current_user.id,
             certificate_type=certificate_type,
             certificate_photo_path=certificate_path,
-            db=db
+            db=db,
+            details=details
         )
         saved = True
         return {

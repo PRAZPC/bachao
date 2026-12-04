@@ -19,7 +19,7 @@ const ContactSoonScreen = () => {
   const router = useRouter();
 
   const handleGoToMain = () => {
-    router.push('/(online)/home');
+    router.push('/(online)/organization-status' as any);
   };
 
   return (
@@ -67,13 +67,13 @@ const ContactSoonScreen = () => {
 
       {/* Bottom Action Area */}
       <View style={styles.bottomActionArea}>
-        {/* Continue to Dashboard Button */}
+        {/* Application status button */}
         <TouchableOpacity
           style={styles.continueButton}
           onPress={handleGoToMain}
           activeOpacity={0.95}
         >
-          <Text style={styles.continueButtonText}>Continue to Dashboard</Text>
+          <Text style={styles.continueButtonText}>View application status</Text>
           <MaterialIcons
             name="dashboard"
             size={wp('5%')}

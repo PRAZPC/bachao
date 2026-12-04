@@ -1,5 +1,5 @@
 // Organization members: list, add by phone number and remove, for people who may manage them.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,7 @@ import {
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../config/colors';
 import { OrganizationsService } from '../services/api/organization.service';
@@ -19,6 +19,7 @@ import {
   canRemoveMember,
   describeMemberError,
   phoneLooksValid,
+  roleChoices,
   roleLabel,
   sortMembers,
 } from '../services/organizationMembers';
@@ -34,21 +35,35 @@ export default function OrganizationMembersScreen() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [roleFor, setRoleFor] = useState<number | null>(null);
+  const loadSeq = useRef(0);
 
   const load = useCallback(async (showSpinner: boolean) => {
     if (showSpinner) setGate('loading');
+    const seq = ++loadSeq.current;
     try {
       const out = await OrganizationsService.getMine();
+      if (seq !== loadSeq.current) return; // a newer request is on its way
       setOrg(out.organization);
       setGate(out.organization ? 'ready' : 'none');
     } catch {
-      setGate('error');
+      if (seq !== loadSeq.current) return;
+      // A failed background refresh keeps what is already on screen.
+      setGate((g) => (showSpinner || g === 'loading' ? 'error' : g));
     }
   }, []);
 
   useEffect(() => {
     void load(true);
   }, [load]);
+
+  // Refresh about every 10 s while the screen is open.
+  useFocusEffect(
+    useCallback(() => {
+      const timer = setInterval(() => void load(false), 10000);
+      return () => clearInterval(timer);
+    }, [load]),
+  );
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
@@ -70,6 +85,23 @@ export default function OrganizationMembersScreen() {
       await load(false);
     } catch (e: any) {
       setNotice({ kind: 'error', text: describeMemberError(e, 'add') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changeRole = async (userId: number, role: string) => {
+    if (busy || !org) return;
+    setBusy(true);
+    setNotice(null);
+    setConfirmId(null);
+    try {
+      await OrganizationsService.setMemberRole(org.id, userId, role);
+      setRoleFor(null);
+      setNotice({ kind: 'ok', text: 'Role changed.' });
+      await load(false);
+    } catch (e: any) {
+      setNotice({ kind: 'error', text: describeMemberError(e, 'role') });
     } finally {
       setBusy(false);
     }
@@ -174,6 +206,23 @@ export default function OrganizationMembersScreen() {
                 {m.name || 'No name'} - {roleLabel(m.role)}
               </Text>
               <Text style={styles.muted}>{m.phone_number || 'No phone number'}</Text>
+              {roleChoices(org, m).length > 0 && (
+                <View style={[styles.row, { flexWrap: 'wrap', gap: 8 }]}>
+                  <TouchableOpacity
+                    disabled={busy}
+                    onPress={() => setRoleFor(roleFor === m.user_id ? null : m.user_id)}
+                    style={styles.buttonAlt}
+                  >
+                    <Text style={styles.buttonAltText}>{roleFor === m.user_id ? 'Cancel' : 'Change role'}</Text>
+                  </TouchableOpacity>
+                  {roleFor === m.user_id &&
+                    roleChoices(org, m).map((r) => (
+                      <TouchableOpacity key={r} disabled={busy} onPress={() => changeRole(m.user_id, r)} style={styles.button}>
+                        <Text style={styles.buttonText}>Make {r}</Text>
+                      </TouchableOpacity>
+                    ))}
+                </View>
+              )}
               {canRemoveMember(org, m) && (
                 <View style={styles.row}>
                   <TouchableOpacity disabled={busy} onPress={() => removeMember(m.user_id)} style={styles.buttonAlt}>

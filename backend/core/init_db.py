@@ -35,6 +35,43 @@ def ensure_incident_location_columns(bind):
     return added
 
 
+NEW_APPLICATION_COLUMNS = {
+    "organizations": {
+        "zone": "VARCHAR(200)",
+        "is_public": "BOOLEAN",
+        "staff_count": "INTEGER",
+        "shift_hours": "VARCHAR(100)",
+        "specialization": "VARCHAR(300)",
+        "emergency_vehicles": "VARCHAR(300)",
+        "additional_details": "TEXT",
+    },
+    "guardians": {
+        "organization_name": "VARCHAR(200)",
+        "zone": "VARCHAR(200)",
+        "shift_preference": "VARCHAR(100)",
+        "specialization": "VARCHAR(300)",
+    },
+}
+
+
+def ensure_application_detail_columns(bind):
+    """Add the application detail columns to existing organizations and guardians tables.
+    Safe to run on every start. Returns the 'table.column' names it added."""
+    inspector = inspect(bind)
+    tables = set(inspector.get_table_names())
+    added = []
+    with bind.begin() as conn:
+        for table, columns in NEW_APPLICATION_COLUMNS.items():
+            if table not in tables:
+                continue
+            existing = {c["name"] for c in inspector.get_columns(table)}
+            for name, sql_type in columns.items():
+                if name not in existing:
+                    conn.execute(text("ALTER TABLE %s ADD COLUMN %s %s" % (table, name, sql_type)))
+                    added.append("%s.%s" % (table, name))
+    return added
+
+
 def init_database():
     """Create all database tables"""
     print("Creating database tables...")
@@ -42,6 +79,9 @@ def init_database():
     added = ensure_incident_location_columns(engine)
     if added:
         print("Added incident location columns:", ", ".join(added))
+    detail_columns = ensure_application_detail_columns(engine)
+    if detail_columns:
+        print("Added application detail columns:", ", ".join(detail_columns))
     from sqlalchemy.orm import Session
     from services.ability_service import seed_defaults
     with Session(engine) as db:
