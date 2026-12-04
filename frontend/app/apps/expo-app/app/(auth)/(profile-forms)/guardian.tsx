@@ -149,6 +149,10 @@ const getDropdownTitle = () => {
         age,
         certificateType: formData.serviceType,
         photoUri: certificateUri,
+        organizationName: formData.organization,
+        zone: formData.zoneRegion,
+        shiftPreference: formData.shiftPreference,
+        specialization: formData.specialization,
       });
       router.replace('/(auth)/(profile-forms)/application-submitted');
     } catch (e: any) {

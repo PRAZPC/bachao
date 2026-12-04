@@ -10,6 +10,11 @@ export interface GuardianApplication {
   age: number;
   certificateType: string;
   photoUri: string;
+  // Optional details from the form; the server stores them with the application.
+  organizationName?: string;
+  zone?: string;
+  shiftPreference?: string;
+  specialization?: string;
 }
 
 export async function submitGuardianApplication(a: GuardianApplication): Promise<void> {
@@ -19,6 +24,15 @@ export async function submitGuardianApplication(a: GuardianApplication): Promise
   }
   const form = new FormData();
   form.append('certificate_type', a.certificateType);
+  const optional: Array<[string, string | undefined]> = [
+    ['organization_name', a.organizationName],
+    ['zone', a.zone],
+    ['shift_preference', a.shiftPreference],
+    ['specialization', a.specialization],
+  ];
+  for (const [key, value] of optional) {
+    if (value && value.trim()) form.append(key, value.trim());
+  }
   await appendImage(form, 'certificate_photo', a.photoUri, 'certificate.jpg');
   await GuardiansService.register(form);
 }

@@ -131,6 +131,13 @@ const OrganizationRegistrationScreen = () => {
         organizationName: formData.organizationName,
         organizationType: formData.organizationType,
         documentUri,
+        zone: formData.zoneDistrictMunicipality,
+        isPublic: formData.publicPrivate,
+        staffCount: formData.staffCount,
+        shiftHours: formData.shiftHours,
+        specialization: formData.specialization,
+        emergencyVehicles: formData.emergencyVehicles,
+        additionalDetails: formData.additionalDetails,
       });
       router.replace('/(auth)/(profile-forms)/contact-soon');
     } catch (e: any) {
