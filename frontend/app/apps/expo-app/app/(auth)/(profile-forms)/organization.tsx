@@ -24,6 +24,7 @@ import * as ImagePicker from 'expo-image-picker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../../config/colors';
 import { submitOrganizationApplication } from '../../services/organizationApplication';
+import { photoSizeError } from '../../services/photoLimits';
 import RegistrationDraft from '../../services/registrationDraft';
 
 const OrganizationRegistrationScreen = () => {
@@ -96,7 +97,15 @@ const OrganizationRegistrationScreen = () => {
   const pickDocument = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.8 });
-      if (!result.canceled) setDocumentUri(result.assets[0].uri);
+      if (!result.canceled) {
+        const tooBig = photoSizeError(result.assets[0].fileSize);
+        if (tooBig) {
+          setError(tooBig);
+          return;
+        }
+        setError('');
+        setDocumentUri(result.assets[0].uri);
+      }
     } catch {
       setError('Could not open the photo library.');
     }

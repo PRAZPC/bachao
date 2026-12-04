@@ -23,6 +23,7 @@ import * as ImagePicker from 'expo-image-picker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../../config/colors';
 import { submitGuardianApplication } from '../../services/guardianApplication';
+import { photoSizeError } from '../../services/photoLimits';
 
 const GuardianApplicationScreen = () => {
   const router = useRouter();
@@ -43,7 +44,15 @@ const [formData, setFormData] = useState({
   const pickCertificate = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.8 });
-      if (!result.canceled) setCertificateUri(result.assets[0].uri);
+      if (!result.canceled) {
+        const tooBig = photoSizeError(result.assets[0].fileSize);
+        if (tooBig) {
+          setError(tooBig);
+          return;
+        }
+        setError('');
+        setCertificateUri(result.assets[0].uri);
+      }
     } catch {
       setError('Could not open the photo library.');
     }
