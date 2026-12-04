@@ -159,6 +159,91 @@ def pending_guardian_context(staff, db: Session):
         ],
     }
 
+def organization_context(staff, db: Session):
+    """Organization applications still in progress, listed for admins only"""
+    from model.database_models import Organization, OrganizationStage, UserRole
+    if staff.role != UserRole.ADMIN:
+        return {"organization_applications": []}
+    finished = (OrganizationStage.APPROVED, OrganizationStage.REJECTED)
+    open_orgs = db.query(Organization).filter(~Organization.stage.in_(finished)).order_by(Organization.id).all()
+    return {
+        "organization_applications": [
+            {
+                "id": o.id,
+                "name": o.name,
+                "organization_type": o.organization_type,
+                "owner": o.owner.name if o.owner else None,
+                "applied": o.created_at.isoformat()[:10] if o.created_at else "",
+                "stage": o.stage.value,
+                "stage_label": o.stage.value.replace("_", " ").title(),
+                "meeting_at": o.meeting_at.strftime("%Y-%m-%d %H:%M") if o.meeting_at else "",
+                "meeting_details": o.meeting_details or "",
+            }
+            for o in open_orgs
+        ]
+    }
+
+@router.get("/backend-dashboard/organization-document/{organization_id}")
+async def get_organization_document(
+    organization_id: int,
+    db: Session = Depends(get_db),
+    staff = Depends(require_staff)
+):
+    """The registration document of an organization application (admin only)"""
+    import os
+    from fastapi.responses import FileResponse
+    from model.database_models import Organization
+    import api.organizations as organizations_api
+    require_admin(staff)
+    org = db.query(Organization).filter(Organization.id == organization_id).first()
+    if not org or not org.document_path:
+        raise HTTPException(status_code=404, detail="Document not found")
+    # Only the file name is used, so a stored path cannot point outside the folder.
+    name = os.path.basename(org.document_path.replace("\\", "/"))
+    path = os.path.join(organizations_api.ORG_DOCUMENT_DIR, name)
+    if not name or not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Document not found")
+    return FileResponse(path)
+
+@router.post("/backend-dashboard/organization-stage")
+async def change_organization_stage(
+    organization_id: int = Form(...),
+    action: str = Form(...),
+    note: str = Form(""),
+    meeting_at: str = Form(""),
+    meeting_details: str = Form(""),
+    needs: str = Form(""),
+    terms: str = Form(""),
+    db: Session = Depends(get_db),
+    staff = Depends(require_staff)
+):
+    """Move an organization to its next onboarding stage (admin only)"""
+    from datetime import datetime
+    from fastapi.responses import RedirectResponse
+    from services.organization_service import OrganizationService, OrganizationError
+    require_admin(staff)
+    actor_id = getattr(staff, "id", None)
+    try:
+        if action == "verify":
+            OrganizationService.verify(organization_id, actor_id, note, db)
+        elif action == "meeting":
+            try:
+                when = datetime.fromisoformat(meeting_at)
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Enter the meeting date and time")
+            OrganizationService.schedule_meeting(organization_id, actor_id, when, meeting_details, db)
+        elif action == "terms":
+            OrganizationService.record_terms(organization_id, actor_id, needs, terms, db)
+        elif action == "approve":
+            OrganizationService.approve(organization_id, actor_id, note, db)
+        elif action == "reject":
+            OrganizationService.reject(organization_id, actor_id, note, db)
+        else:
+            raise HTTPException(status_code=400, detail="Unknown action")
+    except OrganizationError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+    return RedirectResponse("/api/backend-dashboard/users", status_code=303)
+
 @router.get("/backend-dashboard/guardian-certificate/{guardian_id}")
 async def get_guardian_certificate(
     guardian_id: int,
@@ -241,7 +326,8 @@ async def get_backend_users(
         "total_users": len(users_data),
         "role_stats": role_stats,
         "active_emergencies": active_emergencies,
-        **pending_guardian_context(staff, db)
+        **pending_guardian_context(staff, db),
+        **organization_context(staff, db)
     }
     
     return templates.TemplateResponse("users_dashboard.html", {"request": request, **context})

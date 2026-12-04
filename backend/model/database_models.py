@@ -181,3 +181,69 @@ class RegistrationSession(Base):
     # Timestamps
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+from sqlalchemy import UniqueConstraint
+
+
+class OrganizationStage(enum.Enum):
+    SUBMITTED = "submitted"
+    VERIFIED = "verified"
+    MEETING_SCHEDULED = "meeting_scheduled"
+    TERMS_AGREED = "terms_agreed"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class Organization(Base):
+    __tablename__ = "organizations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(200), nullable=False)
+    organization_type = Column(String(100), nullable=False)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    document_path = Column(String(500), nullable=False)
+    stage = Column(SQLEnum(OrganizationStage), nullable=False, default=OrganizationStage.SUBMITTED)
+    rejection_reason = Column(String(500), nullable=True)
+
+    # Filled in by Bachao staff during onboarding
+    meeting_at = Column(DateTime, nullable=True)
+    meeting_details = Column(String(500), nullable=True)
+    needs = Column(Text, nullable=True)
+    agreed_terms = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    owner = relationship("User", foreign_keys=[owner_id])
+    members = relationship("OrganizationMember", back_populates="organization")
+    events = relationship("OrganizationEvent", back_populates="organization", order_by="OrganizationEvent.id")
+
+
+class OrganizationMember(Base):
+    __tablename__ = "organization_members"
+    __table_args__ = (UniqueConstraint("organization_id", "user_id", name="uq_organization_member"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    role = Column(String(20), nullable=False, default="member")  # "owner" or "member"
+    is_active = Column(Boolean, default=False)  # the owner link turns active on approval
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    organization = relationship("Organization", back_populates="members")
+    user = relationship("User")
+
+
+class OrganizationEvent(Base):
+    """One row per stage change: who did it, when, and a note."""
+    __tablename__ = "organization_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
+    actor_id = Column(Integer, nullable=True)
+    from_stage = Column(String(30), nullable=True)
+    to_stage = Column(String(30), nullable=False)
+    note = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    organization = relationship("Organization", back_populates="events")

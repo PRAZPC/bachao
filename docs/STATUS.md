@@ -40,7 +40,8 @@ SMS gateway: one real text forwarded by an Android phone over the local network 
 | `(auth)/user-type-select` | picks citizen, guardian, volunteer or organization; only navigates | prototype | pass the choice on to the backend |
 | `(profile-forms)/civilian` | submits through `RegistrationDraft` (step 2 and 3) | real, verified | nothing now |
 | `(profile-forms)/guardian` | creates the account during sign-up, then sends `POST /guardians/register` with a certificate photo | sign-up, application and approval verified in the browser | I-59 |
-| `(profile-forms)/volunteer-kyc`, `organization` | `handleSubmit` only navigates; no API call | prototype | no backend route found |
+| `(profile-forms)/organization` | sends the application (name, type, document; creates the owner account if mid sign-up) to `POST /api/organizations/register`, then opens the contact-soon screen; mock-tested, type-checked and browser-checked as the signed-in admin; no screen shows the stage, meeting or members yet | partly real | browser check; a screen for stage and members using `GET /api/organizations/mine` |
+| `(profile-forms)/volunteer-kyc` | `handleSubmit` only navigates; no API call | prototype | no backend route found |
 | `application-submitted`, `v-application-submitted`, `contact-soon` | static confirmation screens | prototype | follow the forms above |
 | `(online)/home` | map, location, emergency cards; Quick SOS and the sub-type cards both open `sos-preview` | card taps verified (76c8f53) | nothing for SOS entry; the map and search are not covered |
 | `(online)/sub-emergency` | both handlers open `sos-preview`; no `router.push` to this screen found | probably unreachable | wire it in or retire it |

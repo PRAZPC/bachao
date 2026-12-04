@@ -4,7 +4,10 @@ Run this to create all database tables
 """
 from sqlalchemy import inspect, text
 from core.database import engine, Base
-from model.database_models import User, Guardian, Incident, GuardianResponse, RegistrationSession
+from model.database_models import (
+    User, Guardian, Incident, GuardianResponse, RegistrationSession,
+    Organization, OrganizationMember, OrganizationEvent,
+)
 
 NEW_INCIDENT_COLUMNS = {
     "location_accuracy_m": "FLOAT",

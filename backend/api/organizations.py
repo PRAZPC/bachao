@@ -1,0 +1,134 @@
+import logging
+import os
+import uuid
+from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends
+from sqlalchemy.orm import Session
+from core.database import get_db
+from core.auth import get_current_user
+from model.database_models import User, OrganizationStage
+from services.organization_service import OrganizationService, OrganizationError
+from api.guardians import MAX_CERTIFICATE_BYTES, IMAGE_SIGNATURES
+
+router = APIRouter()
+
+# The folder is created when the first document arrives, not at import.
+ORG_DOCUMENT_DIR = "uploads/organization_documents"
+
+
+async def read_document_image(file: UploadFile):
+    """Return (bytes, extension) for a JPEG or PNG within the size limit, otherwise raise 400"""
+    if file.content_type not in ("image/jpeg", "image/png", "image/jpg"):
+        raise HTTPException(status_code=400, detail="Registration document must be a JPEG or PNG image")
+    data = await file.read(MAX_CERTIFICATE_BYTES + 1)
+    if len(data) > MAX_CERTIFICATE_BYTES:
+        raise HTTPException(status_code=400, detail="Registration document must be 5 MB or smaller")
+    for signature, extension in IMAGE_SIGNATURES:
+        if data.startswith(signature):
+            return data, extension
+    raise HTTPException(status_code=400, detail="Registration document must be a JPEG or PNG image")
+
+
+def serialize_organization(org, viewer_id: int) -> dict:
+    is_owner = org.owner_id == viewer_id
+    data = {
+        "id": org.id,
+        "name": org.name,
+        "organization_type": org.organization_type,
+        "stage": org.stage.value,
+        "is_owner": is_owner,
+        "created_at": org.created_at.isoformat() if org.created_at else None,
+    }
+    if is_owner:
+        if org.rejection_reason:
+            data["rejection_reason"] = org.rejection_reason
+        if org.meeting_at:
+            data["meeting_at"] = org.meeting_at.isoformat()
+            data["meeting_details"] = org.meeting_details
+        if org.needs:
+            data["needs"] = org.needs
+            data["agreed_terms"] = org.agreed_terms
+    if org.stage == OrganizationStage.APPROVED:
+        data["members"] = [
+            {"user_id": m.user_id, "name": m.user.name if m.user else None,
+             "phone_number": m.user.phone_number if m.user else None, "role": m.role}
+            for m in org.members if m.is_active
+        ]
+    return data
+
+
+def _refuse(error: OrganizationError):
+    raise HTTPException(status_code=error.status_code, detail=error.message)
+
+
+@router.post('/register')
+async def register_organization(
+    name: str = Form(...),
+    organization_type: str = Form(...),
+    document: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Apply to register an organization; the signed-in user becomes its owner once Bachao approves it"""
+    data, extension = await read_document_image(document)
+    os.makedirs(ORG_DOCUMENT_DIR, exist_ok=True)
+    path = os.path.join(ORG_DOCUMENT_DIR, f"{uuid.uuid4()}.{extension}")
+    saved = False
+    try:
+        with open(path, "wb") as buffer:
+            buffer.write(data)
+        org = OrganizationService.create(current_user.id, name, organization_type, path, db)
+        saved = True
+        return {
+            "message": "Organization application submitted",
+            "organization_id": org.id,
+            "stage": org.stage.value,
+        }
+    except OrganizationError as e:
+        _refuse(e)
+    except Exception:
+        logging.getLogger("bachao.api").exception("Unhandled error during organization registration")
+        raise HTTPException(status_code=500, detail="Internal server error")
+    finally:
+        # No application, no stored file.
+        if not saved and os.path.exists(path):
+            os.remove(path)
+
+
+@router.get('/mine')
+def get_my_organization(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """The signed-in user's organization (as owner or active member), or null"""
+    org = OrganizationService.get_for_user(current_user.id, db)
+    return {"organization": serialize_organization(org, current_user.id) if org else None}
+
+
+@router.post('/{organization_id}/members')
+def add_organization_member(
+    organization_id: int,
+    phone_number: str = Form(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Add a registered user to an approved organization by phone number (owner only)"""
+    try:
+        member = OrganizationService.add_member(organization_id, current_user, phone_number, db)
+    except OrganizationError as e:
+        _refuse(e)
+    return {"message": "Member added", "user_id": member.user_id}
+
+
+@router.delete('/{organization_id}/members/{user_id}')
+def remove_organization_member(
+    organization_id: int,
+    user_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Remove a member (owner only; the owner cannot be removed)"""
+    try:
+        OrganizationService.remove_member(organization_id, current_user, user_id, db)
+    except OrganizationError as e:
+        _refuse(e)
+    return {"message": "Member removed"}
