@@ -11,6 +11,7 @@ from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
 from core.location_confidence import assess_location
+from services.organization_alerts import notify_organizations
 
 router = APIRouter()
 
@@ -89,6 +90,8 @@ def create_sos(
         "guardians": [{"id": g.id, "user_id": g.user_id} for g in guardians],
         "location": location_info
     })
+
+    notify_organizations(incident, db)
     
     return {
         "status": "created",
