@@ -134,10 +134,13 @@ const CombinedHomeScreen = () => {
   }, []);
   // The Members item is only for people who may manage the members of their approved organization.
   const [canManageMembers, setCanManageMembers] = useState(false);
+  // The Status item is for anyone who has an organization, at any stage.
+  const [hasOrganization, setHasOrganization] = useState(false);
   useEffect(() => {
     let alive = true;
     OrganizationsService.getMine()
       .then((r) => {
+        if (alive && r.organization) setHasOrganization(true);
         if (alive && r.organization?.stage === 'approved' && r.organization.can_manage_members) setCanManageMembers(true);
       })
       .catch(() => {});
@@ -800,6 +803,16 @@ const CombinedHomeScreen = () => {
             <MaterialIcons name="person" size={wp('6%')} color={Colors.neutral[400]} />
             <Text style={styles.navText}>Profile</Text>
           </TouchableOpacity>
+          {hasOrganization && (
+            <TouchableOpacity
+              style={styles.navItem}
+              onPress={() => router.push('/(online)/organization-status' as any)}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons name="assignment" size={wp('6%')} color={Colors.neutral[400]} />
+              <Text style={styles.navText}>Status</Text>
+            </TouchableOpacity>
+          )}
           {canOrgAlerts && (
             <TouchableOpacity
               style={styles.navItem}
