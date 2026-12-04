@@ -13,14 +13,18 @@ import {
   Switch,
   Modal,
   FlatList,
+  Image,
 } from 'react-native';
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from 'react-native-responsive-screen';
 import { useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../../config/colors';
+import { submitOrganizationApplication } from '../../services/organizationApplication';
+import RegistrationDraft from '../../services/registrationDraft';
 
 const OrganizationRegistrationScreen = () => {
   const router = useRouter();
@@ -40,6 +44,12 @@ const OrganizationRegistrationScreen = () => {
   });
 
   const [dropdownVisible, setDropdownVisible] = useState(false);
+  const [documentUri, setDocumentUri] = useState<string | null>(null);
+  const [ownerAge, setOwnerAge] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  // Mid sign-up the account is created together with the application, which needs the age.
+  const needsAge = RegistrationDraft.hasSession();
   const [currentDropdown, setCurrentDropdown] = useState<'organizationType' | null>(null);
 
   const organizationTypes = [
@@ -83,9 +93,43 @@ const OrganizationRegistrationScreen = () => {
     setCurrentDropdown(null);
   };
 
-  const handleSubmit = () => {
-    // Submit organization data
-    router.push('/(auth)/(profile-forms)/contact-soon');
+  const pickDocument = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.8 });
+      if (!result.canceled) setDocumentUri(result.assets[0].uri);
+    } catch {
+      setError('Could not open the photo library.');
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (submitting || !documentUri) return;
+    let age: number | undefined;
+    if (needsAge) {
+      age = Number(ownerAge);
+      if (!Number.isInteger(age) || age < 1 || age > 120) {
+        setError('Enter your age in whole years.');
+        return;
+      }
+    }
+    setSubmitting(true);
+    setError('');
+    try {
+      await submitOrganizationApplication({
+        ownerName: formData.primaryContactName,
+        ownerEmail: formData.officialEmail,
+        ownerAge: age,
+        organizationName: formData.organizationName,
+        organizationType: formData.organizationType,
+        documentUri,
+      });
+      router.replace('/(auth)/(profile-forms)/contact-soon');
+    } catch (e: any) {
+      const detail = e?.data?.detail;
+      setError(typeof detail === 'string' ? detail : e?.message || 'Could not send your application.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const isFormValid = () => {
@@ -94,7 +138,9 @@ const OrganizationRegistrationScreen = () => {
            formData.zoneDistrictMunicipality &&
            formData.primaryContactName &&
            formData.primaryContactPhone &&
-           formData.officialEmail;
+           formData.officialEmail &&
+           documentUri &&
+           (!needsAge || ownerAge);
   };
 
   return (
@@ -367,6 +413,34 @@ const OrganizationRegistrationScreen = () => {
             </View>
           </View>
 
+          {/* Registration document */}
+          <View style={styles.section}>
+            <Text style={styles.inputLabel}>
+              Registration document (JPEG or PNG, up to 5 MB) <Text style={styles.requiredStar}>*</Text>
+            </Text>
+            <TouchableOpacity style={styles.dropdownContainer} onPress={pickDocument} activeOpacity={0.7}>
+              <Text style={styles.dropdownText}>{documentUri ? 'Change photo' : 'Choose photo'}</Text>
+              <MaterialIcons name="cloud-upload" size={wp('5%')} color={Colors.textSecondary} />
+            </TouchableOpacity>
+            {!!documentUri && <Image source={{ uri: documentUri }} style={styles.documentPreviewImage} />}
+            {needsAge && (
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>
+                  Your age (for your account) <Text style={styles.requiredStar}>*</Text>
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 35"
+                  placeholderTextColor={Colors.textTertiary}
+                  keyboardType="number-pad"
+                  maxLength={3}
+                  value={ownerAge}
+                  onChangeText={setOwnerAge}
+                />
+              </View>
+            )}
+          </View>
+
           {/* Info Box */}
           <View style={styles.infoBox}>
             <MaterialIcons
@@ -389,6 +463,8 @@ const OrganizationRegistrationScreen = () => {
 
         {/* Sticky Bottom Action Area */}
         <View style={styles.bottomActionArea}>
+          {!!error && <Text style={styles.applicationErrorText}>{error}</Text>}
+
           {/* Submit Button */}
           <TouchableOpacity
             style={[
@@ -396,10 +472,10 @@ const OrganizationRegistrationScreen = () => {
               !isFormValid() && styles.submitButtonDisabled,
             ]}
             onPress={handleSubmit}
-            disabled={!isFormValid()}
+            disabled={!isFormValid() || submitting}
             activeOpacity={0.95}
           >
-            <Text style={styles.submitButtonText}>Submit for Verification</Text>
+            <Text style={styles.submitButtonText}>{submitting ? 'Sending...' : 'Submit for Verification'}</Text>
             <MaterialIcons
               name="send"
               size={wp('5%')}
@@ -464,6 +540,18 @@ const OrganizationRegistrationScreen = () => {
 };
 
 const styles = StyleSheet.create({
+  applicationErrorText: {
+    color: Colors.accentRed,
+    fontSize: 13,
+    marginBottom: 8,
+  },
+  documentPreviewImage: {
+    width: '100%',
+    height: 160,
+    marginTop: 12,
+    borderRadius: 8,
+    resizeMode: 'cover',
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.backgroundLightAlt,
