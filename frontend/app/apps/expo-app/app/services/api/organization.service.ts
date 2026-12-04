@@ -34,6 +34,34 @@ export interface MyOrganization {
     members?: OrganizationMember[];
 }
 
+export interface OrganizationAbilities {
+    organization: { id: number; name: string } | null;
+    can_receive_alerts: boolean;
+    can_view_details: boolean;
+    can_update_status: boolean;
+    allowed_statuses: string[];
+    incident_types: string[];
+}
+
+export interface OrganizationIncident {
+    id: number;
+    external_id: string;
+    type: string;
+    status: string;
+    latitude: number;
+    longitude: number;
+    location_confidence: string | null;
+    search_radius_m: number | null;
+    created_at: string | null;
+    description?: string | null;
+    reported_by?: string | null;
+}
+
+export interface OrganizationIncidentList {
+    organization: { id: number; name: string };
+    incidents: OrganizationIncident[];
+}
+
 export class OrganizationsService {
     static async register(form: FormData): Promise<OrganizationRegisterResult> {
         return ApiClient.upload(API_ENDPOINTS.ORGANIZATIONS.REGISTER, form, { timeoutMs: 30000, retries: 0 });
@@ -44,5 +72,37 @@ export class OrganizationsService {
      */
     static async getMine(): Promise<{ organization: MyOrganization | null }> {
         return ApiClient.get<{ organization: MyOrganization | null }>(API_ENDPOINTS.ORGANIZATIONS.MINE);
+    }
+
+    /**
+     * What the signed-in member may do in an emergency (alerts, status changes)
+     */
+    static async getAbilities(): Promise<OrganizationAbilities> {
+        return ApiClient.get<OrganizationAbilities>(API_ENDPOINTS.ORGANIZATIONS.ABILITIES, undefined, {
+            timeoutMs: 8000,
+            retries: 0,
+            skipUnauthorizedRedirect: true,
+        });
+    }
+
+    /**
+     * Active incidents the member's organization may see
+     */
+    static async getIncidents(): Promise<OrganizationIncidentList> {
+        return ApiClient.get<OrganizationIncidentList>(API_ENDPOINTS.ORGANIZATIONS.INCIDENTS, undefined, {
+            timeoutMs: 8000,
+            retries: 0,
+        });
+    }
+
+    /**
+     * Set an incident's status (in_progress, resolved or cancelled, as far as the organization may)
+     */
+    static async setIncidentStatus(incidentId: number, status: string): Promise<{ incident_id: number; status: string }> {
+        return ApiClient.postForm<{ incident_id: number; status: string }>(
+            API_ENDPOINTS.ORGANIZATIONS.INCIDENT_STATUS(incidentId),
+            { status },
+            { timeoutMs: 10000, retries: 0 },
+        );
     }
 }
