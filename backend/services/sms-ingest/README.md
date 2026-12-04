@@ -8,8 +8,8 @@ The gateway is an Android phone with a SIM that forwards each SOS text to the ba
 - Request: `POST /api/sms/ingress`, JSON body `{"sender": "<number>", "body": "<message text>"}`.
 - Header: `X-SMS-Secret`, equal to `SMS_INGRESS_SECRET` on the server.
 - A repeat of the same text within one hour answers `"status": "duplicate"` and creates nothing.
-- The app must send its texts to the gateway number: set `EXPO_PUBLIC_SMS_FORWARDING_RECEIVER`.
-  Without it the app falls back to the placeholder `0000`.
+- The app must send its texts to the gateway number: set `EXPO_PUBLIC_SMS_FORWARDING_RECEIVER` (a plain phone number such as `+977XXXXXXXXXX`).
+  If it is missing or not a phone number, the app refuses to open the text and shows the real emergency number instead.
 - Test without a phone (from `backend/`): `./venv/bin/python services/sms-ingest/send_test_sms.py --dry-run`.
   Without `--dry-run` it creates a real incident.
 

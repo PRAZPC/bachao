@@ -12,8 +12,8 @@
 | Global 401 handler (session.ts, client.ts) | implemented, not exercised | no signed-in screen makes an authenticated call yet; Session.check() handles its own 401; see I-26 |
 | Online SOS (at /sos-preview) | verified | operator-confirmed on merged master (2026-12-03): POST /api/sos returned 200 from localhost:8081; the incident stored source APP, type ACCIDENT, accuracy 103 m, confidence approximate, radius 191 m; the test incident was deleted afterwards. The Home SOS flow is a fake prototype (I-30) |
 | Offline SMS screens | unverified | see I-04, I-07 |
-| SMS gateway to /api/sms/ingress | not started | backend/services/sms-ingest/main.py is a one-line comment (placeholder); the ingress route and decoder exist; see I-06 |
-| Guardian network | partial | guardian alerts screen: accept, arrived, completed and keeping the alert after a reload verified in the browser; decline and location sharing not verified (I-56, I-58); the rest is unverified |
+| SMS gateway to /api/sms/ingress | partly verified | the route, secret check, duplicate rule and size limits are function-tested; one real text from an Android gateway phone was stored as an incident; the in-app SMS fallback is not tested on a device (I-60) |
+| Guardian network | partial | guardian alerts screen: accept, arrived, completed and keeping the alert after a reload verified in the browser; decline and location sharing not verified (I-56, I-58); a guardian cannot accept their own alert and the alert lists need an approved guardian record (function-tested on a database copy, not browser-tested); the rest is unverified |
 | Live tracking | partial | |
 | Backend dashboard staff sign-in | verified | operator-confirmed on merged master; the log shows an unauthenticated request answered 303 to /api/staff/login and 200 after sign-in with the dev OTP (d80563b). Figures on the page are hard-coded (I-37) |
 | Backend dashboard sign-out | verified | operator-confirmed (2026-12-03): the Sign out button on the dashboard pages clears the cookie and returns to the sign-in form; the dashboard then asks for sign-in again (I-39) |
@@ -28,7 +28,7 @@ Backups: database and file backups exist in `bak/` in the working copy (git-igno
 
 Planned for later: the UI/UX will be redesigned from scratch in a second pass once the functionality works. The current screens are not polished.
 
-SMS gateway: one real text forwarded by an Android phone over the local network was stored as an incident. The text was typed by hand; the SMS fallback inside the app is not verified (I-60).
+SMS gateway: one real text forwarded by an Android phone over the local network was stored as an incident. The text was typed by hand. The app now refuses to open the SMS fallback when the gateway number is missing or invalid (function-tested number check); the fallback itself is not tested on a device (I-60).
 
 ## Screen inventory (read from the code on 2026-12-03)
 
@@ -45,11 +45,11 @@ SMS gateway: one real text forwarded by an Android phone over the local network 
 | `(online)/home` | map, location, emergency cards; Quick SOS and the sub-type cards both open `sos-preview` | card taps verified (76c8f53) | nothing for SOS entry; the map and search are not covered |
 | `(online)/sub-emergency` | both handlers open `sos-preview`; no `router.push` to this screen found | probably unreachable | wire it in or retire it |
 | `(offline)/emergency-type`, `(offline)/sub-emergency` | pickers; the SOS button now passes the emergency type | type on the SOS button verified (b1524c6) | the SOS button always sends sub-type `general` |
-| `(offline)/sos-preview` | location, online `POST /sos`, SMS fallback through an `sms:` link | online path verified; SMS fallback not verified | lines 135-235 and 320 onward not read yet |
+| `(offline)/sos-preview` | location, online `POST /sos`, SMS fallback through an `sms:` link; refuses with a clear message when the gateway number is not set | online path verified; SMS fallback not verified on a device | lines 135-214 and 331 onward (numbering before the number check was added) not read yet |
 | `(offline)/services` | emergency number list and dialer (`Linking`) | works locally, not verified | not read in detail |
 | `(online)/guardian_acceptance` | hard-coded guardians, timers, no API | fake | real guardian response flow |
 | `(online)/guardian-incidents` | guardian profile check, open alerts every 10 s, accept or decline, arrived, completed, availability, share location; Home shows an Alerts button only for guardians | accept, arrived, completed and reload verified; decline and location sharing not verified | location check on Android; I-58 |
-| `(online)/profile` | static mock; only Log out is real (I-23) | mock | real profile data |
+| `(online)/profile` | loads the signed-in user from `GET /users/profile` (name, phone, email, age, role, phone verified, join date) and, for guardians, `GET /guardians/profile` (certificate, status, response counts); Log out clears the cached profile; no editing | browser-checked (operator-confirmed); display helpers function-tested | profile editing needs backend update routes; the backend has no address, emergency contact, blood type or medical fields |
 | `(app)/(main)/settings/*`, `(app)/auth/*` | template leftovers, no API use | unreachable or unknown | keep or delete (I-09, I-28) |
 | Backend dashboard (HTML) | staff sign-in and sign-out | real, verified | hard-coded figures (I-37); assign-guardian routes untested |
 

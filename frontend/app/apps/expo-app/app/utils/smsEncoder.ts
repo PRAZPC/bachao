@@ -1,4 +1,5 @@
 // frontend/app/expo-apps/app/utils/smsEncoder.ts
+import { normalizeReceiver } from './smsReceiver';
 // Import proper geohash implementation
 import { encodeGeohash as encodeGeoHash } from './geohash';
 
@@ -283,6 +284,8 @@ export function getEmergencyNumber(type: string): string {
   return emergencyNumbers[type as keyof typeof emergencyNumbers] || '112';
 }
 
-export function getForwardingReceiver(): string {
-  return process.env.EXPO_PUBLIC_SMS_FORWARDING_RECEIVER || '0000';
+export function getForwardingReceiver(): string | null {
+  // Keep the full process.env.EXPO_PUBLIC_... name here: Expo only inlines it when written like this.
+  // Returns null when the gateway number is missing or not a phone number.
+  return normalizeReceiver(process.env.EXPO_PUBLIC_SMS_FORWARDING_RECEIVER);
 }

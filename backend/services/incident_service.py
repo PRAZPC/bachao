@@ -165,6 +165,9 @@ class GuardianResponseService:
         if guardian is None:
             raise GuardianResponseError("Guardian not found", 404)
 
+        if response_type == "ACCEPTED" and incident.creator_id is not None and incident.creator_id == guardian.user_id:
+            raise GuardianResponseError("You cannot accept your own alert", 403)
+
         if response_type in ("ACCEPTED", "DECLINED"):
             if incident.status != IncidentStatus.ACTIVE or incident.assigned_guardian_id is not None:
                 raise GuardianResponseError("This alert has already been taken or closed", 409)

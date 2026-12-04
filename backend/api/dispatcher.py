@@ -5,8 +5,16 @@ from core.database import get_db
 from core.auth import get_current_user
 from model.database_models import User, UserRole
 from core.location_confidence import location_fields
+from services.guardian_service import GuardianService
 
 router = APIRouter()
+
+
+def _require_approved_guardian(user: User, db: Session):
+    """The GUARDIAN role only counts together with an approved guardian record."""
+    guardian = GuardianService.get_guardian_by_user_id(user.id, db)
+    if guardian is None or not guardian.is_approved:
+        raise HTTPException(status_code=403, detail="Guardian not approved")
 
 @router.get("/incidents")
 def list_incidents(
@@ -20,6 +28,7 @@ def list_incidents(
         incidents = IncidentService.get_all_incidents(db)
     elif current_user.role == UserRole.GUARDIAN:
         # Guardians can see active incidents
+        _require_approved_guardian(current_user, db)
         incidents = IncidentService.get_active_incidents(db)
     else:
         # Regular users can only see their own incidents
@@ -50,6 +59,8 @@ def list_active_incidents(
 ):
     """Get active incidents (requires authentication)"""
     # Same visibility rules as /incidents, limited to active incidents.
+    if current_user.role == UserRole.GUARDIAN:
+        _require_approved_guardian(current_user, db)
     if current_user.role in [UserRole.DISPATCHER, UserRole.ADMIN, UserRole.GUARDIAN]:
         incidents = IncidentService.get_active_incidents(db)
     else:

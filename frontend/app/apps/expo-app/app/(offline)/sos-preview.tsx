@@ -252,6 +252,13 @@ const sendViaSms = async () => {
 
   // Use forwarding receiver instead of actual emergency number
   const targetNumber = getForwardingReceiver();
+  if (!targetNumber) {
+    Alert.alert(
+      'SMS number not set',
+      `This app has no valid number to send emergency texts to. Call ${getEmergencyNumber(emergencyTypeId)} directly.`,
+    );
+    return;
+  }
   
   // Create SMS URL - IMPORTANT: Use tel: scheme for phone numbers
   // Remove spaces from phone number for proper URL formatting
