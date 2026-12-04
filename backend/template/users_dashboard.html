@@ -168,6 +168,67 @@
                 </div>
                 {% endif %}
 
+                {% if can_approve %}
+                <!-- Organization applications in progress -->
+                <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-8 p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Organization applications in progress ({{ organization_applications|length }})</h2>
+                    {% for o in organization_applications %}
+                    <div class="border-t border-gray-100 py-3">
+                        <div class="flex items-center justify-between">
+                            <div class="text-sm text-gray-900">{{ o.name }} - {{ o.organization_type }} <span class="text-gray-500">owner {{ o.owner or 'unknown' }}, {{ o.applied }}</span></div>
+                            <div class="flex items-center space-x-3">
+                                <span class="text-xs font-medium bg-yellow-100 text-yellow-800 px-2 py-1 rounded">{{ o.stage_label }}</span>
+                                <a href="/api/backend-dashboard/organization-document/{{ o.id }}" target="_blank" rel="noopener" class="text-sm text-blue-600 hover:underline">View document</a>
+                            </div>
+                        </div>
+                        {% if o.meeting_at %}<p class="text-xs text-gray-600 mt-1">Meeting: {{ o.meeting_at }} - {{ o.meeting_details }}</p>{% endif %}
+
+                        {% if o.stage == 'submitted' %}
+                        <form method="post" action="/api/backend-dashboard/organization-stage" class="flex items-center space-x-2 mt-2" style="margin:0">
+                            <input type="hidden" name="organization_id" value="{{ o.id }}"><input type="hidden" name="action" value="verify">
+                            <input type="text" name="note" maxlength="500" placeholder="Note (optional)" class="border border-gray-300 rounded px-2 py-1 text-sm">
+                            <button type="submit" class="bg-blue-600 text-white px-3 py-1 rounded text-sm">Mark verified</button>
+                        </form>
+                        {% endif %}
+
+                        {% if o.stage == 'verified' or o.stage == 'meeting_scheduled' %}
+                        <form method="post" action="/api/backend-dashboard/organization-stage" class="flex items-center space-x-2 mt-2" style="margin:0">
+                            <input type="hidden" name="organization_id" value="{{ o.id }}"><input type="hidden" name="action" value="meeting">
+                            <input type="datetime-local" name="meeting_at" required class="border border-gray-300 rounded px-2 py-1 text-sm">
+                            <input type="text" name="meeting_details" required maxlength="500" placeholder="Meeting link or place" class="border border-gray-300 rounded px-2 py-1 text-sm">
+                            <button type="submit" class="bg-blue-600 text-white px-3 py-1 rounded text-sm">{{ 'Reschedule meeting' if o.stage == 'meeting_scheduled' else 'Schedule meeting' }}</button>
+                        </form>
+                        {% endif %}
+
+                        {% if o.stage == 'meeting_scheduled' %}
+                        <form method="post" action="/api/backend-dashboard/organization-stage" class="mt-2" style="margin:0">
+                            <input type="hidden" name="organization_id" value="{{ o.id }}"><input type="hidden" name="action" value="terms">
+                            <textarea name="needs" required maxlength="2000" rows="2" placeholder="Their needs and wants" class="border border-gray-300 rounded px-2 py-1 text-sm w-full"></textarea>
+                            <textarea name="terms" required maxlength="2000" rows="2" placeholder="Agreed terms" class="border border-gray-300 rounded px-2 py-1 text-sm w-full mt-1"></textarea>
+                            <button type="submit" class="bg-blue-600 text-white px-3 py-1 rounded text-sm mt-1">Record terms after meeting</button>
+                        </form>
+                        {% endif %}
+
+                        {% if o.stage == 'terms_agreed' %}
+                        <form method="post" action="/api/backend-dashboard/organization-stage" class="flex items-center space-x-2 mt-2" style="margin:0">
+                            <input type="hidden" name="organization_id" value="{{ o.id }}"><input type="hidden" name="action" value="approve">
+                            <input type="text" name="note" maxlength="500" placeholder="Note (optional)" class="border border-gray-300 rounded px-2 py-1 text-sm">
+                            <button type="submit" class="bg-green-600 text-white px-4 py-1 rounded text-sm hover:bg-green-700">Approve organization</button>
+                        </form>
+                        {% endif %}
+
+                        <form method="post" action="/api/backend-dashboard/organization-stage" class="flex items-center space-x-2 mt-2" style="margin:0">
+                            <input type="hidden" name="organization_id" value="{{ o.id }}"><input type="hidden" name="action" value="reject">
+                            <input type="text" name="note" required maxlength="500" placeholder="Reason for rejecting" class="border border-gray-300 rounded px-2 py-1 text-sm">
+                            <button type="submit" class="bg-red-600 text-white px-3 py-1 rounded text-sm">Reject</button>
+                        </form>
+                    </div>
+                    {% else %}
+                    <p class="text-sm text-gray-500">No organization applications in progress.</p>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
                 <!-- Users Table -->
                 <div class="bg-white rounded-lg shadow-sm border border-gray-200">
                     <div class="px-6 py-4 border-b border-gray-200">
