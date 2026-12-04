@@ -52,6 +52,11 @@ ABILITIES = {
             },
         },
     },
+    "manage_members": {
+        "label": "Manage members",
+        "description": "Add and remove members of the organization by phone number. The organization's owner can always do this.",
+        "params": {},
+    },
 }
 
 
@@ -187,6 +192,23 @@ def member_abilities(user_id: int, db: Session) -> List[Tuple[Organization, Dict
         if allowed:
             found.append((org, allowed))
     return found
+
+
+def can_manage_members(org: Organization, user_id: int, db: Session) -> bool:
+    """The owner always may, so an organization can never lock itself out. Another member may if their
+    role has manage_members and the (approved) organization has it, from its type or a grant."""
+    from model.database_models import OrganizationMember
+    if org.owner_id == user_id:
+        return True
+    if "manage_members" not in effective_abilities(org, db):
+        return False
+    role_map = role_ability_map(db)
+    links = db.query(OrganizationMember).filter(
+        OrganizationMember.organization_id == org.id,
+        OrganizationMember.user_id == user_id,
+        OrganizationMember.is_active == True,
+    ).all()
+    return any("manage_members" in role_map.get(link.role, set()) for link in links)
 
 
 def acting_membership(user_id: int, db: Session) -> Optional[Tuple[Organization, Dict[str, dict]]]:
