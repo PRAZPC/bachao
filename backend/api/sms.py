@@ -1,4 +1,5 @@
 import logging
+import threading
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -16,6 +17,9 @@ from services.guardian_service import GuardianService
 
 router = APIRouter()
 logger = logging.getLogger("bachao.sms")
+
+# One text may arrive twice at the same moment: check for a repeat and store the incident as one step.
+_intake_lock = threading.Lock()
 
 @router.post("/ingress", dependencies=[Depends(require_gateway_secret)])
 def sms_ingress(
@@ -42,27 +46,28 @@ def sms_ingress(
     # A forwarding app may deliver the same text again: answer with the first incident.
     sender = clean_sender(payload.sender or incident_data.sender)
     note = reference_note(payload.body)
-    repeat = find_repeat(db, note, sender, incident_data)
-    if repeat:
-        logger.info("SMS ingress: repeated delivery for incident %s ignored", repeat.external_id)
-        return {
-            "status": "duplicate",
-            "source": "sms",
-            "incident_id": repeat.external_id,
-            "database_id": repeat.id
-        }
+    with _intake_lock:
+        repeat = find_repeat(db, note, sender, incident_data)
+        if repeat:
+            logger.info("SMS ingress: repeated delivery for incident %s ignored", repeat.external_id)
+            return {
+                "status": "duplicate",
+                "source": "sms",
+                "incident_id": repeat.external_id,
+                "database_id": repeat.id
+            }
 
-    # Create incident in database
-    incident = IncidentService.create_incident(
-        incident_type=incident_data.type,
-        latitude=incident_data.lat,
-        longitude=incident_data.lng,
-        source=incident_data.source,
-        creator_id=creator_id,
-        sender_phone=sender,
-        description=note,
-        db=db
-    )
+        # Create incident in database
+        incident = IncidentService.create_incident(
+            incident_type=incident_data.type,
+            latitude=incident_data.lat,
+            longitude=incident_data.lng,
+            source=incident_data.source,
+            creator_id=creator_id,
+            sender_phone=sender,
+            description=note,
+            db=db
+        )
 
     # Find nearest guardians
     guardians = GuardianService.find_nearest_guardians(
