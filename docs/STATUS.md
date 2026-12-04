@@ -45,14 +45,14 @@ SMS gateway: one real text forwarded by an Android phone over the local network 
 | `(profile-forms)/civilian` | submits through `RegistrationDraft` (step 2 and 3) | real, verified | nothing now |
 | `(profile-forms)/guardian` | creates the account during sign-up, then sends `POST /guardians/register` with a certificate photo | sign-up, application and approval verified in the browser | I-59 |
 | `(profile-forms)/organization` | sends the application (name, type, document; creates the owner account if mid sign-up) to `POST /api/organizations/register`, then opens the contact-soon screen; mock-tested, type-checked and browser-checked as the signed-in admin; the optional details are sent too (I-67); the status screen shows the stage and meeting | partly real | browser check of the status screen |
-| `(profile-forms)/volunteer-kyc` | `handleSubmit` only navigates; no API call | prototype | no backend route found |
-| `application-submitted`, `v-application-submitted`, `contact-soon` | static confirmation screens | prototype | follow the forms above |
-| `(online)/home` | map, location, emergency cards; Quick SOS and the sub-type cards both open `sos-preview` | card taps verified (76c8f53) | nothing for SOS entry; the map and search are not covered |
+| `(profile-forms)/volunteer-kyc` | `handleSubmit` only navigates; no API call | prototype | stays a prototype for now (I-68) |
+| `application-submitted`, `v-application-submitted`, `contact-soon` | static confirmation screens; the button on `contact-soon` (organization) now opens the status screen, the other two go Home | prototype; the status link is type-checked only | follow the forms above |
+| `(online)/home` | map, location, emergency cards; Quick SOS and the sub-type cards both open `sos-preview`; the Org alerts, Members and Status items appear only for the people they apply to | card taps verified (76c8f53) | nothing for SOS entry; the map and search are not covered |
 | `(online)/sub-emergency` | both handlers open `sos-preview`; no `router.push` to this screen found | probably unreachable | wire it in or retire it |
 | `(offline)/emergency-type`, `(offline)/sub-emergency` | pickers; the SOS button now passes the emergency type | type on the SOS button verified (b1524c6) | the SOS button always sends sub-type `general` |
 | `(offline)/sos-preview` | location, online `POST /sos`, SMS fallback through an `sms:` link; refuses with a clear message when the gateway number is not set | online path verified; SMS fallback not verified on a device | lines 135-214 and 331 onward (numbering before the number check was added) not read yet |
 | `(offline)/services` | emergency number list and dialer (`Linking`) | works locally, not verified | not read in detail |
-| `(online)/guardian_acceptance` | hard-coded guardians, timers, no API | fake | real guardian response flow |
+| `(online)/guardian_acceptance` | hard-coded guardians, timers, no API; nothing opens it (I-68) | fake | real guardian response flow |
 | `(online)/guardian-incidents` | guardian profile check, open alerts every 10 s, accept or decline, arrived, completed, availability, share location; Home shows an Alerts button only for guardians | accept, arrived, completed and reload verified; decline and location sharing not verified | location check on Android; I-58 |
 | `(online)/organization-alerts` | members of an approved organization: active incident list (reloaded every 10 s and at once when `/ws/organizations` sends an alert), status buttons limited to what the role and organization allow; Home shows an "Org alerts" item only when `GET /organizations/mine/abilities` says the member can receive alerts | browser-checked (operator-confirmed) | Android not tested; screen is unpolished |
 | `(online)/organization-members` | lists the active members of the signed-in user's organization with their roles; the owner, or a member whose role and organization have manage_members, can add a member by phone number and remove one (two taps) and change a member's role; the list refreshes about every 10 s; Home shows a "Members" item only for those people (`GET /organizations/mine` now sends `can_manage_members` once the organization is approved) | function-tested (backend), mock-tested and type-checked (app), owner flow browser-checked (operator-confirmed); role picker, refresh and plain member's view not browser-checked | browser check of those; nothing on Android (I-66) |
@@ -63,6 +63,6 @@ SMS gateway: one real text forwarded by an Android phone over the local network 
 
 Frontend endpoints in `config/api.config.ts` with no matching backend route (compared by name only):
 - SOS: only `POST /sos` exists on the backend; get, location and cancel do not.
-- Guardians: the list route and `/{id}/approve` do not exist (the backend has `register`, `profile`, `respond/{id}`, `location`, `availability`, `my-alert`, `pending`, `approve/{id}`).
+- Guardians: the app no longer calls the list route or `/{id}/approve`, which never existed; those unused methods were removed (the backend has `register`, `profile`, `respond/{id}`, `location`, `availability`, `my-alert`, `pending`, `approve/{id}`).
 - SMS: only `/sms/ingress` exists; `/sms/emergency` is stale.
 - Auth: `/users/register`, `/users/verify-otp` and `/users/refresh` are stale.

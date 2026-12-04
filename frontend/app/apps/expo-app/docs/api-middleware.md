@@ -253,10 +253,6 @@ const guardians = await cacheFirst(
 );
 ```
 
-### Real-time Incident Updates
-
-
-
 ---
 
 ## Best Practices
