@@ -1,6 +1,5 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from api import sms, sos, dispatcher, user, guardians, health, dashboard, metrics, staff_auth, organizations, organization_incidents, abilities_dashboard
 from ws import incidents, guardians as guardian_ws, organizations as organization_ws
 from core.config import settings
@@ -100,9 +99,6 @@ app.add_middleware(RequestIDMiddleware)
 # Optional: Auth wrapper middleware (disabled by default)
 # Uncomment to enable global authentication enforcement
 # app.add_middleware(AuthWrapperMiddleware, enabled=True)
-
-# Static files for uploads
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 # API Routes
 app.include_router(health.router, prefix=settings.API_PREFIX, tags=["Health"])
