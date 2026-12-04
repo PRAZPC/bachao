@@ -52,6 +52,11 @@ ABILITIES = {
             },
         },
     },
+    "manage_members": {
+        "label": "Manage members",
+        "description": "Add and remove members of the organization by phone number. The organization's owner can always do this.",
+        "params": {},
+    },
 }
 
 
@@ -189,6 +194,32 @@ def member_abilities(user_id: int, db: Session) -> List[Tuple[Organization, Dict
     return found
 
 
+def can_manage_members(org: Organization, user_id: int, db: Session) -> bool:
+    """The owner always may, so an organization can never lock itself out. Another member may if their
+    role has manage_members and the (approved) organization has it, from its type or a grant."""
+    from model.database_models import OrganizationMember
+    if org.owner_id == user_id:
+        return True
+    if "manage_members" not in effective_abilities(org, db):
+        return False
+    role_map = role_ability_map(db)
+    links = db.query(OrganizationMember).filter(
+        OrganizationMember.organization_id == org.id,
+        OrganizationMember.user_id == user_id,
+        OrganizationMember.is_active == True,
+    ).all()
+    return any("manage_members" in role_map.get(link.role, set()) for link in links)
+
+
+def acting_membership(user_id: int, db: Session) -> Optional[Tuple[Organization, Dict[str, dict]]]:
+    """The organization a member acts for when they belong to several: the first one (by membership order)
+    whose role can receive alerts. The abilities, list and status routes all use this one rule."""
+    for org, abilities in member_abilities(user_id, db):
+        if "receive_alerts" in abilities:
+            return org, abilities
+    return None
+
+
 def alert_targets(incident_type_value: str, db: Session) -> List[Tuple[Organization, List[int]]]:
     """Organizations to alert for an incident type, with the user ids of the members who may receive it."""
     role_map = role_ability_map(db)
@@ -285,6 +316,46 @@ def set_role_abilities(db: Session, role_id: int, keys, actor_id) -> List[str]:
     _audit(db, actor_id, "role_abilities_set", role.name, old, keys)
     db.commit()
     return keys
+
+
+def rename_role(db: Session, role_id: int, new_name, actor_id) -> OrganizationRole:
+    """Rename a role; members who have it keep it under the new name. The owner role cannot be renamed."""
+    from model.database_models import OrganizationMember
+    role = db.query(OrganizationRole).filter(OrganizationRole.id == role_id).first()
+    if role is None:
+        raise AbilityError(404, "Role not found")
+    if role.name == "owner":
+        raise AbilityError(400, "The owner role cannot be renamed")
+    new = _clean_name(new_name, "Role name", MAX_ROLE_NAME).lower()
+    if new == role.name:
+        return role
+    if db.query(OrganizationRole).filter(OrganizationRole.name == new).first():
+        raise AbilityError(409, "That role already exists")
+    old = role.name
+    moved = db.query(OrganizationMember).filter(OrganizationMember.role == old).update({"role": new})
+    role.name = new
+    _audit(db, actor_id, "role_renamed", old, {"name": old}, {"name": new, "members_moved": moved})
+    db.commit()
+    return role
+
+
+def delete_role(db: Session, role_id: int, actor_id) -> None:
+    """Delete a role nobody has. The owner role cannot be deleted."""
+    from model.database_models import OrganizationMember
+    role = db.query(OrganizationRole).filter(OrganizationRole.id == role_id).first()
+    if role is None:
+        raise AbilityError(404, "Role not found")
+    if role.name == "owner":
+        raise AbilityError(400, "The owner role cannot be deleted")
+    in_use = db.query(OrganizationMember).filter(OrganizationMember.role == role.name).count()
+    if in_use:
+        raise AbilityError(409, "%d member(s) still have this role; change them first" % in_use)
+    old = sorted(r.ability_key for r in db.query(RoleAbility).filter(RoleAbility.role_id == role.id).all())
+    db.query(RoleAbility).filter(RoleAbility.role_id == role.id).delete()
+    name = role.name
+    db.delete(role)
+    _audit(db, actor_id, "role_deleted", name, old, None)
+    db.commit()
 
 
 def set_org_override(db: Session, org_id: int, key: str, granted: bool, params, actor_id) -> None:

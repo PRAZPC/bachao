@@ -155,8 +155,9 @@ class OrganizationService:
     @staticmethod
     def add_member(org_id: int, actor: User, phone_number: str, db: Session) -> OrganizationMember:
         org = _get(org_id, db)
-        if org.owner_id != actor.id:
-            raise OrganizationError(403, "Only the owner can add members")
+        from services.ability_service import can_manage_members
+        if not can_manage_members(org, actor.id, db):
+            raise OrganizationError(403, "You may not add members to this organization")
         _expect(org, S.APPROVED)
         canonical = canonical_phone_or_none(phone_number)
         if canonical is None:
@@ -182,8 +183,9 @@ class OrganizationService:
     @staticmethod
     def remove_member(org_id: int, actor: User, user_id: int, db: Session) -> None:
         org = _get(org_id, db)
-        if org.owner_id != actor.id:
-            raise OrganizationError(403, "Only the owner can remove members")
+        from services.ability_service import can_manage_members
+        if not can_manage_members(org, actor.id, db):
+            raise OrganizationError(403, "You may not remove members from this organization")
         link = db.query(OrganizationMember).filter(
             OrganizationMember.organization_id == org.id, OrganizationMember.user_id == user_id
         ).first()

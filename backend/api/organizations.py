@@ -111,7 +111,7 @@ def add_organization_member(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Add a registered user to an approved organization by phone number (owner only)"""
+    """Add a registered user to an approved organization by phone number (the owner, or a member whose role and organization have manage_members)"""
     try:
         member = OrganizationService.add_member(organization_id, current_user, phone_number, db)
     except OrganizationError as e:
@@ -126,7 +126,7 @@ def remove_organization_member(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Remove a member (owner only; the owner cannot be removed)"""
+    """Remove a member (the owner, or a member whose role and organization have manage_members; the owner cannot be removed)"""
     try:
         OrganizationService.remove_member(organization_id, current_user, user_id, db)
     except OrganizationError as e:

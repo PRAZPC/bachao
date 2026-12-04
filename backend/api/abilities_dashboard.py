@@ -55,6 +55,10 @@ async def abilities_action(request: Request, db: Session = Depends(get_db), staf
             abilities.add_role(db, form.get("name", ""), actor)
         elif action == "set_role_abilities":
             abilities.set_role_abilities(db, int(form.get("role_id")), form.getlist("abilities"), actor)
+        elif action == "rename_role":
+            abilities.rename_role(db, int(form.get("role_id")), form.get("name", ""), actor)
+        elif action == "delete_role":
+            abilities.delete_role(db, int(form.get("role_id")), actor)
         elif action == "set_org_override":
             org_id = int(form.get("organization_id"))
             mode = form.get("mode", "inherit")
