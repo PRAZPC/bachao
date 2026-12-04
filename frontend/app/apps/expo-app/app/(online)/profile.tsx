@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -7,11 +7,10 @@ import {
   SafeAreaView,
   ScrollView,
   StatusBar,
-  TextInput,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {
   widthPercentageToDP as wp,
@@ -19,46 +18,56 @@ import {
 } from 'react-native-responsive-screen';
 import { Colors } from '../config/colors';
 import Session from '../services/session';
-import { useCurrentUser } from '../hooks/useAuth';
+import { UserService } from '../services/api/user.service';
+import { GuardiansService } from '../services/api/guardians.service';
+import { ApiClientError } from '../services/api/client';
+import {
+  textOrNotProvided,
+  formatMemberSince,
+  formatRole,
+  guardianStatusLabel,
+} from '../services/profile-display';
+
+const USER_PROFILE_KEY = ['profile', 'user'] as const;
+const GUARDIAN_PROFILE_KEY = ['profile', 'guardian'] as const;
+
+type IconName = React.ComponentProps<typeof MaterialIcons>['name'];
+
+function InfoRow({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+  return (
+    <View style={styles.infoRow}>
+      <MaterialIcons name={icon} size={wp('5%')} color={Colors.textPrimary} />
+      <View style={styles.infoTextContainer}>
+        <Text style={styles.infoLabel}>{label}</Text>
+        <Text style={styles.infoValue}>{value}</Text>
+      </View>
+    </View>
+  );
+}
 
 export default function ProfilePage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState('personal');
-  const [isEditing, setIsEditing] = useState(false);
-  
-  // Fetch current user data
-  const { data: currentUser, isLoading, error, refetch } = useCurrentUser();
+  const queryClient = useQueryClient();
 
-  const [profileInfo, setProfileInfo] = useState({
-    name: 'John Doe',
-    phone: '+977 98XXXXXXXX',
-    email: 'john.doe@example.com',
-    address: 'Kathmandu, Nepal',
-    emergencyContact: '+977 98XXXXXXXX',
-    bloodType: 'O+',
-    medicalConditions: 'No known allergies',
-    userType: 'User',
-    joinDate: 'March 2024',
-    totalSOS: 12,
-    totalHelped: 8,
+  const userQuery = useQuery({
+    queryKey: USER_PROFILE_KEY,
+    queryFn: () => UserService.getUserProfile(),
+    retry: false,
   });
 
-  // Update profileInfo when user data is loaded
-  useEffect(() => {
-    if (currentUser) {
-      setProfileInfo(prev => ({
-        ...prev,
-        name: currentUser.name || 'Not provided',
-        phone: currentUser.phone_number || 'Not provided',
-        email: currentUser.email || 'Not provided',
-        userType: currentUser.role || 'User',
-        joinDate: currentUser.created_at ? new Date(currentUser.created_at).toLocaleDateString('en-US', { 
-          year: 'numeric', 
-          month: 'long' 
-        }) : 'Not available',
-      }));
-    }
-  }, [currentUser]);
+  // A 404 here only means the user is not a guardian, which is normal.
+  const guardianQuery = useQuery({
+    queryKey: GUARDIAN_PROFILE_KEY,
+    queryFn: async () => {
+      try {
+        return await GuardiansService.getMyProfile();
+      } catch (e) {
+        if (e instanceof ApiClientError && e.statusCode === 404) return null;
+        throw e;
+      }
+    },
+    retry: false,
+  });
 
   const handleGoBack = () => {
     router.back();
@@ -68,14 +77,12 @@ export default function ProfilePage() {
     // No confirm dialog: Alert.alert does nothing on web.
     await Session.logout();
     router.replace('/(auth)/sign-up');
+    // Do not show this account's data to the next person who signs in.
+    queryClient.removeQueries({ queryKey: USER_PROFILE_KEY });
+    queryClient.removeQueries({ queryKey: GUARDIAN_PROFILE_KEY });
   };
 
-  const handleEdit = () => {
-    setIsEditing(!isEditing);
-  };
-
-  // Show loading state
-  if (isLoading) {
+  if (userQuery.isLoading) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.loadingContainer}>
@@ -86,301 +93,98 @@ export default function ProfilePage() {
     );
   }
 
-  // Show error state
-  if (error) {
+  if (userQuery.error || !userQuery.data) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.errorContainer}>
           <MaterialIcons name="error-outline" size={48} color={Colors.error} />
           <Text style={styles.errorText}>Failed to load profile</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={() => refetch()}>
+          <TouchableOpacity
+            style={styles.retryButton}
+            onPress={() => {
+              userQuery.refetch();
+              guardianQuery.refetch();
+            }}
+          >
             <Text style={styles.retryButtonText}>Retry</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} accessibilityRole="button">
+            <MaterialIcons name="logout" size={wp('5%')} color={Colors.accentRed} />
+            <Text style={styles.logoutText}>Log out</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
     );
   }
 
-  const handleSave = () => {
-    Alert.alert(
-      'Profile Updated',
-      'Your profile has been updated successfully!',
-      [{ text: 'OK', onPress: () => setIsEditing(false) }]
-    );
-  };
-
-  const handleFieldChange = (field: string, value: string) => {
-    setProfileInfo(prev => ({
-      ...prev,
-      [field]: value
-    }));
-  };
-
-  const profileTabs = [
-    {
-      id: 'personal',
-      title: 'Personal',
-      icon: 'person',
-    },
-    {
-      id: 'emergency',
-      title: 'Emergency',
-      icon: 'medical-services',
-    },
-    {
-      id: 'activity',
-      title: 'Activity',
-      icon: 'history',
-    }
-  ];
-
-  const renderPersonalInfo = () => (
-    <View style={styles.tabContent}>
-      <View style={styles.infoCard}>
-        <View style={styles.infoRow}>
-          <MaterialIcons name="person" size={wp('5%')} color={Colors.textPrimary} />
-          <View style={styles.infoTextContainer}>
-            <Text style={styles.infoLabel}>Full Name</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.editInput}
-                value={profileInfo.name}
-                onChangeText={(text) => handleFieldChange('name', text)}
-                placeholder="Enter your full name"
-                placeholderTextColor={Colors.neutral[400]}
-              />
-            ) : (
-              <Text style={styles.infoValue}>{profileInfo.name}</Text>
-            )}
-          </View>
-        </View>
-        
-        <View style={styles.infoRow}>
-          <MaterialIcons name="phone" size={wp('5%')} color={Colors.textPrimary} />
-          <View style={styles.infoTextContainer}>
-            <Text style={styles.infoLabel}>Phone Number</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.editInput}
-                value={profileInfo.phone}
-                onChangeText={(text) => handleFieldChange('phone', text)}
-                placeholder="Enter your phone number"
-                placeholderTextColor={Colors.neutral[400]}
-                keyboardType="phone-pad"
-              />
-            ) : (
-              <Text style={styles.infoValue}>{profileInfo.phone}</Text>
-            )}
-          </View>
-        </View>
-        
-        <View style={styles.infoRow}>
-          <MaterialIcons name="email" size={wp('5%')} color={Colors.textPrimary} />
-          <View style={styles.infoTextContainer}>
-            <Text style={styles.infoLabel}>Email Address</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.editInput}
-                value={profileInfo.email}
-                onChangeText={(text) => handleFieldChange('email', text)}
-                placeholder="Enter your email address"
-                placeholderTextColor={Colors.neutral[400]}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-            ) : (
-              <Text style={styles.infoValue}>{profileInfo.email}</Text>
-            )}
-          </View>
-        </View>
-        
-        <View style={styles.infoRow}>
-          <MaterialIcons name="location-on" size={wp('5%')} color={Colors.textPrimary} />
-          <View style={styles.infoTextContainer}>
-            <Text style={styles.infoLabel}>Address</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.editInput}
-                value={profileInfo.address}
-                onChangeText={(text) => handleFieldChange('address', text)}
-                placeholder="Enter your address"
-                placeholderTextColor={Colors.neutral[400]}
-                multiline
-                numberOfLines={2}
-              />
-            ) : (
-              <Text style={styles.infoValue}>{profileInfo.address}</Text>
-            )}
-          </View>
-        </View>
-      </View>
-    </View>
-  );
-
-  const renderEmergencyInfo = () => (
-    <View style={styles.tabContent}>
-      <View style={styles.infoCard}>
-        <View style={styles.infoRow}>
-          <MaterialIcons name="phone-in-talk" size={wp('5%')} color={Colors.medical.icon} />
-          <View style={styles.infoTextContainer}>
-            <Text style={styles.infoLabel}>Emergency Contact</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.editInput}
-                value={profileInfo.emergencyContact}
-                onChangeText={(text) => handleFieldChange('emergencyContact', text)}
-                placeholder="Enter emergency contact number"
-                placeholderTextColor={Colors.neutral[400]}
-                keyboardType="phone-pad"
-              />
-            ) : (
-              <Text style={styles.infoValue}>{profileInfo.emergencyContact}</Text>
-            )}
-          </View>
-        </View>
-        
-        <View style={styles.infoRow}>
-          <MaterialIcons name="bloodtype" size={wp('5%')} color={Colors.medical.icon} />
-          <View style={styles.infoTextContainer}>
-            <Text style={styles.infoLabel}>Blood Type</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.editInput}
-                value={profileInfo.bloodType}
-                onChangeText={(text) => handleFieldChange('bloodType', text)}
-                placeholder="Enter your blood type (e.g., O+, A-, B+)"
-                placeholderTextColor={Colors.neutral[400]}
-              />
-            ) : (
-              <Text style={styles.infoValue}>{profileInfo.bloodType}</Text>
-            )}
-          </View>
-        </View>
-        
-        <View style={styles.infoRow}>
-          <MaterialIcons name="local-hospital" size={wp('5%')} color={Colors.medical.icon} />
-          <View style={styles.infoTextContainer}>
-            <Text style={styles.infoLabel}>Medical Conditions</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.editInput}
-                value={profileInfo.medicalConditions}
-                onChangeText={(text) => handleFieldChange('medicalConditions', text)}
-                placeholder="Enter any medical conditions or allergies"
-                placeholderTextColor={Colors.neutral[400]}
-                multiline
-                numberOfLines={3}
-              />
-            ) : (
-              <Text style={styles.infoValue}>{profileInfo.medicalConditions}</Text>
-            )}
-          </View>
-        </View>
-      </View>
-    </View>
-  );
-
-  const renderActivityInfo = () => (
-    <View style={styles.tabContent}>
-      <View style={styles.statsContainer}>
-        <View style={styles.statCard}>
-          <View style={[styles.statIcon, { backgroundColor: Colors.medical.light }]}>
-            <MaterialIcons name="emergency" size={wp('6%')} color={Colors.medical.icon} />
-          </View>
-          <Text style={styles.statNumber}>{profileInfo.totalSOS}</Text>
-          <Text style={styles.statLabel}>SOS Sent</Text>
-        </View>
-        
-        <View style={styles.statCard}>
-          <View style={[styles.statIcon, { backgroundColor: Colors.guardian.light }]}>
-            <MaterialIcons name="diversity-3" size={wp('6%')} color={Colors.guardian.icon} />
-          </View>
-          <Text style={styles.statNumber}>{profileInfo.totalHelped}</Text>
-          <Text style={styles.statLabel}>People Helped</Text>
-        </View>
-      </View>
-      
-      <View style={styles.infoCard}>
-        <View style={styles.infoRow}>
-          <MaterialIcons name="shield" size={wp('5%')} color={Colors.guardian.icon} />
-          <View style={styles.infoTextContainer}>
-            <Text style={styles.infoLabel}>User Type</Text>
-            <Text style={styles.infoValue}>{profileInfo.userType}</Text>
-          </View>
-        </View>
-        
-        <View style={styles.infoRow}>
-          <MaterialIcons name="calendar-today" size={wp('5%')} color={Colors.textPrimary} />
-          <View style={styles.infoTextContainer}>
-            <Text style={styles.infoLabel}>Joined</Text>
-            <Text style={styles.infoValue}>{profileInfo.joinDate}</Text>
-          </View>
-        </View>
-      </View>
-    </View>
-  );
+  const user = userQuery.data;
+  const guardian = guardianQuery.data;
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
 
-      {/* Custom Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backButton} onPress={handleGoBack}>
           <MaterialIcons name="arrow-back" size={wp('6%')} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Profile</Text>
-        <TouchableOpacity style={styles.editButton} onPress={isEditing ? handleSave : handleEdit}>
-          <MaterialIcons 
-            name={isEditing ? "save" : "edit"} 
-            size={wp('5%')} 
-            color={Colors.primary} 
-          />
-        </TouchableOpacity>
+        <View style={styles.editButton}>
+          <View style={{ width: wp('5%') }} />
+        </View>
       </View>
 
-      {/* Profile Avatar and Basic Info */}
       <View style={styles.profileHeader}>
         <View style={styles.avatarContainer}>
           <View style={styles.avatar}>
             <MaterialIcons name="person" size={wp('12%')} color={Colors.neutral[400]} />
           </View>
         </View>
-        <Text style={styles.profileName}>{profileInfo.name}</Text>
-        <Text style={styles.profilePhone}>{profileInfo.phone}</Text>
+        <Text style={styles.profileName}>{textOrNotProvided(user.name)}</Text>
+        <Text style={styles.profilePhone}>{textOrNotProvided(user.phone_number)}</Text>
       </View>
 
-      {/* Tab Navigation */}
-      <View style={styles.tabContainer}>
-        {profileTabs.map((tab) => (
-          <TouchableOpacity
-            key={tab.id}
-            style={[
-              styles.tabButton,
-              activeTab === tab.id && styles.activeTabButton
-            ]}
-            onPress={() => setActiveTab(tab.id)}
-          >
-            <MaterialIcons 
-              name={tab.icon as any} 
-              size={wp('5%')} 
-              color={activeTab === tab.id ? Colors.primary : Colors.neutral[400]} 
-            />
-            <Text style={[
-              styles.tabText,
-              activeTab === tab.id && styles.activeTabText
-            ]}>
-              {tab.title}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {/* Tab Content */}
       <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-        {activeTab === 'personal' && renderPersonalInfo()}
-        {activeTab === 'emergency' && renderEmergencyInfo()}
-        {activeTab === 'activity' && renderActivityInfo()}
+        <View style={styles.tabContent}>
+          <Text style={styles.sectionTitle}>Personal</Text>
+          <View style={styles.infoCard}>
+            <InfoRow icon="person" label="Full Name" value={textOrNotProvided(user.name)} />
+            <InfoRow icon="phone" label="Phone Number" value={textOrNotProvided(user.phone_number)} />
+            <InfoRow icon="email" label="Email Address" value={textOrNotProvided(user.email)} />
+            <InfoRow icon="cake" label="Age" value={textOrNotProvided(user.age)} />
+          </View>
+
+          <Text style={styles.sectionTitle}>Account</Text>
+          <View style={styles.infoCard}>
+            <InfoRow icon="shield" label="Role" value={formatRole(user.role)} />
+            <InfoRow icon="verified-user" label="Phone verified" value={user.is_verified ? 'Yes' : 'No'} />
+            <InfoRow icon="calendar-today" label="Joined" value={formatMemberSince(user.created_at)} />
+          </View>
+
+          {guardian ? (
+            <>
+              <Text style={styles.sectionTitle}>Guardian</Text>
+              <View style={styles.infoCard}>
+                <InfoRow icon="badge" label="Certificate" value={textOrNotProvided(guardian.certificate_type)} />
+                <InfoRow icon="diversity-3" label="Status" value={guardianStatusLabel(guardian)} />
+              </View>
+              <View style={styles.statsContainer}>
+                <View style={styles.statCard}>
+                  <Text style={styles.statNumber}>{guardian.total_responses}</Text>
+                  <Text style={styles.statLabel}>Responses</Text>
+                </View>
+                <View style={styles.statCard}>
+                  <Text style={styles.statNumber}>{guardian.successful_responses}</Text>
+                  <Text style={styles.statLabel}>Successful</Text>
+                </View>
+              </View>
+            </>
+          ) : guardianQuery.error ? (
+            <View style={styles.infoCard}>
+              <InfoRow icon="error-outline" label="Guardian" value="Guardian status could not be loaded" />
+            </View>
+          ) : null}
+        </View>
 
         <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} accessibilityRole="button">
           <MaterialIcons name="logout" size={wp('5%')} color={Colors.accentRed} />
@@ -392,6 +196,13 @@ export default function ProfilePage() {
 }
 
 const styles = StyleSheet.create({
+  sectionTitle: {
+    fontSize: wp('3.6%'),
+    fontFamily: 'PublicSans_700Bold',
+    color: Colors.neutral[500],
+    marginBottom: hp('1%'),
+    textTransform: 'uppercase',
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.backgroundLight,
