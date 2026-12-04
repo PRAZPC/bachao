@@ -37,9 +37,9 @@ def my_abilities(
     db: Session = Depends(get_db)
 ):
     """What the signed-in member may do in an emergency (the app uses it to choose its screen and actions)"""
-    for org, abilities in ability_service.member_abilities(current_user.id, db):
-        if "receive_alerts" not in abilities:
-            continue
+    acting = ability_service.acting_membership(current_user.id, db)
+    if acting is not None:
+        org, abilities = acting
         can_update = "update_incident_status" in abilities
         allowed = abilities["update_incident_status"].get("allowed_statuses", []) if can_update else []
         return {
@@ -60,9 +60,9 @@ def list_my_incidents(
     db: Session = Depends(get_db)
 ):
     """Active incidents the member's organization may see (needs the receive-alerts ability)"""
-    for org, abilities in ability_service.member_abilities(current_user.id, db):
-        if "receive_alerts" not in abilities:
-            continue
+    acting = ability_service.acting_membership(current_user.id, db)
+    if acting is not None:
+        org, abilities = acting
         types = abilities["receive_alerts"].get("incident_types") or []
         with_details = "view_incident_details" in abilities
         rows = (db.query(Incident)
@@ -85,8 +85,9 @@ def change_incident_status(
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
     chosen = None
-    for org, abilities in ability_service.member_abilities(current_user.id, db):
-        if "update_incident_status" not in abilities or "receive_alerts" not in abilities:
+    acting = ability_service.acting_membership(current_user.id, db)
+    for org, abilities in ([acting] if acting is not None else []):
+        if "update_incident_status" not in abilities:
             continue
         types = abilities["receive_alerts"].get("incident_types") or []
         if types and incident.type.value not in types:
