@@ -8,6 +8,7 @@ from model.database_models import (
     User, Guardian, Incident, GuardianResponse, RegistrationSession,
     Organization, OrganizationMember, OrganizationEvent,
 )
+from model.ability_models import OrganizationType  # noqa: F401  (registers the ability tables)
 
 NEW_INCIDENT_COLUMNS = {
     "location_accuracy_m": "FLOAT",
@@ -41,6 +42,10 @@ def init_database():
     added = ensure_incident_location_columns(engine)
     if added:
         print("Added incident location columns:", ", ".join(added))
+    from sqlalchemy.orm import Session
+    from services.ability_service import seed_defaults
+    with Session(engine) as db:
+        seed_defaults(db)
     print("Database tables created successfully!")
 
 if __name__ == "__main__":
