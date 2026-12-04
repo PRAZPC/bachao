@@ -1,8 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from api import sms, sos, dispatcher, user, guardians, health, dashboard, metrics, staff_auth, organizations
-from ws import incidents, guardians as guardian_ws
+from api import sms, sos, dispatcher, user, guardians, health, dashboard, metrics, staff_auth, organizations, organization_incidents, abilities_dashboard
+from ws import incidents, guardians as guardian_ws, organizations as organization_ws
 from core.config import settings
 from core.init_db import init_database
 import os
@@ -109,16 +109,19 @@ app.include_router(health.router, prefix=settings.API_PREFIX, tags=["Health"])
 app.include_router(user.router, prefix=settings.API_PREFIX + "/users", tags=["Users"])
 app.include_router(guardians.router, prefix=settings.API_PREFIX + "/guardians", tags=["Guardians"])
 app.include_router(organizations.router, prefix=settings.API_PREFIX + "/organizations", tags=["Organizations"])
+app.include_router(organization_incidents.router, prefix=settings.API_PREFIX + "/organizations", tags=["Organization incidents"])
 app.include_router(sms.router, prefix=settings.API_PREFIX + "/sms", tags=["SMS"])
 app.include_router(sos.router, prefix=settings.API_PREFIX + "/sos", tags=["SOS"])
 app.include_router(dispatcher.router, prefix=settings.API_PREFIX + "/dispatch", tags=["Dispatcher"])
 app.include_router(dashboard.router, prefix=settings.API_PREFIX, tags=["Dashboard"])
+app.include_router(abilities_dashboard.router, prefix=settings.API_PREFIX, tags=["Dashboard abilities"])
 app.include_router(staff_auth.router, prefix=settings.API_PREFIX, tags=["Staff sign-in"])
 app.include_router(metrics.router, prefix=settings.API_PREFIX, tags=["Metrics"])
 
 # WebSocket Routes
 app.include_router(incidents.router, prefix="/ws", tags=["WebSocket - Incidents"])
 app.include_router(guardian_ws.router, prefix="/ws", tags=["WebSocket - Guardians"])
+app.include_router(organization_ws.router, prefix="/ws", tags=["WebSocket - Organizations"])
 
 @app.get("/")
 def root():

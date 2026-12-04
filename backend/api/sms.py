@@ -14,6 +14,7 @@ from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
 from services.guardian_service import GuardianService
+from services.organization_alerts import notify_organizations
 
 router = APIRouter()
 logger = logging.getLogger("bachao.sms")
@@ -101,6 +102,8 @@ def sms_ingress(
         },
         "guardians": [{"id": g.id, "user_id": g.user_id} for g in guardians]
     })
+
+    notify_organizations(incident, db)
 
     logger.info("SMS ingress: incident %s created, type %s, %d guardian(s) notified",
                 incident.external_id, incident.type.value, len(guardians))

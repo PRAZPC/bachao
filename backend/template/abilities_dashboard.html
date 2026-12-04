@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Emergency abilities</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50">
+{% macro param_fields(fields) %}
+    {% for f in fields %}
+        <span class="text-sm text-gray-600 mr-2">{{ f.label }}:</span>
+        {% if f.kind == 'multi' %}
+            {% for c in f.choices %}
+                <label class="text-sm mr-2"><input type="checkbox" name="p_{{ f.name }}" value="{{ c }}" {% if c in f.value %}checked{% endif %}> {{ c }}</label>
+            {% endfor %}
+        {% else %}
+            <input type="number" name="p_{{ f.name }}" value="{{ f.value }}" {% if f.min is not none %}min="{{ f.min }}"{% endif %} {% if f.max is not none %}max="{{ f.max }}"{% endif %} class="border rounded px-2 py-1 text-sm w-24">
+        {% endif %}
+    {% endfor %}
+{% endmacro %}
+<div class="max-w-5xl mx-auto p-6">
+    <a href="/api/backend-dashboard/users" class="text-sm text-indigo-600 hover:underline">Back to users</a>
+    <h1 class="text-2xl font-bold text-gray-900 mt-2">Emergency abilities for organizations</h1>
+    <p class="text-sm text-gray-600 mt-1 mb-6">An approved organization gets its type's abilities plus its own changes. A member can use an ability only if their role includes it. Anything not granted is denied. Changes apply at once and are logged.</p>
+
+    <h2 class="text-lg font-semibold text-gray-900 mb-2">Abilities</h2>
+    <ul class="mb-6 text-sm text-gray-700">
+        {% for a in abilities %}<li class="mb-1"><b>{{ a.label }}</b> <span class="text-gray-500">({{ a.key }})</span>: {{ a.description }}</li>{% endfor %}
+    </ul>
+
+    <h2 class="text-lg font-semibold text-gray-900 mb-2">Organization types</h2>
+    {% if unmatched_types %}
+    <div class="bg-yellow-50 border border-yellow-200 rounded p-3 mb-3 text-sm">
+        These types were used in applications but have no setup, so those organizations get no abilities:
+        {% for n in unmatched_types %}
+        <form method="post" action="/api/backend-dashboard/abilities" class="inline" style="margin:0">
+            <input type="hidden" name="action" value="add_type"><input type="hidden" name="name" value="{{ n }}">
+            <button type="submit" class="ml-2 bg-yellow-600 text-white px-2 py-1 rounded">Add "{{ n }}"</button>
+        </form>
+        {% endfor %}
+    </div>
+    {% endif %}
+    <form method="post" action="/api/backend-dashboard/abilities" class="mb-4 flex items-center space-x-2" style="margin-top:0">
+        <input type="hidden" name="action" value="add_type">
+        <input name="name" placeholder="New organization type" maxlength="100" class="border rounded px-2 py-1 text-sm">
+        <button type="submit" class="bg-indigo-600 text-white px-3 py-1 rounded text-sm">Add type</button>
+    </form>
+    {% for t in types %}
+    <div class="bg-white border rounded p-4 mb-4">
+        <div class="font-semibold text-gray-900 mb-2">{{ t.name }}</div>
+        {% for r in t.rows %}
+        <form method="post" action="/api/backend-dashboard/abilities" class="mb-2 flex flex-wrap items-center" style="margin:0 0 .5rem 0">
+            <input type="hidden" name="type_id" value="{{ t.id }}"><input type="hidden" name="ability_key" value="{{ r.key }}">
+            <span class="w-56 text-sm {% if r.enabled %}text-green-700 font-semibold{% else %}text-gray-500{% endif %}">{{ r.label }} {% if r.enabled %}(on){% else %}(off){% endif %}</span>
+            {{ param_fields(r.fields) }}
+            <button type="submit" name="action" value="set_type_ability" class="ml-2 bg-indigo-600 text-white px-3 py-1 rounded text-sm">{% if r.enabled %}Save{% else %}Turn on{% endif %}</button>
+            {% if r.enabled %}<button type="submit" name="action" value="remove_type_ability" class="ml-2 bg-gray-200 px-3 py-1 rounded text-sm">Turn off</button>{% endif %}
+        </form>
+        {% endfor %}
+    </div>
+    {% else %}<p class="text-sm text-gray-500 mb-4">No organization types yet.</p>{% endfor %}
+
+    <h2 class="text-lg font-semibold text-gray-900 mb-2 mt-6">Roles inside an organization</h2>
+    <form method="post" action="/api/backend-dashboard/abilities" class="mb-3 flex items-center space-x-2" style="margin-top:0">
+        <input type="hidden" name="action" value="add_role">
+        <input name="name" placeholder="New role name (max 20 characters)" maxlength="20" class="border rounded px-2 py-1 text-sm">
+        <button type="submit" class="bg-indigo-600 text-white px-3 py-1 rounded text-sm">Add role</button>
+    </form>
+    {% for role in roles %}
+    <form method="post" action="/api/backend-dashboard/abilities" class="bg-white border rounded p-3 mb-2 flex flex-wrap items-center" style="margin:0 0 .5rem 0">
+        <input type="hidden" name="action" value="set_role_abilities"><input type="hidden" name="role_id" value="{{ role.id }}">
+        <span class="w-32 text-sm font-semibold">{{ role.name }}</span>
+        {% for a in abilities %}
+        <label class="text-sm mr-3"><input type="checkbox" name="abilities" value="{{ a.key }}" {% if a.key in role.ability_keys %}checked{% endif %}> {{ a.label }}</label>
+        {% endfor %}
+        <button type="submit" class="ml-2 bg-indigo-600 text-white px-3 py-1 rounded text-sm">Save</button>
+    </form>
+    {% endfor %}
+
+    <h2 class="text-lg font-semibold text-gray-900 mb-2 mt-6">Approved organizations</h2>
+    {% for o in organizations %}
+    <div class="bg-white border rounded p-4 mb-4">
+        <div class="font-semibold text-gray-900">{{ o.name }} <span class="text-gray-500 font-normal">({{ o.type }})</span></div>
+        {% if not o.type_matched %}<div class="text-sm text-yellow-700">No setup for this type yet, so only its own grants below apply.</div>{% endif %}
+        <div class="text-sm text-gray-700 mb-2">
+            Can do now:
+            {% for e in o.effective %}<span class="inline-block bg-green-100 text-green-800 rounded px-2 mr-1">{{ e.label }}{% if e.summary %} ({{ e.summary }}){% endif %}</span>{% else %}<span class="text-gray-500">nothing</span>{% endfor %}
+        </div>
+        {% for r in o.rows %}
+        <form method="post" action="/api/backend-dashboard/abilities" class="mb-2 flex flex-wrap items-center" style="margin:0 0 .5rem 0">
+            <input type="hidden" name="action" value="set_org_override"><input type="hidden" name="organization_id" value="{{ o.id }}"><input type="hidden" name="ability_key" value="{{ r.key }}">
+            <span class="w-56 text-sm text-gray-700">{{ r.label }}</span>
+            <select name="mode" class="border rounded px-2 py-1 text-sm mr-2">
+                <option value="inherit" {% if r.mode == 'inherit' %}selected{% endif %}>Follow the type</option>
+                <option value="grant" {% if r.mode == 'grant' %}selected{% endif %}>Grant here</option>
+                <option value="deny" {% if r.mode == 'deny' %}selected{% endif %}>Deny here</option>
+            </select>
+            {{ param_fields(r.fields) }}
+            <button type="submit" class="ml-2 bg-indigo-600 text-white px-3 py-1 rounded text-sm">Save</button>
+        </form>
+        {% endfor %}
+    </div>
+    {% else %}<p class="text-sm text-gray-500">No approved organizations yet.</p>{% endfor %}
+
+    <h2 class="text-lg font-semibold text-gray-900 mb-2 mt-6">Recent changes</h2>
+    <table class="w-full text-sm bg-white border rounded">
+        {% for a in audit %}
+        <tr class="border-t"><td class="p-2 text-gray-500">{{ a.when }}</td><td class="p-2">user {{ a.actor }}</td><td class="p-2">{{ a.action }}</td><td class="p-2">{{ a.subject }}</td><td class="p-2 text-gray-500">{{ a.new }}</td></tr>
+        {% else %}<tr><td class="p-2 text-gray-500">No changes yet.</td></tr>{% endfor %}
+    </table>
+</div>
+</body>
+</html>
