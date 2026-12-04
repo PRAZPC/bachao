@@ -33,6 +33,7 @@ export interface MyOrganization {
     agreed_terms?: string;
     members?: OrganizationMember[];
     can_manage_members?: boolean; // only sent once the organization is approved
+    assignable_roles?: string[]; // only sent to people who may manage members
 }
 
 export interface OrganizationAbilities {
@@ -114,6 +115,17 @@ export class OrganizationsService {
         return ApiClient.postForm<{ message: string; user_id: number }>(
             API_ENDPOINTS.ORGANIZATIONS.MEMBERS(organizationId),
             { phone_number: phoneNumber },
+            { timeoutMs: 10000, retries: 0 },
+        );
+    }
+
+    /**
+     * Change a member's role (the owner's role cannot change)
+     */
+    static async setMemberRole(organizationId: number, userId: number, role: string): Promise<{ message: string; role: string }> {
+        return ApiClient.postForm<{ message: string; role: string }>(
+            API_ENDPOINTS.ORGANIZATIONS.MEMBER_ROLE(organizationId, userId),
+            { role },
             { timeoutMs: 10000, retries: 0 },
         );
     }
