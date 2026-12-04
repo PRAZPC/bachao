@@ -65,6 +65,8 @@ export const API_ENDPOINTS = {
     ABILITIES: '/organizations/mine/abilities',
     INCIDENTS: '/organizations/mine/incidents',
     INCIDENT_STATUS: (id: number) => `/organizations/incidents/${id}/status`,
+    MEMBERS: (id: number) => `/organizations/${id}/members`,
+    MEMBER: (id: number, userId: number) => `/organizations/${id}/members/${userId}`,
   },
 
   GUARDIANS: {

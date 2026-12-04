@@ -132,6 +132,17 @@ const CombinedHomeScreen = () => {
       .catch(() => {});
     return () => { alive = false; };
   }, []);
+  // The Members item is only for people who may manage the members of their approved organization.
+  const [canManageMembers, setCanManageMembers] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    OrganizationsService.getMine()
+      .then((r) => {
+        if (alive && r.organization?.stage === 'approved' && r.organization.can_manage_members) setCanManageMembers(true);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
   // The Alerts button is only for people who have a guardian profile.
   const [isGuardian, setIsGuardian] = useState(false);
   useEffect(() => {
@@ -797,6 +808,16 @@ const CombinedHomeScreen = () => {
             >
               <MaterialIcons name="local-hospital" size={wp('6%')} color={Colors.neutral[400]} />
               <Text style={styles.navText}>Org alerts</Text>
+            </TouchableOpacity>
+          )}
+          {canManageMembers && (
+            <TouchableOpacity
+              style={styles.navItem}
+              onPress={() => router.push('/(online)/organization-members' as any)}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons name="groups" size={wp('6%')} color={Colors.neutral[400]} />
+              <Text style={styles.navText}>Members</Text>
             </TouchableOpacity>
           )}
           {isGuardian && (
