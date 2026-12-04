@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from api import sms, sos, dispatcher, user, guardians, health, dashboard, metrics, staff_auth
+from api import sms, sos, dispatcher, user, guardians, health, dashboard, metrics, staff_auth, organizations
 from ws import incidents, guardians as guardian_ws
 from core.config import settings
 from core.init_db import init_database
@@ -108,6 +108,7 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 app.include_router(health.router, prefix=settings.API_PREFIX, tags=["Health"])
 app.include_router(user.router, prefix=settings.API_PREFIX + "/users", tags=["Users"])
 app.include_router(guardians.router, prefix=settings.API_PREFIX + "/guardians", tags=["Guardians"])
+app.include_router(organizations.router, prefix=settings.API_PREFIX + "/organizations", tags=["Organizations"])
 app.include_router(sms.router, prefix=settings.API_PREFIX + "/sms", tags=["SMS"])
 app.include_router(sos.router, prefix=settings.API_PREFIX + "/sos", tags=["SOS"])
 app.include_router(dispatcher.router, prefix=settings.API_PREFIX + "/dispatch", tags=["Dispatcher"])
