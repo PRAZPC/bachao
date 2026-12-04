@@ -58,6 +58,11 @@ export const API_ENDPOINTS = {
   },
 
   // Guardians
+  ORGANIZATIONS: {
+    REGISTER: '/organizations/register',
+    MINE: '/organizations/mine',
+  },
+
   GUARDIANS: {
     LIST: '/guardians',
     REGISTER: '/guardians/register',
