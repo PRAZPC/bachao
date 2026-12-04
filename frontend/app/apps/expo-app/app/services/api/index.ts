@@ -4,10 +4,8 @@
  */
 
 export { ApiClient, ApiClientError } from './client';
-export { AuthService } from './auth.service';
 export { SOSService } from './sos.service';
 export { GuardiansService } from './guardians.service';
-export { SMSService } from './sms.service';
 export { UserService } from './user.service';
 
 // Middleware exports
