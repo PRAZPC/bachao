@@ -7,6 +7,7 @@ from core.database import get_db
 from core.auth import get_current_user
 from model.database_models import User, OrganizationStage
 from services.organization_service import OrganizationService, OrganizationError
+from services.ability_service import can_manage_members
 from api.guardians import MAX_CERTIFICATE_BYTES, IMAGE_SIGNATURES
 
 router = APIRouter()
@@ -101,7 +102,11 @@ def get_my_organization(
 ):
     """The signed-in user's organization (as owner or active member), or null"""
     org = OrganizationService.get_for_user(current_user.id, db)
-    return {"organization": serialize_organization(org, current_user.id) if org else None}
+    data = serialize_organization(org, current_user.id) if org else None
+    if data is not None and org.stage == OrganizationStage.APPROVED:
+        # Tells the app whether to show the add and remove controls
+        data["can_manage_members"] = can_manage_members(org, current_user.id, db)
+    return {"organization": data}
 
 
 @router.post('/{organization_id}/members')
