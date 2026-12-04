@@ -13,6 +13,7 @@ MAX_TYPE_LENGTH = 100
 MAX_NOTE_LENGTH = 500
 MAX_TEXT_LENGTH = 2000
 MAX_MEMBERS = 50
+MAX_STAFF_COUNT = 100000
 
 # Stages an application passes through, in order. Rejection is possible before approval.
 OPEN_STAGES = (S.SUBMITTED, S.VERIFIED, S.MEETING_SCHEDULED, S.TERMS_AGREED)
@@ -59,10 +60,31 @@ def _event(org: Organization, to_stage, actor_id, note, db: Session):
     org.stage = to_stage
 
 
+def clean_application_details(zone=None, is_public=None, staff_count=None, shift_hours=None,
+                              specialization=None, emergency_vehicles=None, additional_details=None) -> dict:
+    """Check the optional details of an application and return them as column values. Empty means not given."""
+    count = str(staff_count).strip() if staff_count is not None else ""
+    staff = None
+    if count:
+        if not (count.isascii() and count.isdigit()) or int(count) > MAX_STAFF_COUNT:
+            raise OrganizationError(400, "Number of staff must be a whole number up to %d" % MAX_STAFF_COUNT)
+        staff = int(count)
+    return {
+        "zone": _clean(zone, "Zone", MAX_NAME_LENGTH, required=False),
+        "is_public": is_public if isinstance(is_public, bool) else None,
+        "staff_count": staff,
+        "shift_hours": _clean(shift_hours, "Shift hours", 100, required=False),
+        "specialization": _clean(specialization, "Specialization", 300, required=False),
+        "emergency_vehicles": _clean(emergency_vehicles, "Vehicles and equipment", 300, required=False),
+        "additional_details": _clean(additional_details, "Additional details", MAX_TEXT_LENGTH, required=False),
+    }
+
+
 class OrganizationService:
 
     @staticmethod
-    def create(owner_id: int, name: str, organization_type: str, document_path: str, db: Session) -> Organization:
+    def create(owner_id: int, name: str, organization_type: str, document_path: str, db: Session,
+               details: Optional[dict] = None) -> Organization:
         name = _clean(name, "Organization name", MAX_NAME_LENGTH)
         organization_type = _clean(organization_type, "Organization type", MAX_TYPE_LENGTH)
         if not db.query(User).filter(User.id == owner_id).first():
@@ -74,7 +96,7 @@ class OrganizationService:
             raise OrganizationError(409, "You already have an organization application or organization")
         org = Organization(
             name=name, organization_type=organization_type, owner_id=owner_id,
-            document_path=document_path, stage=S.SUBMITTED,
+            document_path=document_path, stage=S.SUBMITTED, **(details or {}),
         )
         db.add(org)
         db.flush()

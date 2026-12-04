@@ -64,6 +64,12 @@ class Guardian(Base):
     certificate_photo_path = Column(String(500), nullable=False)
     is_available = Column(Boolean, default=True)
     is_approved = Column(Boolean, default=False)  # Admin approval required
+
+    # Details from the application form (all optional)
+    organization_name = Column(String(200), nullable=True)
+    zone = Column(String(200), nullable=True)
+    shift_preference = Column(String(100), nullable=True)
+    specialization = Column(String(300), nullable=True)
     
     # Location for dispatch
     current_lat = Column(Float, nullable=True)
@@ -210,6 +216,15 @@ class Organization(Base):
     meeting_details = Column(String(500), nullable=True)
     needs = Column(Text, nullable=True)
     agreed_terms = Column(Text, nullable=True)
+
+    # Details from the application form (all optional)
+    zone = Column(String(200), nullable=True)
+    is_public = Column(Boolean, nullable=True)
+    staff_count = Column(Integer, nullable=True)
+    shift_hours = Column(String(100), nullable=True)
+    specialization = Column(String(300), nullable=True)
+    emergency_vehicles = Column(String(300), nullable=True)
+    additional_details = Column(Text, nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

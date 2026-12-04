@@ -13,7 +13,8 @@ class GuardianService:
         certificate_type: str,
         certificate_photo_path: str,
 
-        db: Session
+        db: Session,
+        details: Optional[dict] = None
     ) -> Guardian:
         """Create a guardian profile for a user"""
         
@@ -31,7 +32,8 @@ class GuardianService:
             certificate_type=certificate_type,
             certificate_photo_path=certificate_photo_path,
             is_available=False,
-            is_approved=False  # Requires admin approval
+            is_approved=False,  # Requires admin approval
+            **(details or {})
         )
         
         db.add(guardian)

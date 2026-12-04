@@ -140,6 +140,23 @@ def require_admin(staff):
     if staff.role != UserRole.ADMIN:
         raise HTTPException(status_code=403, detail="Admin access required")
 
+def _facts(pairs):
+    """'Label: value' lines for the details that were given"""
+    return ["%s: %s" % (label, value) for label, value in pairs if value not in (None, "")]
+
+def guardian_facts(g):
+    return _facts([
+        ("Organization", g.organization_name), ("Zone", g.zone),
+        ("Shift", g.shift_preference), ("Specialization", g.specialization),
+    ])
+
+def organization_facts(o):
+    status = None if o.is_public is None else ("Public" if o.is_public else "Private")
+    return _facts([
+        ("Zone", o.zone), ("Status", status), ("Staff", o.staff_count), ("Shift hours", o.shift_hours),
+        ("Specialization", o.specialization), ("Vehicles / equipment", o.emergency_vehicles),
+    ])
+
 def pending_guardian_context(staff, db: Session):
     """Pending guardian applications, listed for admins only"""
     from model.database_models import Guardian, UserRole
@@ -154,6 +171,7 @@ def pending_guardian_context(staff, db: Session):
                 "name": g.user.name if g.user else None,
                 "certificate_type": g.certificate_type,
                 "applied": g.created_at.isoformat()[:10] if g.created_at else "",
+                "facts": guardian_facts(g),
             }
             for g in pending
         ],
@@ -178,6 +196,8 @@ def organization_context(staff, db: Session):
                 "stage_label": o.stage.value.replace("_", " ").title(),
                 "meeting_at": o.meeting_at.strftime("%Y-%m-%d %H:%M") if o.meeting_at else "",
                 "meeting_details": o.meeting_details or "",
+                "facts": organization_facts(o),
+                "more": o.additional_details or "",
             }
             for o in open_orgs
         ]

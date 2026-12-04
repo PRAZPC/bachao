@@ -1,12 +1,13 @@
 import logging
 import os
 import uuid
+from typing import Optional
 from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends
 from sqlalchemy.orm import Session
 from core.database import get_db
 from core.auth import get_current_user
 from model.database_models import User, OrganizationStage
-from services.organization_service import OrganizationService, OrganizationError
+from services.organization_service import OrganizationService, OrganizationError, clean_application_details
 from services.ability_service import can_manage_members
 from api.guardians import MAX_CERTIFICATE_BYTES, IMAGE_SIGNATURES
 
@@ -66,10 +67,23 @@ async def register_organization(
     name: str = Form(...),
     organization_type: str = Form(...),
     document: UploadFile = File(...),
+    zone: Optional[str] = Form(None),
+    is_public: Optional[bool] = Form(None),
+    staff_count: Optional[str] = Form(None),
+    shift_hours: Optional[str] = Form(None),
+    specialization: Optional[str] = Form(None),
+    emergency_vehicles: Optional[str] = Form(None),
+    additional_details: Optional[str] = Form(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Apply to register an organization; the signed-in user becomes its owner once Bachao approves it"""
+    try:
+        details = clean_application_details(
+            zone, is_public, staff_count, shift_hours, specialization, emergency_vehicles, additional_details
+        )
+    except OrganizationError as e:
+        _refuse(e)
     data, extension = await read_document_image(document)
     os.makedirs(ORG_DOCUMENT_DIR, exist_ok=True)
     path = os.path.join(ORG_DOCUMENT_DIR, f"{uuid.uuid4()}.{extension}")
@@ -77,7 +91,7 @@ async def register_organization(
     try:
         with open(path, "wb") as buffer:
             buffer.write(data)
-        org = OrganizationService.create(current_user.id, name, organization_type, path, db)
+        org = OrganizationService.create(current_user.id, name, organization_type, path, db, details=details)
         saved = True
         return {
             "message": "Organization application submitted",
