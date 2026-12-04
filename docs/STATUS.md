@@ -13,7 +13,7 @@
 | Online SOS (at /sos-preview) | verified | operator-confirmed on merged master (2026-12-03): POST /api/sos returned 200 from localhost:8081; the incident stored source APP, type ACCIDENT, accuracy 103 m, confidence approximate, radius 191 m; the test incident was deleted afterwards. The Home SOS flow is a fake prototype (I-30) |
 | Offline SMS screens | unverified | see I-04, I-07 |
 | SMS gateway to /api/sms/ingress | partly verified | the route, secret check, duplicate rule and size limits are function-tested; one real text from an Android gateway phone was stored as an incident; the in-app SMS fallback is not tested on a device (I-60) |
-| Guardian network | partial | guardian alerts screen: accept, arrived, completed and keeping the alert after a reload verified in the browser; decline and location sharing not verified (I-56, I-58); the rest is unverified |
+| Guardian network | partial | guardian alerts screen: accept, arrived, completed and keeping the alert after a reload verified in the browser; decline and location sharing not verified (I-56, I-58); a guardian cannot accept their own alert and the alert lists need an approved guardian record (function-tested on a database copy, not browser-tested); the rest is unverified |
 | Live tracking | partial | |
 | Backend dashboard staff sign-in | verified | operator-confirmed on merged master; the log shows an unauthenticated request answered 303 to /api/staff/login and 200 after sign-in with the dev OTP (d80563b). Figures on the page are hard-coded (I-37) |
 | Backend dashboard sign-out | verified | operator-confirmed (2026-12-03): the Sign out button on the dashboard pages clears the cookie and returns to the sign-in form; the dashboard then asks for sign-in again (I-39) |
