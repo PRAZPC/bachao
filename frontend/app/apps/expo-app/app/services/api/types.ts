@@ -231,6 +231,7 @@ export interface GuardianCurrentAlert {
     created_at: string;
     stage: 'ACCEPTED' | 'ARRIVED';
     estimated_arrival_min: number | null;
+    route?: { points: [number, number][]; distance_m: number; minutes: number } | null; // road path from the guardian to the alert, only while on the way
 }
 
 export interface GuardianMyAlertResult {

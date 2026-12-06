@@ -8,6 +8,7 @@ from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
 from services.guardian_tracking import record_tracking, valid_position
+from services.routing import road_route
 from core.database import get_db
 from core.auth import get_current_user
 from model.database_models import User, UserRole
@@ -134,6 +135,10 @@ def get_my_alert(
     if current is None:
         return {"alert": None}
     incident, stage, estimated_arrival = current
+    # The road route from the guardian's stored position to the alert, only while on the way.
+    route = None
+    if stage == "ACCEPTED" and guardian.current_lat is not None and guardian.current_lng is not None:
+        route = road_route(guardian.current_lat, guardian.current_lng, incident.latitude, incident.longitude)
     return {
         "alert": {
             "id": incident.id,
@@ -145,6 +150,7 @@ def get_my_alert(
             "created_at": incident.created_at.isoformat(),
             "stage": stage,
             "estimated_arrival_min": estimated_arrival,
+            "route": route,
         }
     }
 

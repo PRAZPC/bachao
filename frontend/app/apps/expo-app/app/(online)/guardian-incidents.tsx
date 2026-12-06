@@ -34,6 +34,8 @@ import {
   startPositionSharing,
   startRepeating,
   toMyAlert,
+  myAlertRoute,
+  myAlertRouteText,
 } from '../services/guardianIncidents';
 import type { MyAlert } from '../services/guardianIncidents';
 
@@ -295,7 +297,8 @@ export default function GuardianIncidentsScreen() {
               <Text style={styles.muted}>
                 {myAlert.stage === 'ACCEPTED' ? 'On your way.' : 'You have arrived.'}
               </Text>
-              <IncidentMap pins={incidentPins(myAlert.latitude, myAlert.longitude, myAlert.type, myPos)} />
+              <IncidentMap pins={incidentPins(myAlert.latitude, myAlert.longitude, myAlert.type, myPos)} route={myAlertRoute(myAlert)} />
+              {myAlertRouteText(myAlert) !== '' && <Text style={styles.muted}>{myAlertRouteText(myAlert)}</Text>}
               <View style={styles.row}>
                 {myAlert.stage === 'ACCEPTED' && (
                   <TouchableOpacity disabled={busy} onPress={() => progress('ARRIVED')} style={styles.button}>

@@ -301,3 +301,14 @@ No app code changed, so `tsc` was not re-run. The test scripts are throwaway and
 | Not in this change: a distance check in the socket itself (the search list is the filter, so no new distance maths), the app (it still reloads on any event it receives), the escalation to staff-only views | open | see I-87 |
 
 Only backend files changed, so `tsc` was not run. No guardian socket has been watched receiving or missing an event in a browser or on a phone. The test script is throwaway and not committed.
+
+## Road route on the guardian alerts screen
+
+| Change | Status | Checked how |
+|---|---|---|
+| `backend/api/guardians.py`: `GET /guardians/my-alert` adds `route` to the alert (path, distance in metres, minutes from the same `road_route` as the reporter screen), from the guardian's stored position to the alert, only while the stage is ACCEPTED; no stored position, a failed lookup, or ARRIVED gives `route` null (and no lookup for the last two cases that need none); the old keys are unchanged | done | function-tested on a throwaway database copy with a fake route (14 checks, 0 failed): route returned, lookup arguments, failed lookup, no stored position, ARRIVED, COMPLETED |
+| `types.ts`, `guardianIncidents.ts`: optional `route` on the alert type, kept by `toMyAlert`; new `myAlertRoute` (path to draw, only while on the way) and `myAlertRouteText` ("About 7 min by road, 4.8 km. The time is a driving estimate without traffic.") | done | mock-tested (21 checks, 0 failed) |
+| `(online)/guardian-incidents.tsx`: the "Your alert" card passes the route to `IncidentMap` and shows the road text under the map; Navigate is unchanged and still opens the Google Maps link | done | type-checked only (`tsc` exit 0); not browser-checked |
+| Not in this change: a route on the open-alerts list (those maps still show pins only), the staff map (a separate server-rendered page, `incoming_reports.html`), turn-by-turn, traffic, a keyed provider | open | see I-96 |
+
+`tsc` exit 0 on this branch when these docs were written. The first backend test run failed 6 checks because the copy of the real database also holds incident 4 (IN_PROGRESS, assigned to guardian 1), and `get_current_alert` returns the newest such incident; the test was fixed to clear it on the throwaway copy only, the route code was not the cause. The real database may still hold that state, so inspect it before any browser retest. The line has not been seen in a browser or on a phone. The test scripts are throwaway and not committed.
