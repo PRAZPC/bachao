@@ -52,6 +52,28 @@ export function pinsUpdateScript(pins: readonly MapPin[] | null | undefined): st
   return 'if (window.__setPins) { window.__setPins(' + safeJson(cleanPins(pins)) + '); } true;';
 }
 
+export interface MapView {
+  lat: number;
+  lng: number;
+  zoom: number;
+  token?: number; // change it to move the map to the same place again
+}
+
+/** A usable centre and a whole-number zoom (1 to 19), or null. */
+export function cleanView(view: MapView | null | undefined): { lat: number; lng: number; zoom: number } | null {
+  if (!view || typeof view.lat !== 'number' || typeof view.lng !== 'number' || typeof view.zoom !== 'number') return null;
+  if (!isFinite(view.lat) || !isFinite(view.lng) || !isFinite(view.zoom)) return null;
+  if (Math.abs(view.lat) > 90 || Math.abs(view.lng) > 180) return null;
+  return { lat: view.lat, lng: view.lng, zoom: Math.max(1, Math.min(19, Math.round(view.zoom))) };
+}
+
+/** Script to run inside the page to move the map centre and zoom. */
+export function viewUpdateScript(view: MapView | null | undefined): string {
+  const v = cleanView(view);
+  if (!v) return 'true;';
+  return 'if (window.__setView) { window.__setView(' + v.lat + ',' + v.lng + ',' + v.zoom + '); } true;';
+}
+
 const PAGE_SCRIPT = `// MAP-BEGIN
 var map = null;
 var markers = {};
@@ -88,15 +110,20 @@ window.__setPins = function (pins) {
     }
   } catch (e) { }
 };
+window.__setView = function (lat, lng, z) {
+  if (!map) { return; }
+  try { map.setView([lat, lng], z); } catch (e) { }
+};
 var box = document.getElementById('map');
 if (typeof L === 'undefined') {
   if (box) { box.textContent = 'The map could not load (no internet?).'; }
 } else {
   try {
-    map = L.map('map');
+    map = L.map('map', { zoomControl: !INITIAL_VIEW });
     map.setView(INITIAL.length ? [INITIAL[0].lat, INITIAL[0].lng] : [27.7172, 85.324], 13);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
     window.__setPins(INITIAL);
+    if (INITIAL_VIEW) { map.setView([INITIAL_VIEW.lat, INITIAL_VIEW.lng], INITIAL_VIEW.zoom); }
     setTimeout(function () { try { map.invalidateSize(); } catch (e) { } }, 50);
   } catch (e) {
     map = null;
@@ -106,7 +133,7 @@ if (typeof L === 'undefined') {
 // MAP-END`;
 
 /** The whole page. Built once from the first pins; later changes go in through pinsUpdateScript. */
-export function buildMapHtml(pins: readonly MapPin[] | null | undefined): string {
+export function buildMapHtml(pins: readonly MapPin[] | null | undefined, view?: MapView | null): string {
   return [
     '<!DOCTYPE html>',
     '<html><head>',
@@ -118,6 +145,7 @@ export function buildMapHtml(pins: readonly MapPin[] | null | undefined): string
     '</head><body><div id="map"></div>',
     '<script>',
     'var INITIAL = ' + safeJson(cleanPins(pins)) + ';',
+    'var INITIAL_VIEW = ' + safeJson(cleanView(view)) + ';',
     PAGE_SCRIPT,
     '</script></body></html>',
   ].join('\n');

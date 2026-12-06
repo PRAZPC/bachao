@@ -1,23 +1,45 @@
-// A small map card: the incident and, when known, the viewer's own position.
-// Web draws it in an iframe, a phone in a WebView. Pins move in place; the page is not reloaded.
+// A small map card: pins and, when given, a centre and zoom.
+// Web draws it in an iframe, a phone in a WebView. Pins and the view move in place; the page is not reloaded.
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { buildMapHtml, cleanPins, pinsUpdateScript } from '../app/services/mapHtml';
-import type { MapPin } from '../app/services/mapHtml';
+import { buildMapHtml, cleanPins, cleanView, pinsUpdateScript, viewUpdateScript } from '../app/services/mapHtml';
+import type { MapPin, MapView } from '../app/services/mapHtml';
 
 interface IncidentMapProps {
   pins: MapPin[];
   height?: number;
+  view?: MapView | null; // when given, the map is centred there at that zoom and follows changes
+  fill?: boolean; // fill the parent instead of using a fixed height
 }
 
-export default function IncidentMap({ pins, height = 220 }: IncidentMapProps) {
+export default function IncidentMap({ pins, height = 220, view = null, fill = false }: IncidentMapProps) {
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<any>(null);
-  // Built once from the first pins; later changes are pushed into the running page.
+  const latest = useRef({ pins, view });
+  latest.current = { pins, view };
+  // Built once from the first pins and view; later changes are pushed into the running page.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const html = useMemo(() => buildMapHtml(pins), []);
+  const html = useMemo(() => buildMapHtml(pins, view), []);
   const key = JSON.stringify(cleanPins(pins));
+  const viewKey = JSON.stringify(view);
+
+  // When the page has finished loading, give it the newest pins and view (they may have changed while it loaded).
+  const pushLatest = () => {
+    const current = latest.current;
+    const cv = cleanView(current.view);
+    if (Platform.OS === 'web') {
+      try {
+        const w = frameRef.current ? frameRef.current.contentWindow : null;
+        if (w && typeof w.__setPins === 'function') w.__setPins(cleanPins(current.pins));
+        if (w && cv && typeof w.__setView === 'function') w.__setView(cv.lat, cv.lng, cv.zoom);
+      } catch {
+        // the page is not ready; it holds the first pins
+      }
+    } else if (webRef.current) {
+      webRef.current.injectJavaScript(pinsUpdateScript(current.pins) + (cv ? viewUpdateScript(cv) : ''));
+    }
+  };
 
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -33,13 +55,30 @@ export default function IncidentMap({ pins, height = 220 }: IncidentMapProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
+  useEffect(() => {
+    const cv = cleanView(view);
+    if (!cv) return;
+    if (Platform.OS === 'web') {
+      try {
+        const w = frameRef.current ? frameRef.current.contentWindow : null;
+        if (w && typeof w.__setView === 'function') w.__setView(cv.lat, cv.lng, cv.zoom);
+      } catch {
+        // the page is not ready yet; pushLatest runs when it loads
+      }
+    } else if (webRef.current) {
+      webRef.current.injectJavaScript(viewUpdateScript(cv));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey]);
+
   return (
-    <View style={[styles.box, { height }]}>
+    <View style={[styles.box, fill ? styles.fill : { height }]}>
       {Platform.OS === 'web' ? (
         (React.createElement as any)('iframe', {
           ref: frameRef,
           srcDoc: html,
           title: 'Map',
+          onLoad: pushLatest,
           style: { width: '100%', height: '100%', border: 0 },
         })
       ) : (
@@ -49,6 +88,7 @@ export default function IncidentMap({ pins, height = 220 }: IncidentMapProps) {
           originWhitelist={['*']}
           javaScriptEnabled
           domStorageEnabled
+          onLoadEnd={pushLatest}
           style={styles.web}
         />
       )}
@@ -58,5 +98,6 @@ export default function IncidentMap({ pins, height = 220 }: IncidentMapProps) {
 
 const styles = StyleSheet.create({
   box: { width: '100%', borderRadius: 12, overflow: 'hidden', backgroundColor: '#eef0f2' },
+  fill: { flex: 1, borderRadius: 0 },
   web: { flex: 1 },
 });
