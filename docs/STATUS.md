@@ -323,3 +323,13 @@ Only backend files changed, so `tsc` was not run. No guardian socket has been wa
 | Not in this change: a line that follows the live pin, a route on the open-alerts list maps, turn-by-turn, traffic, a keyed provider | open | see I-96 |
 
 Only backend and page files changed, so `tsc` was not run; the app imported. The route is fetched again only when the details window is opened again. The line has not been seen in a browser ("not browser-checked"): the operator skipped it because his desktop position sits on the same map tile as the alert; it will be part of the single test round. The test scripts are throwaway and not committed.
+
+## Shared incident map on the emergency type screen
+
+| Change | Status | Checked how |
+|---|---|---|
+| `(online)/sub-emergency.tsx`: the map is now `IncidentMap` (centre and zoom through the `view` prop), as on Home; the blue You pin shows only a real position and never the Kathmandu default; the locate button recentres at zoom 16; the zoom buttons stay; the layer button, its unused tile layer state and the two empty map handlers were removed | done | type-checked only (`tsc` exit 0); not browser-checked |
+| `components/OpenStreetMap.tsx` deleted: a search of the app code found no other user | done | type-checked only (`tsc` exit 0 after the delete) |
+| Not in this change: the finished look of the screen, a keyed tile provider, a road route on this screen (it has none) | open | see I-91 and I-95 |
+
+The older STATUS lines above that mention the old component are history and were left as written. The screen has never run with this code in a browser or on a phone. The test scripts are throwaway and not committed.
