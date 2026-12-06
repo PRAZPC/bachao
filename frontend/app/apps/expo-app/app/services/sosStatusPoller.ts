@@ -104,6 +104,9 @@ export function describeSOSStatus(
   const guardian = status.guardian;
   if (guardian) {
     const who = guardian.name ? guardian.name : 'A guardian';
+    if (normalise(guardian.stage) === 'arrived') {
+      return { title: 'Guardian arrived', text: `${who} has arrived at your location.` };
+    }
     const eta =
       typeof guardian.estimated_arrival_min === 'number'
         ? ` Estimated arrival: about ${guardian.estimated_arrival_min} min.`
