@@ -36,7 +36,11 @@ function classify(statusCode: number): OnlineSOSFailure {
   return 'rejected';
 }
 
-export async function sendOnlineSOS(args: { type: string; fix: SOSFix }): Promise<OnlineSOSResult> {
+export async function sendOnlineSOS(args: {
+  type: string;
+  fix: SOSFix;
+  subType?: string;
+}): Promise<OnlineSOSResult> {
   try {
     const deviceId = await getDeviceId();
     const request = SOSService.buildCreateRequest({
@@ -44,6 +48,7 @@ export async function sendOnlineSOS(args: { type: string; fix: SOSFix }): Promis
       fix: args.fix,
       deviceId,
       requestId: makeRequestId(),
+      subType: args.subType,
     });
     const response = await SOSService.createSOS(request);
     return { ok: true, response };

@@ -197,6 +197,7 @@ const SOSPreviewScreen = () => {
       
       const message = encodeSMS({
         type: backendType,
+        subTypeKey: subEmergencyType ? `${emergencyTypeId}.${subTypeId}` : undefined,
         latitude: currentLocation.latitude,
         longitude: currentLocation.longitude,
       });
@@ -343,7 +344,7 @@ const sendViaSms = async () => {
       const apiType = getIncidentType(
         getBackendCodeForEmergency(emergencyTypeId, subTypeId),
       ).apiType;
-      const result = await sendOnlineSOS({ type: apiType, fix: sosLocation });
+      const result = await sendOnlineSOS({ type: apiType, fix: sosLocation, subType: subEmergencyType ? `${emergencyTypeId}.${subTypeId}` : undefined });
       if (result.ok) {
         setSendStatus({
           kind: 'sent',

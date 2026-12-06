@@ -156,6 +156,15 @@
                                     </div>
                                     <div>
                                         <p class="text-sm font-medium text-gray-900">{{ incident_detail.incident.type.value.replace('_', ' ') }} Emergency</p>
+                                        <p class="mt-1" title="{{ incident_detail.severity.reasons|join('; ') }}">
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold
+                                                {% if incident_detail.severity.level == 'critical' %}bg-red-600 text-white
+                                                {% elif incident_detail.severity.level == 'high' %}bg-orange-100 text-orange-800
+                                                {% elif incident_detail.severity.level == 'medium' %}bg-yellow-100 text-yellow-800
+                                                {% else %}bg-gray-100 text-gray-700{% endif %}" data-severity="{{ incident_detail.severity.level }}">
+                                                {{ incident_detail.severity.level|upper }} {{ incident_detail.severity.score }}{% if incident_detail.severity.escalated %} - escalated{% endif %}
+                                            </span>
+                                        </p>
                                         <p class="text-sm text-gray-600">ID: #{{ incident_detail.incident.external_id[:8] if incident_detail.incident.external_id else incident_detail.incident.id }}</p>
                                         {% if incident_detail.incident.description %}
                                         <p class="text-xs text-gray-500 mt-1 max-w-xs truncate">{{ incident_detail.incident.description }}</p>
@@ -717,7 +726,7 @@
                         ws.onmessage = function (e) {
                             var msg;
                             try { msg = JSON.parse(e.data); } catch (err) { return; }
-                            if (msg && msg.event === 'INCIDENT_STATUS_CHANGED' && !timer) {
+                            if (msg && (msg.event === 'INCIDENT_STATUS_CHANGED' || msg.event === 'INCIDENT_ESCALATED') && !timer) {
                                 timer = setTimeout(function () { window.location.reload(); }, 500);
                             }
                         };

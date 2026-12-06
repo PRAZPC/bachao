@@ -97,6 +97,31 @@ def ensure_user_profile_columns(bind):
     return added
 
 
+NEW_SEVERITY_COLUMNS = {
+    "sub_type": "VARCHAR(40)",
+    "severity_score": "INTEGER",
+    "severity_level": "VARCHAR(16)",
+    "severity_reasons": "TEXT",
+    "escalated_at": "DATETIME",
+}
+
+
+def ensure_severity_columns(bind):
+    """Add the severity columns to an existing incidents table.
+    Safe to run on every start. Returns the names it added."""
+    inspector = inspect(bind)
+    if "incidents" not in inspector.get_table_names():
+        return []
+    existing = {c["name"] for c in inspector.get_columns("incidents")}
+    added = []
+    with bind.begin() as conn:
+        for name, sql_type in NEW_SEVERITY_COLUMNS.items():
+            if name not in existing:
+                conn.execute(text("ALTER TABLE incidents ADD COLUMN %s %s" % (name, sql_type)))
+                added.append(name)
+    return added
+
+
 def init_database():
     """Create all database tables"""
     print("Creating database tables...")
@@ -110,6 +135,9 @@ def init_database():
     user_columns = ensure_user_profile_columns(engine)
     if user_columns:
         print("Added user profile columns:", ", ".join(user_columns))
+    severity_columns = ensure_severity_columns(engine)
+    if severity_columns:
+        print("Added incident severity columns:", ", ".join(severity_columns))
     from sqlalchemy.orm import Session
     from services.ability_service import seed_defaults
     with Session(engine) as db:

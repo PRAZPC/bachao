@@ -20,6 +20,7 @@ class IncidentService:
         location_age_s: Optional[int] = None,
         location_confidence: Optional[str] = None,
         search_radius_m: Optional[int] = None,
+        sub_type: Optional[str] = None,
         external_id: Optional[str] = None,
         db: Session = None
     ) -> Incident:
@@ -52,6 +53,7 @@ class IncidentService:
             location_age_s=location_age_s,
             location_confidence=location_confidence,
             search_radius_m=search_radius_m,
+            sub_type=sub_type,
             status=IncidentStatus.ACTIVE
         )
         

@@ -564,13 +564,15 @@ async def get_incoming_reports(
     # Get all incidents with guardian and user data
     incidents_with_details = []
     incidents = db.query(Incident).order_by(desc(Incident.created_at)).all()
+    from services.severity import severity_view, report_sort_key
     
     for incident in incidents:
         incident_data = {
             "incident": incident,
             "assigned_guardian": None,
             "guardian_user": None,
-            "creator": None
+            "creator": None,
+            "severity": severity_view(incident),
         }
         
         # Get assigned guardian details
@@ -588,6 +590,10 @@ async def get_incoming_reports(
         
         incidents_with_details.append(incident_data)
     
+    # Open incidents first, by severity level then score, newest first inside a level.
+    # Closed incidents follow, newest first. Nothing is hidden because of a low score.
+    incidents_with_details.sort(key=lambda d: report_sort_key(d["incident"], d["severity"]))
+
     # Get available guardians for assignment
     available_guardians_query = db.query(Guardian).join(User).filter(
         Guardian.is_approved == True,

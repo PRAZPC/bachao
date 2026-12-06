@@ -120,6 +120,15 @@ class Incident(Base):
     location_age_s = Column(Integer, nullable=True)
     location_confidence = Column(String(16), nullable=True)
     search_radius_m = Column(Integer, nullable=True)
+
+    # What the person picked on the SOS screen, when the app sends it (for example cardiac_arrest)
+    sub_type = Column(String(40), nullable=True)
+
+    # Severity, worked out by the server after the incident is saved (services/severity.py)
+    severity_score = Column(Integer, nullable=True)
+    severity_level = Column(String(16), nullable=True)
+    severity_reasons = Column(Text, nullable=True)  # JSON list of short reasons
+    escalated_at = Column(DateTime(timezone=True), nullable=True)
     
     # Response tracking
     assigned_guardian_id = Column(Integer, ForeignKey("guardians.id"), nullable=True)
