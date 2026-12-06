@@ -208,3 +208,14 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Not in this change: a real run on web and on a device (whether `response.arrayBuffer()` and `File.write` work in the native runtime is unverified); signing the user out on a 401 from a photo request; showing the photo anywhere except the profile screen | open | see I-86 |
 
 `tsc --noEmit` exits 0 (baseline 0). Files that start with `// @ts-nocheck` are not checked by it. No backend code changed. The helper test is a throwaway script (the repo has no TypeScript test folder) and is not committed.
+
+## Live updates on the guardian alerts screen
+
+| Change | Status | Checked how |
+|---|---|---|
+| New `app/services/guardianSocket.ts`: `connectGuardianAlerts` opens `/ws/guardians`, sends the token as the first message, reconnects every 5 seconds, calls the screen for every server event except `AUTH_OK`, and returns a stop function. Modelled on `organizationAlerts.ts` | done | mock-tested (10 checks with a fake socket and injected timers) and type-checked; never run against a real websocket |
+| `(online)/guardian-incidents.tsx`: the 10 second polling became one `refresh` function; the timer and the socket both call it; the Open alerts section shows "Live updates on." or "Live updates off, checking every 10 seconds." | done | type-checked only (`tsc --noEmit` exit 0); the screen was not rendered |
+| Cost: any event reloads every connected guardian screen once | accepted | fine at this scale |
+| Not in this change: a real connection from Expo, highlighting an escalated incident, a distance filter on `/ws/guardians`, a reporter socket (reporters still poll every 10 seconds) | open | see I-77, I-87 and I-88 |
+
+`tsc --noEmit` exits 0 (baseline 0). Files that start with `// @ts-nocheck` are not checked by it. No backend code changed. The socket test is a throwaway script (the repo has no TypeScript test folder) and is not committed. I-30 is closed (the real guardian flow exists) and I-58 records the real-HTTP check.
