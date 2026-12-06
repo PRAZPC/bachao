@@ -114,10 +114,17 @@ async def register_step3(
         user_photo: UploadFile = File(...),
         citizenship_photo_front: UploadFile = File(...),
         citizenship_photo_back: UploadFile = File(...),
+        emergency_contact_name: Optional[str] = Form(None),
+        emergency_contact_phone: Optional[str] = Form(None),
+        blood_group: Optional[str] = Form(None),
         db: Session = Depends(get_db)
 ):
     """Step 3: Photo uploads and account completion"""
     try:
+        # Check the optional profile values first so nothing is saved if they are bad
+        extras = UserService.clean_profile_extras(
+            emergency_contact_name, emergency_contact_phone, blood_group
+        )
         # Validate image types
         allowed_types = ["image/jpeg", "image/png", "image/jpg"]
         
@@ -143,7 +150,7 @@ async def register_step3(
         )
         
         # Complete registration and create user
-        user = UserService.complete_user_registration(session_id, db)
+        user = UserService.complete_user_registration(session_id, db, **extras)
         
         # Create access token
         access_token = UserService.create_user_token(user)
@@ -210,6 +217,9 @@ async def get_user_profile(current_user: User = Depends(get_current_user)):
         "email": current_user.email,
         "phone_number": current_user.phone_number,
         "age": current_user.age,
+        "emergency_contact_name": current_user.emergency_contact_name,
+        "emergency_contact_phone": current_user.emergency_contact_phone,
+        "blood_group": current_user.blood_group,
         "role": current_user.role.value,
         "is_verified": current_user.is_verified,
         "created_at": current_user.created_at

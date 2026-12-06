@@ -35,6 +35,11 @@ class User(Base):
     age = Column(Integer, nullable=False)
     nid = Column(String(50), nullable=True)
     role = Column(SQLEnum(UserRole), default=UserRole.USER)
+
+    # Details from the profile form (all optional)
+    emergency_contact_name = Column(String(100), nullable=True)
+    emergency_contact_phone = Column(String(20), nullable=True)
+    blood_group = Column(String(20), nullable=True)
     
     # Profile photos (stored as file paths)
     user_photo_path = Column(String(500), nullable=True)

@@ -72,6 +72,29 @@ def ensure_application_detail_columns(bind):
     return added
 
 
+NEW_USER_COLUMNS = {
+    "emergency_contact_name": "VARCHAR(100)",
+    "emergency_contact_phone": "VARCHAR(20)",
+    "blood_group": "VARCHAR(20)",
+}
+
+
+def ensure_user_profile_columns(bind):
+    """Add the profile form columns to an existing users table.
+    Safe to run on every start. Returns the names it added."""
+    inspector = inspect(bind)
+    if "users" not in inspector.get_table_names():
+        return []
+    existing = {c["name"] for c in inspector.get_columns("users")}
+    added = []
+    with bind.begin() as conn:
+        for name, sql_type in NEW_USER_COLUMNS.items():
+            if name not in existing:
+                conn.execute(text("ALTER TABLE users ADD COLUMN %s %s" % (name, sql_type)))
+                added.append(name)
+    return added
+
+
 def init_database():
     """Create all database tables"""
     print("Creating database tables...")
@@ -82,6 +105,9 @@ def init_database():
     detail_columns = ensure_application_detail_columns(engine)
     if detail_columns:
         print("Added application detail columns:", ", ".join(detail_columns))
+    user_columns = ensure_user_profile_columns(engine)
+    if user_columns:
+        print("Added user profile columns:", ", ".join(user_columns))
     from sqlalchemy.orm import Session
     from services.ability_service import seed_defaults
     with Session(engine) as db:
