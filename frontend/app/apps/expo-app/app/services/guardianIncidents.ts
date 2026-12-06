@@ -84,7 +84,15 @@ export function distanceKm(lat1: number, lng1: number, lat2: number, lng2: numbe
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/** Nearest first when the guardian's position is known, otherwise newest first. */
+const LEVEL_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+
+/** 0 (critical) to 3 (low). An alert from an older server has no level and counts as medium. */
+export function severityRank(incident: ActiveIncident): number {
+  const level = incident.severity_level;
+  return typeof level === 'string' && level in LEVEL_RANK ? LEVEL_RANK[level] : 2;
+}
+
+/** Most severe first; inside a level nearest first when the guardian's position is known, otherwise newest first. */
 export function sortIncidents(
   list: ActiveIncident[],
   origin: { lat: number; lng: number } | null,
@@ -92,8 +100,10 @@ export function sortIncidents(
   const copy = list.slice();
   const newest = (a: ActiveIncident, b: ActiveIncident) =>
     parseServerTime(b.created_at) - parseServerTime(a.created_at);
-  if (!origin) return copy.sort(newest);
+  if (!origin) return copy.sort((a, b) => severityRank(a) - severityRank(b) || newest(a, b));
   return copy.sort((a, b) => {
+    const s = severityRank(a) - severityRank(b);
+    if (s !== 0) return s;
     const d =
       distanceKm(origin.lat, origin.lng, a.latitude, a.longitude) -
       distanceKm(origin.lat, origin.lng, b.latitude, b.longitude);

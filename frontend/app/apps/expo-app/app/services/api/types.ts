@@ -146,6 +146,7 @@ export interface CreateSOSRequest {
     accuracy_m?: number; // GPS accuracy in metres, left out when the phone did not say
     age_s?: number; // seconds since the position was taken
     request_id?: string; // one per press; a retry sends the same id so the alert is stored once
+    sub_type?: string; // the more exact kind the person picked, for example cardiac_arrest; optional
 }
 
 // What POST /sos answers with.
@@ -216,6 +217,9 @@ export interface ActiveIncident {
     source: string;
     creator: string | null;
     created_at: string;
+    severity_score?: number | null; // set by the server; older servers omit these
+    severity_level?: string | null; // critical, high, medium or low
+    escalated?: boolean;
     [key: string]: unknown;
 }
 
