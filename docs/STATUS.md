@@ -219,3 +219,13 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Not in this change: a real connection from Expo, highlighting an escalated incident, a distance filter on `/ws/guardians`, a reporter socket (reporters still poll every 10 seconds) | open | see I-77, I-87 and I-88 |
 
 `tsc --noEmit` exits 0 (baseline 0). Files that start with `// @ts-nocheck` are not checked by it. No backend code changed. The socket test is a throwaway script (the repo has no TypeScript test folder) and is not committed. I-30 is closed (the real guardian flow exists) and I-58 records the real-HTTP check.
+
+## Default emergency kind on the SOS screen
+
+| Change | Status | Checked how |
+|---|---|---|
+| `(offline)/sos-preview.tsx`: without a chosen kind the sub-type is now empty instead of `accident`, so such a report no longer goes out as `medical.accident` (I-78) | done | helper behaviour function-tested (55 checks, throwaway script, every emergency type); the screen is type-checked only (`tsc --noEmit` exit 0) and was not rendered |
+| Quick SOS on Home, the online sub-emergency screen and the offline sub-emergency screen no longer pass `general` (not a known kind; it was already scored by type only) | done | type-checked only; source check that no `subtype: 'general'` is left in the app |
+| Not in this change: a run on a device (waits for the Android round) | open | see I-78 |
+
+`tsc --noEmit` exits 0 (baseline 0). Files that start with `// @ts-nocheck` are not checked by it. No backend code changed. The test is a throwaway script (the repo has no TypeScript test folder) and is not committed.
