@@ -219,7 +219,7 @@ bachao/
 │   └── apps/expo-app/       the mobile and web app (Expo Router: (auth), (offline), (online))
 ├── packages/sms-core/       SMS spec, TypeScript encoder, Python decoder
 ├── assets/                  README images and the offline demo
-├── docs/                    STATUS.md, ISSUES.md, architecture.md, api.md, sms-protocol.md and setup.md
+├── docs/                    STATUS.md, ISSUES.md, architecture.md, api.md, sms-protocol.md, setup.md, testing.md, deployment.md and use-cases.md
 └── docker-compose.yml       backend service
 ```
 
@@ -257,10 +257,14 @@ Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to kn
 | [`docs/api.md`](docs/api.md) | Every REST route: who may call it, what it takes and what it answers |
 | [`docs/sms-protocol.md`](docs/sms-protocol.md) | The SMS text, the kind-code table, how the app writes it and how the backend reads it |
 | [`docs/setup.md`](docs/setup.md) | Running the backend and the app locally: tools, settings, staff accounts, Docker |
+| [`docs/testing.md`](docs/testing.md) | How changes are checked, what is committed and what is not tested |
+| [`docs/deployment.md`](docs/deployment.md) | What must change before a real deployment, linked to the open issues |
+| [`docs/use-cases.md`](docs/use-cases.md) | Actors, use cases and diagrams of how a report moves through the system |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | The issue, branch, signed commit and pull request flow |
 | [`packages/sms-core/spec.md`](packages/sms-core/spec.md) | Older SMS format specification, out of date in places (see `docs/sms-protocol.md`) |
 | [`backend/middleware/README.md`](backend/middleware/README.md) | The middleware stack |
 
-More documents (deployment, testing, contributing) are planned as separate changes.
+How to contribute is described in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ---
 
