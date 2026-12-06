@@ -81,7 +81,7 @@ const SOSPreviewScreen = () => {
   const router = useRouter();
   const params = useLocalSearchParams();
   const emergencyTypeId = params.type as EmergencyTypeId || 'medical';
-  const subTypeId = params.subtype as string || 'accident';
+  const subTypeId = params.subtype as string || ''; // empty = no kind picked, the report goes by type only
   const [countdown, setCountdown] = useState(5);
   const [currentLocation, setCurrentLocation] = useState<CachedLocation | null>(null);
   const [isLoading, setIsLoading] = useState(true);
