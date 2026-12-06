@@ -291,3 +291,13 @@ No app code changed, so `tsc` was not re-run. The test scripts are throwaway and
 | Not in this change: a route on the guardian alerts screen (Navigate is still a Google Maps link) or the staff map, turn-by-turn, traffic, a keyed provider, snapping the user's own position to a road | open | see I-92 and I-96 |
 
 `tsc` exit 0 on this branch when these docs were written. The road line has not been seen in a browser or on a phone ("not browser-checked, operator skipped"): on his desktop the guardian and the alert sit on the same map tile, so no line would show. The operator will check it on a friend's phone after the UI pass. The test scripts are throwaway and not committed.
+
+## Nearby-only alert events on the guardian socket
+
+| Change | Status | Checked how |
+|---|---|---|
+| `backend/ws/guardians.py`: the manager now remembers each connection's user id and whether it is staff; `GUARDIANS_PINGED` and `INCIDENT_ESCALATED` (they carry the incident position) go only to staff and to the users in the event's own `guardians` list (the guardians the radius search found); every other event still goes to every connection; a connection with no identity, a missing list or a list of the wrong type gets none of the two events (fails closed); the identity is dropped on disconnect and when a dead socket is pruned | done | function-tested with fake sockets (24 checks together with the staff check, 0 failed); the app imports; no real socket was connected |
+| `backend/core/ws_auth.py`: new `is_staff_user(user_id)` (active admin or dispatcher; any doubt gives False) | done | function-tested on a throwaway copy of the real database (admin, guardian, plain user, unknown id, no id, a bool) |
+| Not in this change: a distance check in the socket itself (the search list is the filter, so no new distance maths), the app (it still reloads on any event it receives), the escalation to staff-only views | open | see I-87 |
+
+Only backend files changed, so `tsc` was not run. No guardian socket has been watched receiving or missing an event in a browser or on a phone. The test script is throwaway and not committed.
