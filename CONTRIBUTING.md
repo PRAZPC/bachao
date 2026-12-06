@@ -39,4 +39,4 @@ When you add a document, link it from the README documentation index. When behav
 
 ## Licence
 
-The repository has no root `LICENSE` file yet, so no licence is stated. `frontend/app/LICENSE` is the MIT licence of the starter kit the app workspace was built from. See I-98 in `docs/ISSUES.md`.
+The project is released under the MIT licence (see [`LICENSE`](LICENSE)). `frontend/app/LICENSE` is the separate MIT licence of the starter kit the app workspace was built from.
