@@ -53,7 +53,17 @@ import type { SOSStatusResponse } from '../services/api/types';
 import {
   startSOSStatusPolling,
   describeSOSStatus,
+  describeGuardianDistance,
 } from '../services/sosStatusPoller';
+import IncidentMap from '../../components/IncidentMap';
+import {
+  reporterPins,
+  reporterStep,
+  reporterStepLabel,
+  minutesAwayText,
+  locationLine,
+  severityLine,
+} from '../services/reporterLive';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -394,6 +404,64 @@ const sendViaSms = async () => {
       ? describeSOSStatus(alertStatus, sendStatus.reference, sendStatus.guardians)
       : null;
 
+  // After an online send the person gets one live screen: map, status line, minutes away and a call button.
+  if (sendStatus.kind === 'sent') {
+    const step = reporterStep(alertStatus);
+    const pins = reporterPins(
+      alertStatus,
+      currentLocation ? { latitude: currentLocation.latitude, longitude: currentLocation.longitude } : null,
+    );
+    const guardianNow = alertStatus ? alertStatus.guardian : null;
+    const onTheWay = step === 'on_the_way';
+    const arrival =
+      guardianNow && typeof guardianNow.estimated_arrival_min === 'number'
+        ? `The guardian estimated about ${guardianNow.estimated_arrival_min} min.`
+        : '';
+    const detailLines = [
+      onTheWay ? minutesAwayText(guardianNow ? guardianNow.minutes_away : null) : '',
+      onTheWay ? describeGuardianDistance(guardianNow).trim() : '',
+      step === 'accepted' || onTheWay ? arrival : '',
+      step === 'sent' && statusView ? statusView.text : '',
+      locationLine(alertStatus),
+      severityLine(alertStatus),
+    ].filter((line) => line !== '');
+    const kindText = `${emergencyType ? emergencyType.title : 'Emergency'}${subTypeId ? ` - ${getSubTypeDisplayName(emergencyTypeId, subTypeId)}` : ''}`;
+    const emergencyNumber = getEmergencyNumber(emergencyTypeId);
+
+    return (
+      <SafeAreaView style={styles.container}>
+        <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLight} />
+        <ScrollView contentContainerStyle={styles.liveContent} showsVerticalScrollIndicator={false}>
+          <Text style={styles.liveTitle}>{reporterStepLabel(step)}</Text>
+          <Text style={styles.liveSub}>{kindText} - reference {sendStatus.reference}</Text>
+          {pins.length > 0 && <IncidentMap pins={pins} height={320} />}
+          {detailLines.map((line, index) => (
+            <Text key={index} style={styles.liveDetail}>{line}</Text>
+          ))}
+          {onTheWay && (
+            <Text style={styles.liveNote}>
+              Minutes away is a straight-line estimate, not a driving route. The guardian position updates about every 10 seconds.
+            </Text>
+          )}
+          <TouchableOpacity
+            style={styles.liveCallButton}
+            onPress={() => {
+              Linking.openURL(`tel:${emergencyNumber}`).catch(() =>
+                Alert.alert('Could not start the call', `Call ${emergencyNumber} directly.`),
+              );
+            }}
+          >
+            <MaterialIcons name="call" size={20} color={Colors.white} />
+            <Text style={styles.liveCallText}>Call {emergencyNumber}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={goHomeAfterSend} style={styles.sendResultButton}>
+            <Text style={styles.sendResultButtonText}>Continue</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLight} />
@@ -722,18 +790,6 @@ const sendViaSms = async () => {
 
       {/* Bottom Action Area */}
       <View style={styles.bottomContainer}>
-        {sendStatus.kind === 'sent' && (
-          <View style={styles.sendResultSuccess}>
-            <Text style={styles.sendResultTitle}>{statusView?.title}</Text>
-            <Text style={styles.sendResultText}>
-              {statusView?.text}
-            </Text>
-            <TouchableOpacity onPress={goHomeAfterSend} style={styles.sendResultButton}>
-              <Text style={styles.sendResultButtonText}>Continue</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
         {sendStatus.kind === 'failed' && (
           <View style={styles.sendResultFailed}>
             <Text style={styles.sendResultTitle}>Could not send over the internet</Text>
@@ -761,7 +817,7 @@ const sendViaSms = async () => {
         <TouchableOpacity
           style={[styles.sendSOSButton, countdown === 0 && styles.sendSOSButtonActive]}
           onPress={handleSendSOS}
-          disabled={countdown > 0 || isLoading || !smsMessage || sendStatus.kind === 'sending' || sendStatus.kind === 'sent'}
+          disabled={countdown > 0 || isLoading || !smsMessage || sendStatus.kind === 'sending'}
           activeOpacity={0.9}
         >
           <View style={styles.sendSOSButtonInner}>
@@ -775,7 +831,6 @@ const sendViaSms = async () => {
               {isLoading ? 'Preparing alert...' : 
                locationUnavailable ? 'LOCATION UNAVAILABLE' :
                sendStatus.kind === 'sending' ? 'SENDING...' :
-               sendStatus.kind === 'sent' ? 'SOS SENT' :
                countdown > 0 ? `Review the details... (${countdown})` : (canReachInternet ? 'SEND SOS ALERT' : 'SEND SMS ALERT')}
             </Text>
           </View>
@@ -793,6 +848,22 @@ const sendViaSms = async () => {
 };
 
 const styles = StyleSheet.create({
+  liveContent: { padding: 20, paddingBottom: 40 },
+  liveTitle: { fontSize: 24, fontWeight: '700', color: Colors.textPrimary, marginBottom: 4 },
+  liveSub: { fontSize: 14, color: '#6B7280', marginBottom: 14 },
+  liveDetail: { fontSize: 15, color: Colors.textPrimary, marginTop: 10 },
+  liveNote: { fontSize: 12, color: '#6B7280', marginTop: 10 },
+  liveCallButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Colors.accentRed,
+    borderRadius: 12,
+    paddingVertical: 14,
+    marginTop: 20,
+  },
+  liveCallText: { color: Colors.white, fontSize: 16, fontWeight: '700' },
   sendResultSuccess: {
     backgroundColor: '#ECFDF5',
     borderColor: '#10B981',
