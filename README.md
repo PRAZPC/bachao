@@ -170,7 +170,7 @@ Example: `SMS-M-tudr4et3f9-X9K2Q1-03` is a medical emergency at a position given
 - The running backend decodes with its own decoder, which accepts both the `SMS` and the older `SOS` prefix. The app uses `SMS`.
 - The gateway posts the text to `POST /api/sms/ingress` with the `X-SMS-Secret` header: a missing header gives 401, a wrong secret 403, and a body that is not a valid emergency SMS 422.
 
-The full specification is in [`packages/sms-core/spec.md`](packages/sms-core/spec.md). It still uses the older `SOS` prefix and describes a placeholder geohash, so treat the code as the final word where they differ.
+The current description, written from the code, is in [`docs/sms-protocol.md`](docs/sms-protocol.md). The older specification [`packages/sms-core/spec.md`](packages/sms-core/spec.md) still uses the `SOS` prefix and describes a placeholder geohash, so treat the code as the final word where they differ.
 
 ## API overview
 
@@ -219,7 +219,7 @@ bachao/
 │   └── apps/expo-app/       the mobile and web app (Expo Router: (auth), (offline), (online))
 ├── packages/sms-core/       SMS spec, TypeScript encoder, Python decoder
 ├── assets/                  README images and the offline demo
-├── docs/                    STATUS.md, ISSUES.md, architecture.md and api.md
+├── docs/                    STATUS.md, ISSUES.md, architecture.md, api.md and sms-protocol.md
 └── docker-compose.yml       backend service
 ```
 
@@ -255,7 +255,8 @@ Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to kn
 | [`docs/ISSUES.md`](docs/ISSUES.md) | Known issues with severity |
 | [`docs/architecture.md`](docs/architecture.md) | How the backend is put together: layers, middleware, incident life cycle, WebSocket channels, data model |
 | [`docs/api.md`](docs/api.md) | Every REST route: who may call it, what it takes and what it answers |
-| [`packages/sms-core/spec.md`](packages/sms-core/spec.md) | SMS message format |
+| [`docs/sms-protocol.md`](docs/sms-protocol.md) | The SMS text, the kind-code table, how the app writes it and how the backend reads it |
+| [`packages/sms-core/spec.md`](packages/sms-core/spec.md) | Older SMS format specification, out of date in places (see `docs/sms-protocol.md`) |
 | [`backend/middleware/README.md`](backend/middleware/README.md) | The middleware stack |
 
 More documents (setup and deployment, testing, contributing) are planned as separate changes.
