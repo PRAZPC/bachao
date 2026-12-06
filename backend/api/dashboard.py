@@ -33,6 +33,32 @@ async def get_backend_dashboard(
         }
     )
 
+# Look of each emergency type on the dashboard: icon, colour and a one-line hint
+TYPE_STYLE = {
+    "Medical": ("fa-ambulance", "red", "Injuries, illness"),
+    "Police": ("fa-shield-alt", "blue", "Crime, security"),
+    "Fire": ("fa-fire", "orange", "Fires, rescue"),
+    "General": ("fa-user-shield", "pink", "Other emergencies"),
+    "Natural Disaster": ("fa-water", "green", "Floods, earthquakes"),
+    "Accident": ("fa-car", "amber", "Road and other accidents"),
+}
+
+
+def average_minutes(pairs):
+    """Average minutes from the second time to the first for (later, earlier) pairs.
+
+    Pairs with a missing time or a negative gap are skipped. Returns (average or None, pairs used).
+    """
+    minutes = []
+    for later, earlier in pairs:
+        if later is None or earlier is None:
+            continue
+        gap = (later.replace(tzinfo=None) - earlier.replace(tzinfo=None)).total_seconds() / 60
+        if gap >= 0:
+            minutes.append(gap)
+    return (round(sum(minutes) / len(minutes), 1) if minutes else None), len(minutes)
+
+
 async def get_backend_dashboard_data(db: Session):
     """Get backend dashboard data for administrative overview"""
     from model.database_models import Incident, Guardian, IncidentStatus
@@ -83,6 +109,31 @@ async def get_backend_dashboard_data(db: Session):
     sms_percent = round(100 * sms_reports / total_reports) if total_reports else 0
     app_percent = (100 - sms_percent) if total_reports else 0
 
+    # Average time from an alert being created to a guardian arriving (real rows only)
+    arrived_pairs = (
+        db.query(GuardianResponse.actual_arrival, Incident.created_at)
+        .join(Incident, Incident.id == GuardianResponse.incident_id)
+        .filter(GuardianResponse.response_type == "ARRIVED", GuardianResponse.actual_arrival.isnot(None))
+        .all()
+    )
+    avg_arrival_time, arrived_alert_count = average_minutes(arrived_pairs)
+
+    # Real number of reports per emergency type, biggest first (ties keep the enum order)
+    from model.database_models import IncidentType
+    type_rows = []
+    for incident_type in IncidentType:
+        icon, color, hint = TYPE_STYLE.get(incident_type.value, ("fa-exclamation-circle", "gray", ""))
+        count = db.query(Incident).filter(Incident.type == incident_type).count()
+        type_rows.append({
+            "name": incident_type.value,
+            "total": count,
+            "percent": round(100 * count / total_reports) if total_reports else 0,
+            "icon": icon,
+            "color": color,
+            "hint": hint,
+        })
+    type_rows.sort(key=lambda row: -row["total"])
+
     # User role distribution
     role_stats = {}
     for role in UserRole:
@@ -107,7 +158,10 @@ async def get_backend_dashboard_data(db: Session):
         "sms_reports": sms_reports,
         "app_reports": app_reports,
         "sms_percent": sms_percent,
-        "app_percent": app_percent
+        "app_percent": app_percent,
+        "avg_arrival_time": avg_arrival_time,
+        "arrived_alert_count": arrived_alert_count,
+        "type_rows": type_rows
     }
 
 @router.get("/backend-dashboard/stats")
