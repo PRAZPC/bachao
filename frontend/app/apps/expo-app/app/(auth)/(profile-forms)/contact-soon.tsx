@@ -57,9 +57,7 @@ const ContactSoonScreen = () => {
           />
           <Text style={styles.messageTitle}>You will be contacted soon</Text>
           <Text style={styles.messageText}>
-            Our verification team will review your organization details within 
-            <Text style={styles.highlightText}> 24-48 hours</Text>. 
-            You'll receive an email or call for additional verification steps if needed.
+            Our verification team will review your organization details. The stages, and any meeting the team sets, are shown on the status screen.
           </Text>
         </View>
 

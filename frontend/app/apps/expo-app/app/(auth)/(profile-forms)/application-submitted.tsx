@@ -46,8 +46,7 @@ const ApplicationSubmittedScreen = () => {
 
         {/* Description */}
         <Text style={styles.description}>
-          Your Guardian application has been successfully submitted to{' '}
-          <Text style={styles.boldText}>[Organization Name]</Text>.
+          Your guardian application has been sent. A staff admin will review it.
         </Text>
 
         {/* Status Info */}
@@ -58,59 +57,9 @@ const ApplicationSubmittedScreen = () => {
             color={Colors.warning}
           />
           <View style={styles.statusContent}>
-            <Text style={styles.statusTitle}>Under Review</Text>
+            <Text style={styles.statusTitle}>Waiting for approval</Text>
             <Text style={styles.statusText}>
-              Your application is now being reviewed by your organization's administrator.
-            </Text>
-          </View>
-        </View>
-
-        {/* Timeline Info */}
-        <View style={styles.timelineCard}>
-          <View style={styles.timelineItem}>
-            <View style={[styles.timelineDot, styles.timelineDotCompleted]} />
-            <View style={styles.timelineContent}>
-              <Text style={styles.timelineTitle}>Application Submitted</Text>
-              <Text style={styles.timelineText}>Just now</Text>
-            </View>
-          </View>
-          <View style={styles.timelineItem}>
-            <View style={[styles.timelineDot, styles.timelineDotCurrent]} />
-            <View style={styles.timelineContent}>
-              <Text style={styles.timelineTitle}>Organization Review</Text>
-              <Text style={styles.timelineText}>2-5 business days</Text>
-            </View>
-          </View>
-          <View style={styles.timelineItem}>
-            <View style={styles.timelineDot} />
-            <View style={styles.timelineContent}>
-              <Text style={styles.timelineTitle}>Background Check</Text>
-              <Text style={styles.timelineText}>Upon approval</Text>
-            </View>
-          </View>
-          <View style={styles.timelineItem}>
-            <View style={styles.timelineDot} />
-            <View style={styles.timelineContent}>
-              <Text style={styles.timelineTitle}>Training & Onboarding</Text>
-              <Text style={styles.timelineText}>Final step</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Next Steps */}
-        <View style={styles.nextStepsCard}>
-          <MaterialIcons
-            name="info"
-            size={wp('5%')}
-            color={Colors.info}
-          />
-          <View style={styles.nextStepsContent}>
-            <Text style={styles.nextStepsTitle}>What happens next?</Text>
-            <Text style={styles.nextStepsText}>
-              • You'll receive an email confirmation{'\n'}
-              • Organization admin will review your credentials{'\n'}
-              • Background verification may be required{'\n'}
-              • You'll be notified once approved
+              Until an admin approves it you cannot take alerts. The status is shown on your profile.
             </Text>
           </View>
         </View>
@@ -132,8 +81,11 @@ const ApplicationSubmittedScreen = () => {
           />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.viewStatusButton}>
-          <Text style={styles.viewStatusText}>View Application Status</Text>
+        <TouchableOpacity
+          style={styles.viewStatusButton}
+          onPress={() => router.push('/(online)/profile' as any)}
+        >
+          <Text style={styles.viewStatusText}>View Status on Profile</Text>
         </TouchableOpacity>
 
         {/* Home Indicator */}
