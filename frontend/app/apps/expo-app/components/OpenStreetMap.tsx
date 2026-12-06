@@ -264,12 +264,10 @@ const OpenStreetMap: React.FC<OpenStreetMapProps> = ({
           break;
           
         case 'MAP_CLICK':
-          console.log('Map clicked at:', message.data);
           onMapClick?.(message.data);
           break;
           
         case 'LOCATION_FOUND':
-          console.log('Location found:', message.data);
           break;
           
         case 'LOCATION_ERROR':

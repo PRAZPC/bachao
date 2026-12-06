@@ -32,10 +32,6 @@ const CivilianProfileScreen = () => {
     ? params.session_id[0]
     : params.session_id;
 
-  console.log('=== Civilian Profile Screen ===');
-  console.log('Raw params:', params);
-  console.log('Extracted session_id:', session_id);
-  console.log('session_id type:', typeof session_id);
 
   const [formData, setFormData] = useState({
     fullName: '',

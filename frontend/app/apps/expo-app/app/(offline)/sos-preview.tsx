@@ -266,7 +266,6 @@ const sendViaSms = async () => {
   const cleanNumber = targetNumber.replace(/\s+/g, '');
   const smsUrl = `sms:${cleanNumber}?body=${encodeURIComponent(smsMessage)}`;
   
-  console.log('Sending SMS to:', cleanNumber, 'Message:', smsMessage);
   
   try {
     // First check if we can open SMS app

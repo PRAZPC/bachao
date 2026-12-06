@@ -156,13 +156,6 @@ export class UserService {
   static async getUserProfile(): Promise<UserProfile> {
     return ApiClient.get<UserProfile>(API_ENDPOINTS.USERS.PROFILE);
   }
-
-  /**
-   * Logout user (clear token)
-   */
-  static async logout(): Promise<void> {
-    await ApiClient.removeToken();
-  }
 }
 
 export default UserService;
