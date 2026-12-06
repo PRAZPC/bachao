@@ -7,6 +7,7 @@ from core.database import engine, Base
 from model.database_models import (
     User, Guardian, Incident, GuardianResponse, RegistrationSession,
     Organization, OrganizationMember, OrganizationEvent,
+    VolunteerApplication, VolunteerDocument, VolunteerEvent,
 )
 from model.ability_models import OrganizationType  # noqa: F401  (registers the ability tables)
 

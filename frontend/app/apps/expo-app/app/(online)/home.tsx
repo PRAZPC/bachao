@@ -42,6 +42,7 @@ import {
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { GuardiansService } from '../services/api/guardians.service';
 import { OrganizationsService } from '../services/api/organization.service';
+import { VolunteersService } from '../services/api/volunteer.service';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -143,6 +144,15 @@ const CombinedHomeScreen = () => {
         if (alive && r.organization) setHasOrganization(true);
         if (alive && r.organization?.stage === 'approved' && r.organization.can_manage_members) setCanManageMembers(true);
       })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  // The Volunteer item is for anyone who has a volunteer application, at any stage.
+  const [hasVolunteer, setHasVolunteer] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    VolunteersService.getMine()
+      .then((r) => { if (alive && r.volunteer) setHasVolunteer(true); })
       .catch(() => {});
     return () => { alive = false; };
   }, []);
@@ -811,6 +821,16 @@ const CombinedHomeScreen = () => {
             >
               <MaterialIcons name="assignment" size={wp('6%')} color={Colors.neutral[400]} />
               <Text style={styles.navText}>Status</Text>
+            </TouchableOpacity>
+          )}
+          {hasVolunteer && (
+            <TouchableOpacity
+              style={styles.navItem}
+              onPress={() => router.push('/(online)/volunteer-status' as any)}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons name="assignment-ind" size={wp('6%')} color={Colors.neutral[400]} />
+              <Text style={styles.navText}>Volunteer</Text>
             </TouchableOpacity>
           )}
           {canOrgAlerts && (

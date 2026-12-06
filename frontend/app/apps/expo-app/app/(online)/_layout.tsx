@@ -38,6 +38,7 @@ export default function OnlineLayout() {
       <Stack.Screen name="organization-alerts" />
       <Stack.Screen name="organization-members" />
       <Stack.Screen name="organization-status" />
+      <Stack.Screen name="volunteer-status" />
     </Stack>
   );
 }

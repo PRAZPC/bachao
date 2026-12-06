@@ -168,7 +168,10 @@ const ApplicationSubmittedScreen = () => {
           />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.secondaryButton}>
+        <TouchableOpacity
+          style={styles.secondaryButton}
+          onPress={() => router.push('/(online)/volunteer-status' as any)}
+        >
           <Text style={styles.secondaryButtonText}>View Application Details</Text>
         </TouchableOpacity>
 
