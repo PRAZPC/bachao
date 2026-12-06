@@ -363,7 +363,6 @@ const CombinedHomeScreen = () => {
   };
 
   const handleMapClick = (data: { latitude: number; longitude: number }) => {
-    console.log('Map clicked:', data);
   };
 
   const toggleTileLayer = () => {
