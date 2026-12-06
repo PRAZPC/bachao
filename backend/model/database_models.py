@@ -267,3 +267,62 @@ class OrganizationEvent(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     organization = relationship("Organization", back_populates="events")
+
+
+class VolunteerStage(enum.Enum):
+    SUBMITTED = "submitted"
+    VERIFIED = "verified"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class VolunteerApplication(Base):
+    """A person's application to be a volunteer. One open application per user; a rejected user may apply again."""
+    __tablename__ = "volunteer_applications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    stage = Column(SQLEnum(VolunteerStage), nullable=False, default=VolunteerStage.SUBMITTED)
+    rejection_reason = Column(String(500), nullable=True)
+
+    # Details from the application form
+    license_number = Column(String(100), nullable=False)
+    specialization = Column(String(100), nullable=False)
+    years_of_experience = Column(String(50), nullable=True)
+    organization_name = Column(String(200), nullable=True)
+    contact_phone = Column(String(30), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    user = relationship("User", foreign_keys=[user_id])
+    documents = relationship("VolunteerDocument", back_populates="application", order_by="VolunteerDocument.id")
+    events = relationship("VolunteerEvent", back_populates="application", order_by="VolunteerEvent.id")
+
+
+class VolunteerDocument(Base):
+    """One photo of an application. Only the generated file name is stored, never a path."""
+    __tablename__ = "volunteer_documents"
+
+    id = Column(Integer, primary_key=True, index=True)
+    application_id = Column(Integer, ForeignKey("volunteer_applications.id"), nullable=False, index=True)
+    slot = Column(String(30), nullable=False)
+    file_name = Column(String(100), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    application = relationship("VolunteerApplication", back_populates="documents")
+
+
+class VolunteerEvent(Base):
+    """One row per stage change: who did it, when, and a note."""
+    __tablename__ = "volunteer_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    application_id = Column(Integer, ForeignKey("volunteer_applications.id"), nullable=False, index=True)
+    actor_id = Column(Integer, nullable=True)
+    from_stage = Column(String(30), nullable=True)
+    to_stage = Column(String(30), nullable=False)
+    note = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    application = relationship("VolunteerApplication", back_populates="events")
