@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   ScrollView,
   StatusBar,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,6 +28,8 @@ import {
   formatRole,
   guardianStatusLabel,
 } from '../services/profile-display';
+import { fetchOwnPhoto } from '../services/profile-photo';
+import type { PhotoKind } from '../services/profile-photo';
 
 const USER_PROFILE_KEY = ['profile', 'user'] as const;
 const GUARDIAN_PROFILE_KEY = ['profile', 'guardian'] as const;
@@ -41,6 +44,72 @@ function InfoRow({ icon, label, value }: { icon: IconName; label: string; value:
         <Text style={styles.infoLabel}>{label}</Text>
         <Text style={styles.infoValue}>{value}</Text>
       </View>
+    </View>
+  );
+}
+
+type PhotoState =
+  | { status: 'loading' }
+  | { status: 'none' }
+  | { status: 'error' }
+  | { status: 'ready'; uri: string };
+
+// Loads one of the signed-in user's own photos and frees it again when the screen goes away.
+function useOwnPhoto(kind: PhotoKind, userId: number): PhotoState {
+  const [state, setState] = useState<PhotoState>({ status: 'loading' });
+  useEffect(() => {
+    let cancelled = false;
+    const held: { release: (() => void) | null } = { release: null };
+    setState({ status: 'loading' });
+    fetchOwnPhoto(kind, userId)
+      .then((photo) => {
+        if (!photo) {
+          if (!cancelled) setState({ status: 'none' });
+          return;
+        }
+        if (cancelled) {
+          photo.release();
+          return;
+        }
+        held.release = photo.release;
+        setState({ status: 'ready', uri: photo.uri });
+      })
+      .catch(() => {
+        if (!cancelled) setState({ status: 'error' });
+      });
+    return () => {
+      cancelled = true;
+      if (held.release) held.release();
+    };
+  }, [kind, userId]);
+  return state;
+}
+
+function ProfileAvatar({ userId }: { userId: number }) {
+  const photo = useOwnPhoto('photo', userId);
+  return (
+    <View style={styles.avatar}>
+      {photo.status === 'ready' ? (
+        <Image source={{ uri: photo.uri }} style={styles.avatarImage} accessibilityLabel="Your profile photo" />
+      ) : (
+        <MaterialIcons name="person" size={wp('12%')} color={Colors.neutral[400]} />
+      )}
+    </View>
+  );
+}
+
+function DocumentPhoto({ kind, label, userId }: { kind: PhotoKind; label: string; userId: number }) {
+  const photo = useOwnPhoto(kind, userId);
+  return (
+    <View style={styles.docBlock}>
+      <Text style={styles.infoLabel}>{label}</Text>
+      {photo.status === 'ready' ? (
+        <Image source={{ uri: photo.uri }} style={styles.docImage} resizeMode="contain" accessibilityLabel={label} />
+      ) : (
+        <Text style={styles.infoValue}>
+          {photo.status === 'loading' ? 'Loading...' : photo.status === 'none' ? 'Not uploaded' : 'Could not be loaded'}
+        </Text>
+      )}
     </View>
   );
 }
@@ -136,9 +205,7 @@ export default function ProfilePage() {
 
       <View style={styles.profileHeader}>
         <View style={styles.avatarContainer}>
-          <View style={styles.avatar}>
-            <MaterialIcons name="person" size={wp('12%')} color={Colors.neutral[400]} />
-          </View>
+          <ProfileAvatar userId={user.id} />
         </View>
         <Text style={styles.profileName}>{textOrNotProvided(user.name)}</Text>
         <Text style={styles.profilePhone}>{textOrNotProvided(user.phone_number)}</Text>
@@ -161,6 +228,12 @@ export default function ProfilePage() {
             <InfoRow icon="shield" label="Role" value={formatRole(user.role)} />
             <InfoRow icon="verified-user" label="Phone verified" value={user.is_verified ? 'Yes' : 'No'} />
             <InfoRow icon="calendar-today" label="Joined" value={formatMemberSince(user.created_at)} />
+          </View>
+
+          <Text style={styles.sectionTitle}>Documents</Text>
+          <View style={styles.infoCard}>
+            <DocumentPhoto kind="citizenship_front" label="Citizenship front" userId={user.id} />
+            <DocumentPhoto kind="citizenship_back" label="Citizenship back" userId={user.id} />
           </View>
 
           {guardian ? (
@@ -249,6 +322,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 3,
     borderColor: Colors.primary,
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: wp('10%'),
+  },
+  docBlock: {
+    paddingVertical: hp('1.5%'),
+  },
+  docImage: {
+    width: '100%',
+    height: hp('22%'),
+    borderRadius: 8,
+    backgroundColor: Colors.neutral[100],
   },
   profileName: {
     fontSize: wp('5%'),
