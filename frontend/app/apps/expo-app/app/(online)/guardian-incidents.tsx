@@ -9,6 +9,7 @@ import {
   SafeAreaView,
   ScrollView,
   ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -20,6 +21,7 @@ import { ApiClient } from '../services/api/client';
 import { API_CONFIG } from '../config/api.config';
 import { connectGuardianAlerts } from '../services/guardianSocket';
 import { incidentPins } from '../services/mapHtml';
+import { navigationUrl } from '../services/navigationLink';
 import IncidentMap from '../../components/IncidentMap';
 import type { GuardianSocketState } from '../services/guardianSocket';
 import {
@@ -300,6 +302,19 @@ export default function GuardianIncidentsScreen() {
                     <Text style={styles.buttonText}>I have arrived</Text>
                   </TouchableOpacity>
                 )}
+                <TouchableOpacity
+                  onPress={() => {
+                    const url = navigationUrl(myAlert.latitude, myAlert.longitude);
+                    if (!url) {
+                      setNotice({ kind: 'error', text: 'This alert has no usable position to navigate to.' });
+                      return;
+                    }
+                    Linking.openURL(url).catch(() => setNotice({ kind: 'error', text: 'Could not open a maps app.' }));
+                  }}
+                  style={styles.buttonAlt}
+                >
+                  <Text style={styles.buttonAltText}>Navigate</Text>
+                </TouchableOpacity>
                 <TouchableOpacity disabled={busy} onPress={() => progress('COMPLETED')} style={styles.buttonAlt}>
                   <Text style={styles.buttonAltText}>Completed</Text>
                 </TouchableOpacity>
