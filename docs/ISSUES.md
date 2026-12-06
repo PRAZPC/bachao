@@ -1,6 +1,6 @@
 # Known Issues
 
-Every known problem found while building Bachao, one block per issue (I-01 to I-98). Numbers are never reused or renumbered. GitHub issue numbers (for example #51) are separate from these I-numbers. Reorganised on 2026-12-06 (GitHub issue #51): no fact was removed, long entries were only cut into short bullets, and each entry keeps its original status tag word for word on the "Recorded state" line.
+Every known problem found while building Bachao, one block per issue (I-01 to I-102). Numbers are never reused or renumbered. GitHub issue numbers (for example #51) are separate from these I-numbers. Reorganised on 2026-12-06 (GitHub issue #51): no fact was removed, long entries were only cut into short bullets, and each entry keeps its original status tag word for word on the "Recorded state" line.
 
 ## How to read this file
 
@@ -111,8 +111,12 @@ Every known problem found while building Bachao, one block per issue (I-01 to I-
 | I-96 | Road route limits | medium | Open | Maps |
 | I-97 | Reject and reschedule limits | low | Open | Organizations |
 | I-98 | Repository hygiene | low | Open | Repository |
+| I-99 | Metrics routes need no sign-in | low | Open | Security |
+| I-100 | Dashboard assign and unassign have no status checks | low | Open | Staff dashboard |
+| I-101 | Registration photo upload checks only the declared type | low | Open | Registration |
+| I-102 | Dispatch lists show the SMS sender phone number to guardians | low | Open | Privacy |
 
-## Open (38)
+## Open (42)
 
 Not fixed, or only a note, a plan or a limit that is known.
 
@@ -205,6 +209,7 @@ Not fixed, or only a note, a plan or a limit that is known.
 - The health response hard-codes the database name.
 - `GET /api/health` in `backend/app/main.py` (line 136) always reports "SQLite with SQLAlchemy", even when `DATABASE_URL` points to another database (see I-46).
 - It should report the engine's real dialect.
+- Update 2026-12-06 (GitHub issue #55): the text is in the root route `GET /` (`root()` in `main.py`), not in `/api/health`, which returns only `{"status": "ok"}` (read from code). The remedy is the same: report the real database engine.
 
 ### I-51 assign_admin.py works on SQLite only
 
@@ -435,6 +440,36 @@ Not fixed, or only a note, a plan or a limit that is known.
 - The names Bachao and Bachau are both used (the package `@bachau/sms-core`, the spec title).
 - `packages/sms-core/spec.md` still says the `SOS` prefix is required and its geohash is a placeholder, while the app sends `SMS` and the backend decoder accepts both; the spec was not reconciled.
 - The README statements that the rate limiter and metrics live in process memory and that the geohash is 10 characters were carried over from the old README and not rechecked.
+
+### I-99 Metrics routes need no sign-in
+
+- **Severity:** low | **Recorded state:** low, open | **Area:** Security | **Original section:** Found while writing the API reference (2026-12-06, GitHub issue #55)
+- `GET /api/metrics`, `GET /api/metrics/endpoint/{endpoint}` and `GET /api/metrics/summary` (`backend/api/metrics.py`) have no sign-in dependency and the router is registered without one, so anyone who can reach the server can read request counts, per-endpoint statistics and the error rate.
+- Read from code only, not run. The counters live in process memory.
+- Not fixed: protect the routes with the staff check or remove them before deployment.
+
+### I-100 Dashboard assign and unassign have no status checks
+
+- **Severity:** low | **Recorded state:** low, open | **Area:** Staff dashboard | **Original section:** Found while writing the API reference (2026-12-06, GitHub issue #55)
+- `POST /api/backend-dashboard/assign-guardian` and `/unassign-guardian` (`backend/api/dashboard.py`) change an incident without looking at its current status.
+- Assign refuses a guardian who is not available or not approved, but it sets an incident in any state, including RESOLVED, to IN_PROGRESS. It writes no `guardian_responses` row and publishes no WebSocket event.
+- Unassign sets the status to ACTIVE whatever it was, so a resolved incident can be reopened, and frees the assigned guardian.
+- Read from code only, not run. Related to I-93, which is about the organization status buttons. Not fixed.
+
+### I-101 Registration photo upload checks only the declared type
+
+- **Severity:** low | **Recorded state:** low, open | **Area:** Registration | **Original section:** Found while writing the API reference (2026-12-06, GitHub issue #55)
+- `POST /api/users/register/step3` (`backend/api/user.py`) accepts the three photos after checking only the content type the client declares (image/jpeg, image/png or image/jpg). Unlike the guardian, organization and volunteer uploads, it does not check the file signature or the 5 MB limit.
+- The only size limit is the 10 MB request limit set in `backend/app/main.py`; the middleware body was not read, so how it is enforced is unchecked.
+- The stored file keeps the extension of the uploaded file name, so a file that is not an image can be stored under any extension. The photo routes send anything that is not a jpg or png as a plain download with `nosniff`, so it cannot render in a browser (I-70).
+- Read from code only, not run. Not fixed.
+
+### I-102 Dispatch lists show the SMS sender phone number to guardians
+
+- **Severity:** low | **Recorded state:** low, open | **Area:** Privacy | **Original section:** Found while writing the API reference (2026-12-06, GitHub issue #55)
+- `GET /api/dispatch/incidents` (`backend/api/dispatcher.py`) returns `sender_phone` and the creator name for every incident it lists. An approved guardian gets all active incidents, so every approved guardian can read the phone number of anyone who reported by SMS, wherever the incident is.
+- `GET /api/dispatch/incidents/active` returns the creator name but not the phone number.
+- Read from code only, not run. Decide before deployment whether guardians should see these fields. Not fixed.
 
 ## Partly fixed (19)
 
