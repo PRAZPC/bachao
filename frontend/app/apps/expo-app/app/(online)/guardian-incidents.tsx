@@ -19,6 +19,8 @@ import { LocationService } from '../services/locationService';
 import { ApiClient } from '../services/api/client';
 import { API_CONFIG } from '../config/api.config';
 import { connectGuardianAlerts } from '../services/guardianSocket';
+import { incidentPins } from '../services/mapHtml';
+import IncidentMap from '../../components/IncidentMap';
 import type { GuardianSocketState } from '../services/guardianSocket';
 import {
   createActionClock,
@@ -50,6 +52,7 @@ export default function GuardianIncidentsScreen() {
   const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
   const [actions] = useState(createActionClock);
   const [live, setLive] = useState<GuardianSocketState>('offline');
+  const [mapFor, setMapFor] = useState<number | null>(null);
 
   const loadProfile = useCallback(async () => {
     setGate('loading');
@@ -178,7 +181,7 @@ export default function GuardianIncidentsScreen() {
     try {
       await GuardiansService.respond(incident.id, type, eta);
       if (type === 'ACCEPTED') {
-        setMyAlert({ id: incident.id, type: incident.type, stage: 'ACCEPTED' });
+        setMyAlert({ id: incident.id, type: incident.type, latitude: incident.latitude, longitude: incident.longitude, stage: 'ACCEPTED' });
         setIncidents((prev) => prev.filter((i) => i.id !== incident.id));
         setProfile((p) => (p ? { ...p, is_available: false } : p));
         setNotice({ kind: 'ok', text: 'You took this alert. Go to the location and mark when you arrive.' });
@@ -290,6 +293,7 @@ export default function GuardianIncidentsScreen() {
               <Text style={styles.muted}>
                 {myAlert.stage === 'ACCEPTED' ? 'On your way.' : 'You have arrived.'}
               </Text>
+              <IncidentMap pins={incidentPins(myAlert.latitude, myAlert.longitude, myAlert.type, myPos)} />
               <View style={styles.row}>
                 {myAlert.stage === 'ACCEPTED' && (
                   <TouchableOpacity disabled={busy} onPress={() => progress('ARRIVED')} style={styles.button}>
@@ -345,6 +349,12 @@ export default function GuardianIncidentsScreen() {
                       </TouchableOpacity>
                     </View>
                     {myAlert && <Text style={styles.muted}>Finish your current alert first.</Text>}
+                    <TouchableOpacity onPress={() => setMapFor(mapFor === incident.id ? null : incident.id)}>
+                      <Text style={styles.linkText}>{mapFor === incident.id ? 'Hide map' : 'Show on map'}</Text>
+                    </TouchableOpacity>
+                    {mapFor === incident.id && (
+                      <IncidentMap pins={incidentPins(incident.latitude, incident.longitude, incident.type, myPos)} />
+                    )}
                   </View>
                 );
               })}
@@ -378,4 +388,5 @@ const styles = StyleSheet.create({
   noticeOk: { backgroundColor: '#ECFDF5', borderColor: Colors.success, borderWidth: 1, borderRadius: 12, padding: 12 },
   noticeError: { backgroundColor: '#FEF2F2', borderColor: Colors.accentRed, borderWidth: 1, borderRadius: 12, padding: 12 },
   noticeText: { fontSize: 14, color: Colors.textPrimary },
+  linkText: { fontSize: 13, color: Colors.accentRed, fontFamily: 'PublicSans_600SemiBold' },
 });

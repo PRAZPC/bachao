@@ -15,6 +15,8 @@ import { Colors } from '../config/colors';
 import { API_CONFIG } from '../config/api.config';
 import ApiClient from '../services/api/client';
 import { OrganizationsService } from '../services/api/organization.service';
+import { incidentPins } from '../services/mapHtml';
+import IncidentMap from '../../components/IncidentMap';
 import type { OrganizationAbilities, OrganizationIncident } from '../services/api/organization.service';
 import { minutesAgo, startRepeating } from '../services/guardianIncidents';
 import {
@@ -38,6 +40,7 @@ export default function OrganizationAlertsScreen() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const loading = useRef(false);
+  const [mapFor, setMapFor] = useState<number | null>(null);
 
   const loadAbilities = useCallback(async () => {
     setGate('loading');
@@ -179,6 +182,12 @@ export default function OrganizationAlertsScreen() {
                   {incident.search_radius_m ? ` (about ${incident.search_radius_m} m)` : ''}
                 </Text>
                 {incident.reported_by ? <Text style={styles.muted}>Reported by {incident.reported_by}</Text> : null}
+                <TouchableOpacity onPress={() => setMapFor(mapFor === incident.id ? null : incident.id)}>
+                  <Text style={styles.linkText}>{mapFor === incident.id ? 'Hide map' : 'Show on map'}</Text>
+                </TouchableOpacity>
+                {mapFor === incident.id && (
+                  <IncidentMap pins={incidentPins(incident.latitude, incident.longitude, incident.type, null)} />
+                )}
                 {incident.description ? <Text style={styles.muted}>{incident.description}</Text> : null}
                 {choices.length > 0 && (
                   <View style={styles.row}>
@@ -216,4 +225,5 @@ const styles = StyleSheet.create({
   noticeOk: { backgroundColor: '#ECFDF5', borderColor: Colors.success, borderWidth: 1, borderRadius: 12, padding: 12 },
   noticeError: { backgroundColor: '#FEF2F2', borderColor: Colors.accentRed, borderWidth: 1, borderRadius: 12, padding: 12 },
   noticeText: { fontSize: 14, color: Colors.textPrimary },
+  linkText: { fontSize: 13, color: Colors.accentRed, fontFamily: 'PublicSans_600SemiBold' },
 });
