@@ -87,7 +87,7 @@ export class GuardiansService {
     /**
      * Tell the server where the guardian is now (the form route; updateLocation above is a stale PATCH).
      */
-    static async sendLocation(latitude: number, longitude: number): Promise<{ message: string }> {
+    static async sendLocation(latitude: number, longitude: number): Promise<{ message: string; next_update_in_s?: number | null }> {
         return ApiClient.postForm(
             API_ENDPOINTS.GUARDIANS.UPDATE_LOCATION,
             { latitude, longitude },

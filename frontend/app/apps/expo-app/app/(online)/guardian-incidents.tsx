@@ -23,6 +23,7 @@ import {
   minutesAgo,
   parseArrivalMinutes,
   sortIncidents,
+  startPositionSharing,
   startRepeating,
   toMyAlert,
 } from '../services/guardianIncidents';
@@ -80,6 +81,20 @@ export default function GuardianIncidentsScreen() {
       }
     });
   }, [approved, actions]);
+
+  // On the way to an alert, send the position as often as the server asks. Stops at arrival or when the alert is gone.
+  const trackingAlertId = myAlert && myAlert.stage === 'ACCEPTED' ? myAlert.id : null;
+  useEffect(() => {
+    if (trackingAlertId === null) return undefined;
+    return startPositionSharing({
+      getPosition: async () => {
+        const fix = await LocationService.getLocationForSOS();
+        return fix.kind === 'fresh' ? { latitude: fix.latitude, longitude: fix.longitude } : null;
+      },
+      send: (latitude, longitude) => GuardiansService.sendLocation(latitude, longitude),
+      onSent: (p) => setMyPos({ lat: p.latitude, lng: p.longitude }),
+    });
+  }, [trackingAlertId]);
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
