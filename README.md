@@ -1,626 +1,267 @@
 <div align="center">
 
-<img src="./assets/front.png" alt="Bachao mobile app"  />
+<img src="./assets/front.png" alt="Bachao mobile app" />
 
-# 🚨 Bachao
-
-<div align="center">
+# Bachao
 
 **Built to reach help when the network can't.**
 
-### Emergency Reporting & Response Coordination — online *and* offline
+Emergency reporting and response coordination, online and offline: report an emergency, reach the nearest guardian, and get help even without internet through one compact SMS.
 
-*Report an emergency, reach the nearest guardian, and get help even when there's no internet — over a single compact SMS.*
+![Python](https://img.shields.io/badge/python-3.14-3776AB)
+![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688)
+![Expo](https://img.shields.io/badge/Expo-SDK%2052-000020)
+![React Native](https://img.shields.io/badge/React%20Native-0.76-61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6)
+![Status](https://img.shields.io/badge/status-in%20development-orange)
 
-<p>
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.11-3776AB" />
-  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-Starlette-009688" />
-  <img alt="Expo" src="https://img.shields.io/badge/Expo-SDK%2052-000020" />
-  <img alt="React Native" src="https://img.shields.io/badge/React%20Native-0.76-61DAFB" />
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6" />
-  <img alt="License" src="https://img.shields.io/badge/License-MIT-green" />
-</p>
-
-</div>
+[What it is](#what-it-is) · [How it works](#how-it-works) · [Quickstart](#quickstart) · [Configuration](#configuration) · [SMS protocol](#sms-protocol) · [API](#api-overview) · [Status](#status-and-verification) · [Limits](#known-limits) · [Docs](#documentation)
 
 </div>
 
 ---
-<div align="center">
-## Offline SMS Demo
 
-When there's no data connection, Bachao encodes your emergency type and location into a tiny SMS and hands it to your phone's messaging app. Watch it in action:
+## What it is
+
+Emergencies do not wait for good signal. Bachao gives a person in trouble two ways to reach a responder:
+
+- **Online:** the app sends an SOS with the live position. The backend finds nearby available guardians and pushes the alert to them in real time. The reporter sees a live screen while help is on the way.
+- **Offline:** with no data connection, the app packs the emergency type, a geohashed position and a short ID into one SMS and hands it to the phone's messaging app. A gateway phone forwards the text to the backend, which creates the same kind of incident.
+
+Staff (admins and dispatchers) watch incoming reports on a server-rendered dashboard, assign guardians, and approve guardian, volunteer and organization applications.
+
+### Offline SMS demo
 
 <img src="./assets/offline-demo.gif" alt="Bachao offline SMS demo" width="300" />
 
-> ▶ **[Play the full-quality video (`offline-demo.mp4`)](./assets/offline-demo.mp4)** for sound and higher resolution.
+Full-quality video: [`assets/offline-demo.mp4`](./assets/offline-demo.mp4)
 
----
-</div>
+## How it works
 
-## Why Bachao?
-
-Emergencies don't wait for good signal. Bachao is built around a simple idea: **a single SMS should be enough to summon help.** It combines three tightly-linked channels so a citizen in distress always has a path to a responder.
-
-| Channel             | What it does |
-|:--------------------| :-- |
-| **Mobile app**      | Registration, live map-based SOS, and an offline SMS fallback |
-| **Backend**       | Users, guardians, incidents, dispatch, dashboards, real-time WebSockets |
-| **SMS protocol** | Packs emergency type + geohashed location into one short message |
-
----
-
-## What the System Does
-
-- Citizen registration with phone verification, profile details, and identity photo uploads
-- JWT login using phone number plus OTP
-- Guardian registration with certificate upload and admin approval
-- Guardian availability, location updates, and incident-response tracking
-- App-created SOS incidents with live location
-- SMS-created incidents from compact messages such as `SMS-M-dr5ru7b2n0-X9K2Q1-03` (type, location, ID and an optional emergency-kind code)
-- Nearest-guardian lookup using Haversine distance
-- Dispatcher/admin incident visibility and manual guardian assignment
-- HTML backend dashboards for overview, users, incoming reports, and assignments
-- WebSocket broadcasts for incident creation and guardian pings
-- Full middleware stack: request IDs, timing, logging, rate limiting, validation, compression, error handling, and metrics
-
----
-
-## Architecture at a Glance
-
-```
-                    ┌──────────────────────────┐
-    Online SOS ──▶  │                          │
-                    │       FastAPI Backend    │──▶ Nearest Guardians
-     Offline SMS ─▶ │   users · incidents ·    │──▶  WebSocket broadcasts
-      (via gateway) │   guardians · dispatch   │──▶  Admin dashboards
-                    │                          │
-                    └───────────┬──────────────┘
-                                │
-                          🗄 SQLite (bachao.db)
+```mermaid
+flowchart LR
+    App[Expo app] -->|"POST /api/sos"| API[FastAPI backend]
+    SMS[Offline SMS] --> GW[Gateway phone]
+    GW -->|"POST /api/sms/ingress<br/>X-SMS-Secret"| API
+    API --> DB[(SQLite)]
+    API --> Find[Nearest available guardians]
+    Find -->|"/ws/guardians"| Guardians[Guardian app]
+    API -->|"/ws/incidents"| Staff[Staff dashboard]
+    API -->|"/ws/organizations"| Orgs[Organization alerts]
+    API -->|"status poll, every 10 s"| App
 ```
 
-- **Online path:** app → `POST /api/sos/` → incident created → nearby guardians found → real-time broadcast.
-- **Offline path:** app encodes `SMS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]` → SMS gateway → `POST /api/sms/ingress` → incident created → real-time broadcast.
+1. An incident arrives from the app (`APP`) or from the SMS gateway (`SMS`).
+2. The backend stores it, links the reporter when the sender is a registered user, scores its severity (`services/severity.py`) and looks for nearby approved, available guardians.
+3. Events go out over the WebSockets. Guardian pings go only to staff and to the guardians the search found.
+4. A guardian accepts, and the incident is assigned and moves to `IN_PROGRESS`. Staff can also assign or unassign from the dashboard.
+5. The guardian sends their position while on the way. The reporter's live screen and the staff map show it, with a road route when one can be found.
 
----
+## Features
 
-## Repository Layout
+| Area | What exists |
+|---|---|
+| Accounts | Three-step phone registration, login with phone and OTP, profile and identity photos, roles `USER`, `GUARDIAN`, `DISPATCHER`, `ADMIN` |
+| SOS | App SOS with position, six emergency types, a default emergency kind, live status screen for the reporter |
+| Offline | SMS fallback built from the type, a geohash, an ID and an optional kind code |
+| Guardians | Application with certificate and staff approval, availability, position updates, accept / decline / arrived / completed, an alerts screen with a map and road route |
+| Volunteers | Application with photos, staged staff approval (submitted, verified, approved, rejected) |
+| Organizations | Application with staged approval, member and role management, organization alerts and status updates |
+| Staff dashboard | Overview figures, incoming reports with a live map, guardian assignment, user and application review, an abilities page |
+| Real time | Three WebSocket channels (see [API overview](#api-overview)) |
+| Backend | Request IDs, timing, logging, rate limiting, request validation, compression, error handling, metrics |
 
-```text
-D:\bachao
-├── backend/
-│   ├── app/main.py            # FastAPI app, middleware, routers, startup DB init
-│   ├── api/                   # REST and HTML dashboard routes
-│   ├── core/                  # config, auth, database session, geohash, DB init
-│   ├── middleware/            # request/response middleware stack
-│   ├── model/                 # Pydantic schemas and SQLAlchemy models
-│   ├── services/              # user, guardian, incident, dispatcher, SMS decoder logic
-│   ├── template/              # Jinja2 dashboard templates
-│   ├── ws/                    # WebSocket endpoints
-│   ├── run_server.py          # local backend runner
-│   ├── assign_admin.py        # role/admin management helper for SQLite users
-│   ├── requirements.txt       # Python dependencies
-│   └── Dockerfile             # backend container image
-├── frontend/
-│   └── app/
-│       ├── apps/expo-app/     # Expo Router mobile application
-│       ├── packages/          # workspace packages: UI, Supabase, auth/account
-│       ├── tooling/           # shared ESLint, Prettier, Tailwind, TS configs
-│       ├── package.json       # frontend monorepo scripts
-│       ├── pnpm-workspace.yaml
-│       └── turbo.json         # Turborepo task config
-├── packages/
-│   └── sms-core/              # shared SMS protocol docs and encode/decode utilities
-├── docker-compose.yml         # backend + (stale) frontend-dev service reference
-├── package.json               # root convenience scripts (partially stale)
-└── README.md
-```
+## Technology
 
-> Generated/runtime directories present in this checkout (`node_modules`, `backend/venv`, `backend/uploads`, `.expo`, `.turbo`, caches, `bachao.db`) should normally be git-ignored.
+| Part | Stack (versions read from the repository) |
+|---|---|
+| Backend | FastAPI, Starlette, Uvicorn, SQLAlchemy, SQLite by default, Pydantic settings, Jinja2 templates, JWT (`python-jose`). Developed on Python 3.14 |
+| App | Expo ~52, React Native ^0.76, Expo Router ~4, React 18.3, TypeScript ^5.7, NativeWind, pnpm 9.12.0 workspace with Turborepo, Node 18 or newer |
+| Maps | Leaflet inside a WebView (a frame on the web) with OpenStreetMap tiles; road routes from the public OSRM demo server (development only) |
+| SMS | `packages/sms-core`: a TypeScript encoder and a Python decoder, plus the written spec |
 
----
-
-## Technology Stack
-
-<table>
-<tr>
-<td valign="top" width="33%">
-
-**Backend**
-- Python 3.11
-- FastAPI + Starlette
-- Uvicorn
-- SQLAlchemy
-- SQLite (default)
-- Pydantic v2
-- Jinja2 templates
-- JWT via `python-jose`
-- Uploads via `python-multipart`
-
-</td>
-<td valign="top" width="33%">
-
-**Frontend**
-- Expo SDK 52
-- React Native 0.76
-- Expo Router
-- TypeScript
-- Turborepo + pnpm workspaces
-- NativeWind / Tailwind
-- React Query
-- AsyncStorage
-- Expo Location
-- Mapbox / OpenStreetMap
-- Supabase scaffolding
-
-</td>
-<td valign="top" width="33%">
-
-**Shared SMS package**
-- TypeScript encoder
-- Python decoder
-- Geohash-based location
-  encoding / decoding
-
-</td>
-</tr>
-</table>
-
----
-
-## Quick Start
+## Quickstart
 
 ### Backend
 
 ```bash
 cd backend
-python -m venv venv
-venv\Scripts\activate          # Windows
+python3 -m venv venv
+source venv/bin/activate            # Windows: venv\Scripts\activate
 python -m pip install -r requirements.txt
+cp .env.example .env                # then set SECRET_KEY and SMS_INGRESS_SECRET
 python run_server.py
 ```
 
-Backend runs at **http://localhost:8000**
+The server listens on `http://localhost:8000` and reloads on code changes. Tables are created on startup. Useful pages:
 
 | URL | Purpose |
-| :-- | :-- |
-| `http://localhost:8000/` | Root |
-| `http://localhost:8000/docs` | Interactive API docs |
-| `http://localhost:8000/api/health` | Health check |
-| `http://localhost:8000/api/backend-dashboard` | Admin dashboard |
-| `http://localhost:8000/api/backend-dashboard/incoming-reports` | Incoming reports |
+|---|---|
+| `/docs` | Interactive API documentation |
+| `/api/health` | Health check |
+| `/api/staff/login` | Staff sign-in form; it leads to `/api/backend-dashboard` |
 
-### Frontend
+To sign in as staff, give a user the `ADMIN` or `DISPATCHER` role with the helper script (run `--list` first to see users), then log in again so the token carries the new role:
 
-The active Expo workspace lives under `frontend/app` (not directly under `frontend`).
+```bash
+python assign_admin.py --list
+python assign_admin.py --role DISPATCHER --user-id 1
+```
+
+The sign-in uses the development OTP codes in [`backend/core/dev_otp.py`](backend/core/dev_otp.py). There is no real OTP provider yet.
+
+### App
 
 ```bash
 cd frontend/app
-pnpm install
-
+corepack pnpm@9.12.0 install
 cd apps/expo-app
-pnpm start
+cp .env.example .env 2>/dev/null || true   # then set the EXPO_PUBLIC_* values below
+corepack pnpm@9.12.0 web                    # also: start, android, ios
 ```
 
-Or run through the monorepo:
+Other scripts in the app: `typecheck`, `lint`, `test`. On an Android emulator the backend is reachable at `http://10.0.2.2:8000`; on a real phone use the computer's LAN address.
 
-```bash
-cd frontend/app
-pnpm dev
-```
+> The repository root has convenience scripts, but several still point at an old folder layout (see [Known limits](#known-limits)). Use the commands above.
 
-Useful Expo commands: `pnpm android`, `pnpm ios`, `pnpm web`, `pnpm typecheck`, `pnpm lint`.
+## Configuration
 
-> The root `frontend:dev` script runs `cd frontend && npx expo start`, but the active app is under `frontend/app/apps/expo-app`. Prefer the commands above until the root scripts are updated.
+**Backend** (`backend/.env`; names from [`backend/.env.example`](backend/.env.example)):
 
----
+| Variable | Purpose |
+|---|---|
+| `DEBUG` | Development mode; also allows the local Expo origins for CORS |
+| `EXPOSE_ERROR_DETAILS` | Include exception details in 500 responses. Keep `False` except for short local debugging |
+| `SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES` | JWT signing and lifetime |
+| `ALLOWED_ORIGINS` | Comma-separated browser origins allowed by CORS (a wildcard is ignored) |
+| `DATABASE_URL` | Database URL; default `sqlite:///./bachao.db` |
+| `SMS_INGRESS_SECRET` | Shared secret the SMS gateway sends in the `X-SMS-Secret` header |
 
-## Environment Configuration
+Never commit `.env` files or real secrets.
 
-### Backend — `backend/.env`
+**App** (`frontend/app/apps/expo-app/.env`):
 
-```env
-API_PREFIX=/api
-DEBUG=true
-SECRET_KEY=replace-this-in-development-too
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
-DATABASE_URL=sqlite:///./bachao.db
-```
+| Variable | Purpose |
+|---|---|
+| `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_API_PREFIX` | Backend address and prefix (for example `http://localhost:8000` and `/api`) |
+| `EXPO_PUBLIC_WS_URL` | WebSocket base address (for example `ws://localhost:8000`) |
+| `EXPO_PUBLIC_SMS_FORWARDING_RECEIVER` | Phone number of the SMS gateway that receives the offline text |
+| `EXPO_PUBLIC_SUPABASE_API_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN` | Optional; present in the app configuration, not needed for the flows above |
 
-> `DATABASE_URL` is defined in settings, but the active SQLAlchemy engine currently uses the hardcoded value in `backend/core/database.py`. Changing `DATABASE_URL` alone won't move the database.
-
-### Frontend — `frontend/app/apps/expo-app/.env`
-
-```env
-EXPO_PUBLIC_API_URL=http://localhost:8000
-EXPO_PUBLIC_API_PREFIX=/api
-EXPO_PUBLIC_WS_URL=ws://localhost:8000
-EXPO_PUBLIC_SMS_FORWARDING_RECEIVER="+977XXXXXXXXXX"
-EXPO_PUBLIC_SUPABASE_API_URL=
-EXPO_PUBLIC_SUPABASE_ANON_KEY=
-```
-
-| Target | API / WS URL |
-| :-- | :-- |
-| Android emulator | `http://10.0.2.2:8000` / `ws://10.0.2.2:8000` |
-| Physical device | `http://192.168.x.x:8000` / `ws://192.168.x.x:8000` (LAN IP) |
-
-> Do not commit real secrets or production tokens.
-
----
-
-## 📡 SMS Protocol
-
-The emergency SMS format packs everything into one short string:
+## SMS protocol
 
 ```text
 SMS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]
 ```
 
-The shared package spec also documents a legacy `SOS-{TYPE}-{GEOHASH}-{ID}` form. The backend local decoder accepts **both** `SMS` and `SOS`; the current mobile app uses `SMS`.
+| Code | Type |
+|:--:|---|
+| `M` | Medical |
+| `P` | Police |
+| `F` | Fire |
+| `G` | General |
+| `N` | Natural Disaster |
+| `A` | Accident |
 
-| Code | Emergency Type |
-| :--: | :-- |
-| `M` | 🚑 Medical |
-| `P` | 🚓 Police |
-| `F` | 🔥 Fire |
-| `G` | 🆘 General |
-| `N` | 🌪️ Natural Disaster |
-| `A` | 💥 Accident |
+Example: `SMS-M-tudr4et3f9-X9K2Q1-03` is a medical emergency at a position given by the geohash, with ID `X9K2Q1` and kind code `03` (cardiac arrest).
 
-**Example**
+- The optional **kind code** is two characters (`0-9`, `A-Z`) naming the specific emergency kind. A message without it, or with a code the backend does not know, is still accepted and is scored by type only.
+- The kind table lives in `backend/services/sub_types.py` and is mirrored in the app (`app/data/subTypeCodes.ts`). The two must stay equal, and a code is never changed or reused.
+- The running backend decodes with its own decoder, which accepts both the `SMS` and the older `SOS` prefix. The app uses `SMS`.
+- The gateway posts the text to `POST /api/sms/ingress` with the `X-SMS-Secret` header: a missing header gives 401, a wrong secret 403, and a body that is not a valid emergency SMS 422.
 
-```text
-SMS-M-tudr4et3f9-X9K2Q1-03
-```
+The full specification is in [`packages/sms-core/spec.md`](packages/sms-core/spec.md). It still uses the older `SOS` prefix and describes a placeholder geohash, so treat the code as the final word where they differ.
 
-`app/utils/smsEncoder.ts` encodes the emergency type and current/cached coordinates into a 10-character geohash. The backend decoder turns that geohash back into coordinates before creating the incident.
+## API overview
 
-The last field is an optional **kind code**: two characters (`0-9`, `A-Z`) that name the specific emergency kind inside the type. In the example, `03` is `medical.cardiac_arrest`. The app adds it only when it knows the kind. Older messages without it, and codes the backend does not know, are still accepted; the incident then has no kind and is scored by emergency type only (for example `SMS-M-tudr4et3f9-X9K2Q1` is still valid). The code table is `backend/services/sub_types.py`, mirrored in `app/data/subTypeCodes.ts`; the two must stay equal, a code is never changed or reused, and new kinds get the next free code. The kind comes after the ID, so a message with a kind code always has an ID.
+All REST routes are under `/api`. Interactive documentation is at `/docs`.
 
----
+| Area | Path | Routes |
+|---|---|---|
+| Health | `/api/health` | health check |
+| Users | `/api/users` | `register/step1`, `step2`, `step3`, `login`, `profile`, `profile/photo/{kind}`, `verify-phone` |
+| Guardians | `/api/guardians` | `register`, `profile`, `my-alert`, `respond/{incident_id}`, `location`, `availability`, `pending`, `approve/{guardian_id}` |
+| Organizations | `/api/organizations` | `register`, `mine`, `{id}/members` (add, remove), member role, `mine/abilities`, `mine/incidents`, `incidents/{id}/status` |
+| Volunteers | `/api/volunteers` | `register`, `mine` |
+| SOS | `/api/sos` | `POST` to create an incident, `GET {external_id}/status` for the reporter's live status |
+| SMS | `/api/sms/ingress` | `POST`, gateway secret required |
+| Dispatch | `/api/dispatch` | `incidents`, `incidents/active` |
+| Staff sign-in | `/api/staff` | `login` (form and `POST`), `logout` |
+| Staff dashboard | `/api/backend-dashboard` | overview, stats, incidents, users, guardians, incoming reports, assign and unassign guardian, incident details, stage and approval actions, document and photo viewers, abilities page. A signed-in staff user is required; approvals and documents need an `ADMIN` |
+| Metrics | `/api/metrics` | totals, summary, per endpoint (in process memory) |
 
-## Backend API
+**WebSockets** (outside `/api`; each connection is authenticated by role):
 
-All REST routes are mounted under `/api`.
+| Path | Who may connect | Carries |
+|---|---|---|
+| `/ws/incidents` | admin, dispatcher | new incidents |
+| `/ws/guardians` | admin, dispatcher, guardian | guardian pings, escalations, position and status events |
+| `/ws/organizations` | any role | organization alerts |
 
-<details>
-<summary><strong> Health</strong></summary>
+Visibility on `/api/dispatch/incidents`: admins and dispatchers see all incidents, guardians see active ones, users see their own.
 
-```text
-GET /api/health          →  {"status": "ok"}
-```
-</details>
-
-<details>
-<summary><strong>Users & Authentication</strong></summary>
-
-```text
-POST /api/users/register/step1     # JSON phone verification  (dev OTP: 123456)
-POST /api/users/register/step2     # form: session_id, name, age, email, nid?
-POST /api/users/register/step3     # multipart photos → creates user, returns token
-POST /api/users/login              # form: phone_number, otp  (dev OTP: 1234)
-GET  /api/users/profile            # Authorization: Bearer <token>
-```
-
-Registration is a three-step flow; authenticated routes use `Authorization: Bearer <token>`.
-</details>
-
-<details>
-<summary><strong>Guardians</strong></summary>
+## Repository layout
 
 ```text
-POST /api/guardians/register              # multipart certificate_photo (starts pending)
-GET  /api/guardians/profile
-POST /api/guardians/respond/{incident_id} # ACCEPTED | DECLINED | ARRIVED | COMPLETED
-POST /api/guardians/location
-POST /api/guardians/availability
-GET  /api/guardians/pending               # admin only
-POST /api/guardians/approve/{guardian_id} # admin only
+bachao/
+├── backend/
+│   ├── app/main.py          FastAPI app, middleware, routers, startup
+│   ├── api/                 REST routes and the HTML dashboard routes
+│   ├── core/                settings, auth, database session, geohash, dev OTP, WebSocket auth
+│   ├── middleware/          request ID, timing, logging, rate limit, validation, compression, errors, metrics
+│   ├── model/               SQLAlchemy models and Pydantic schemas
+│   ├── services/            incidents, guardians, tracking, severity, routing, organizations, volunteers
+│   ├── template/            Jinja2 staff dashboard pages (Leaflet maps)
+│   ├── ws/                  WebSocket channels
+│   ├── run_server.py        local runner
+│   └── assign_admin.py      role helper for local users
+├── frontend/app/            pnpm and Turborepo workspace
+│   └── apps/expo-app/       the mobile and web app (Expo Router: (auth), (offline), (online))
+├── packages/sms-core/       SMS spec, TypeScript encoder, Python decoder
+├── assets/                  README images and the offline demo
+├── docs/                    STATUS.md and ISSUES.md
+└── docker-compose.yml       backend service
 ```
 
-When a guardian accepts an incident, it is assigned to that guardian and moved to `IN_PROGRESS`.
-</details>
+## Status and verification
 
-<details>
-<summary><strong>SOS</strong></summary>
+Bachao is in development. [`docs/STATUS.md`](docs/STATUS.md) lists every feature with how it was checked, using these words:
 
-```text
-POST /api/sos/
-```
+- **browser-checked**: the operator ran it on the web and confirmed it.
+- **function-tested**: backend code called directly on a throwaway copy of the database.
+- **mock-tested**: app or page scripts run against fakes.
+- **type-checked only**: `tsc` passes, nothing was run.
 
-```json
-{ "type": "Medical", "lat": 27.7172, "lng": 85.3240, "device_id": "device-id" }
-```
+In short: the backend paths are function-tested, parts of the app and the staff pages are browser-checked on the web, and the road route lines, the Home map and the emergency type screen map are not yet browser-checked. Nothing has been run on an Android phone; one scripted Android round is planned. The committed code has no automated test suite yet.
 
-Creates an `APP` incident → finds nearby available guardians → broadcasts `INCIDENT_CREATED` and `GUARDIANS_PINGED`.
-</details>
+## Known limits
 
-<details>
-<summary><strong>SMS Ingress</strong></summary>
+Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to know first:
 
-```text
-POST /api/sms/ingress
-```
+- Sign-in uses fixed development OTP codes. There is no real OTP provider, so this is not ready for production. Items marked "must fix before deployment" in `ISSUES.md` (I-31, I-32) come first.
+- Road routes use the public OSRM demo server, map tiles use the public OpenStreetMap server and the web place name uses Nominatim. All three are development only, and positions go to those third parties. A keyed free-tier provider is needed before deployment.
+- SQLite is the default database, tables are created on startup, and there is no migrations folder. The rate limiter and the metrics are kept in process memory, so they do not work across several processes.
+- No LICENSE file exists, so no license is stated here yet.
+- No tests or CI are committed. The root `backend:test` script runs `pytest`, but no test files exist.
+- The root `package.json` scripts `frontend:dev`, `frontend:build` and `frontend:test` use `cd frontend`, but the app is in `frontend/app/apps/expo-app`.
+- `backend/Dockerfile` has not been built here and its `COPY ../packages` line points outside the compose build context. Run the backend with `python run_server.py` for now.
+- The names Bachao and Bachau are both used (for example the package `@bachau/sms-core`).
 
-```json
-{ "sender": "+9779812345678", "body": "SMS-M-tudr4et3f9-X9K2Q1" }
-```
+## Documentation
 
-Decodes the body → maps code to incident type → decodes geohash to lat/lng → reads the optional kind code → links to a registered user if the sender exists → creates an `SMS` incident → broadcasts events.
-</details>
+| Document | What it covers |
+|---|---|
+| [`docs/STATUS.md`](docs/STATUS.md) | Feature status and how each change was checked |
+| [`docs/ISSUES.md`](docs/ISSUES.md) | Known issues with severity |
+| [`packages/sms-core/spec.md`](packages/sms-core/spec.md) | SMS message format |
+| [`backend/middleware/README.md`](backend/middleware/README.md) | The middleware stack |
 
-<details>
-<summary><strong>Dispatcher</strong></summary>
-
-```text
-GET /api/dispatch/incidents
-GET /api/dispatch/incidents/active
-```
-
-Visibility by role — **ADMIN/DISPATCHER:** all · **GUARDIAN:** active · **USER:** own incidents only.
-</details>
-
-<details>
-<summary><strong>Backend Dashboard</strong></summary>
-
-```text
-GET  /api/backend-dashboard
-GET  /api/backend-dashboard/stats
-GET  /api/backend-dashboard/incidents
-GET  /api/backend-dashboard/users
-GET  /api/backend-dashboard/guardians
-GET  /api/backend-dashboard/incoming-reports
-POST /api/backend-dashboard/assign-guardian
-POST /api/backend-dashboard/unassign-guardian
-GET  /api/backend-dashboard/incident/{incident_id}
-```
-
-**Staff sign-in.** Every route above needs a signed-in staff user (an active `ADMIN` or `DISPATCHER`). Opening `/api/backend-dashboard` in a browser redirects to the sign-in form:
-
-```text
-GET  /api/staff/login      # sign-in form
-POST /api/staff/login      # form: phone_number, otp (the same login OTP as the app, dev OTP: 1234)
-POST /api/staff/logout     # clears the session cookie
-```
-
-A successful sign-in sets an HttpOnly, SameSite=Strict cookie that lasts 8 hours (`Secure` over HTTPS). API calls may instead send `Authorization: Bearer <token>` of a staff user. Without a session a browser is redirected to the form and API or fetch calls get `401`; a signed-in user who is not staff gets `403`. Approvals, uploaded documents and photos, and the abilities page additionally need an `ADMIN`. The sign-in still uses the hardcoded dev OTP, so it is not production-ready (see the checklist below).
-</details>
-
-<details>
-<summary><strong>Metrics</strong></summary>
-
-```text
-GET /api/metrics
-GET /api/metrics/summary
-GET /api/metrics/endpoint/{endpoint}
-```
-
-Generated by `APIMetricsMiddleware` and stored in memory for the current process.
-</details>
-
-### WebSocket API
-
-Mounted outside `/api`:
-
-```text
-ws://localhost:8000/ws/incidents
-ws://localhost:8000/ws/guardians
-```
-
-```json
-{
-  "event": "INCIDENT_CREATED",
-  "incident": {
-    "id": 1, "external_id": "uuid", "type": "Medical",
-    "latitude": 27.7172, "longitude": 85.3240,
-    "source": "APP", "status": "active", "created_at": "..."
-  },
-  "guardians_notified": 3
-}
-```
-
-Guardian broadcasts include `GUARDIANS_PINGED` with the incident and guardian IDs.
-
----
-
-## Data Model
-
-SQLAlchemy models live in `backend/model/database_models.py`.
-
-- **User** — phone, email, name, age, optional NID, role, identity file paths, verification/active state, timestamps. Roles: `USER`, `GUARDIAN`, `DISPATCHER`, `ADMIN`.
-- **RegistrationSession** — multi-step registration state before a real `User` is created (profile fields, uploads, guardian cert fields, completion, expiry).
-- **Guardian** — links to a user; certificate data, approval state, availability, current location, last update, response metrics.
-- **Incident** — emergency type, coordinates, source (`APP`/`SMS`), reporter relationship, status, description, assignment, response times. Statuses: `ACTIVE`, `IN_PROGRESS`, `RESOLVED`, `CANCELLED`. Types: `Medical`, `Police`, `Fire`, `General`, `Natural Disaster`, `Accident`.
-- **GuardianResponse** — a guardian's response (`ACCEPTED`, `DECLINED`, `ARRIVED`, `COMPLETED`) with estimated arrival, response location, notes.
-
----
-
-## Middleware Stack
-
-Configured in `backend/app/main.py`, in order:
-
-| Middleware | Responsibility |
-| :-- | :-- |
-| `RequestIDMiddleware` | Adds/preserves `X-Request-ID` |
-| `TimingMiddleware` | Request timing; logs slow requests |
-| `LoggingMiddleware` | Logs method, path, status, IP, request ID, duration |
-| `RateLimiterMiddleware` | In-memory per-IP limits (60/min, 1000/hr; the SMS gateway route has its own, 600/min and 10000/hr) |
-| `APIMetricsMiddleware` | Request totals, status counts, response times, error rates |
-| `APIVersioningMiddleware` | Defaults to API version `1` |
-| `RequestValidationMiddleware` | Content type, size, JSON syntax, SQLi/XSS patterns |
-| `CompressionMiddleware` | gzip for larger responses |
-| `ErrorHandlerMiddleware` | Consistent JSON errors for unhandled exceptions |
-| `CORSMiddleware` | Permits any `http`/`https` origin in development |
-
-> Rate-limiter and metrics storage are in-memory. For multi-process/multi-server deployments, back them with Redis or another shared store.
-
----
-
-## Mobile App Flows
-
-The Expo app lives in `frontend/app/apps/expo-app`. Entry route redirects to `/(auth)/sign-up`.
-
-**Authentication / onboarding:** phone entry → OTP → user-type selection (citizen, guardian, volunteer, organization) → profile form & document upload → submitted/contact screens for non-citizen roles.
-
-**Online flow:** map centered on the user (Kathmandu fallback) via `LocationService` → emergency categories in a draggable bottom sheet → selecting one routes into the emergency-selection flow.
-
-**Offline / SMS flow:** select emergency type → sub-type → SOS preview loads fresh/cached location → encode `SMS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]` → open SMS composer to the configured receiver → copy manually if the composer can't open.
-
-**Location behavior:** Expo Location (foreground permission) · caches last location in AsyncStorage (max age 30 min) · prefers fresh, falls back to cached, then to Kathmandu coordinates.
-
-**Network behavior:** `useNetworkStatus` uses `@react-native-community/netinfo`; offline UI stays available; location refresh is disabled while offline.
-
-**Shared workspace packages:** `@kit/ui`, `@kit/supabase`, `@kit/auth`, `@kit/account`, and `tooling/*` shared configs. Bachao-specific screens currently live directly inside `apps/expo-app/app`.
-
----
-
-## End-to-End Flows
-
-<details>
-<summary><strong>Mobile app SOS flow</strong></summary>
-
-1. User logs in and receives a JWT.
-2. App sends `POST /api/sos/` with type, lat, lng, device ID.
-3. Backend creates an `Incident` with source `APP`.
-4. Backend finds approved, available guardians within the configured distance.
-5. Backend broadcasts to `/ws/incidents` and `/ws/guardians`.
-6. Dispatchers/admins view it in `/api/dispatch/incidents` or the HTML dashboard.
-7. Guardians respond via `/api/guardians/respond/{incident_id}`; an accepted guardian becomes assigned.
-</details>
-
-<details>
-<summary><strong>Offline SMS flow</strong></summary>
-
-1. User selects emergency type and sub-type in the offline UI.
-2. App loads fresh, cached, or fallback location.
-3. App encodes `SMS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]`.
-4. App opens the SMS composer to the configured forwarding receiver.
-5. SMS gateway posts the received message to `/api/sms/ingress`.
-6. Backend decodes the message and creates an `SMS` incident.
-7. Backend broadcasts incident and guardian ping events.
-</details>
-
-<details>
-<summary><strong>Dashboard assignment flow</strong></summary>
-
-1. Admin opens `/api/backend-dashboard/incoming-reports`.
-2. Dashboard loads incidents and available approved guardians.
-3. Admin posts `incident_id` + `guardian_id` to `/api/backend-dashboard/assign-guardian`.
-4. Backend sets the incident to `IN_PROGRESS` and marks the guardian unavailable.
-5. Admin can unassign later — incident returns to `ACTIVE`, guardian becomes available again.
-</details>
-
----
-
-## Docker
-
-Backend-only build (recommended for now):
-
-```bash
-docker build -t bachao-backend ./backend
-docker run --rm -p 8000:8000 bachao-backend
-```
-
-> The root `docker-compose.yml` defines `backend` and `frontend-dev`, but `frontend-dev` references a missing `./frontend/Dockerfile.dev`. The full compose file won't build until that Dockerfile is added or the frontend service is removed.
-
----
-
-## Admin Role Management
-
-Use `backend/assign_admin.py` to inspect users and update roles in SQLite (run from `backend`):
-
-```bash
-python assign_admin.py --list
-python assign_admin.py --user-id 1
-python assign_admin.py --phone 9812345678
-python assign_admin.py --role DISPATCHER --user-id 1
-python assign_admin.py --remove-admin 1
-```
-
-> After changing a role, the user must log in again so their JWT carries the new role.
-
----
-
-## Testing & Verification
-
-```bash
-# Backend
-cd backend && python -m pytest
-
-# Frontend
-cd frontend/app/apps/expo-app
-pnpm test && pnpm typecheck && pnpm lint
-```
-
-Manual backend checks:
-
-```bash
-curl http://localhost:8000/
-curl http://localhost:8000/api/health
-curl http://localhost:8000/api/metrics/summary
-```
-
-Manual SMS ingress check:
-
-```bash
-curl -X POST http://localhost:8000/api/sms/ingress ^
-  -H "Content-Type: application/json" ^
-  -H "X-SMS-Secret: <your SMS_INGRESS_SECRET>" ^
-  -d "{\"sender\":\"+9779812345678\",\"body\":\"SMS-M-tudr4et3f9-X9K2Q1\"}"
-```
-
-PowerShell:
-
-```powershell
-Invoke-RestMethod `
-  -Method Post `
-  -Uri http://localhost:8000/api/sms/ingress `
-  -ContentType "application/json" `
-  -Headers @{ "X-SMS-Secret" = "<your SMS_INGRESS_SECRET>" } `
-  -Body '{"sender":"+9779812345678","body":"SMS-M-tudr4et3f9-X9K2Q1"}'
-```
-
-> There is no complete backend test suite yet; `test_main.http` holds only scratch requests (including a stale `/hello/User` request the app doesn't implement).
-
----
-
-## Current Caveats & Cleanup Items
-
-- Both `Bachao` and `Bachau` spellings appear across names, scripts, and package metadata.
-- Root npm frontend scripts don't match the current frontend folder layout.
-- `docker-compose.yml` references a missing `frontend/Dockerfile.dev`.
-- The backend database URL is hardcoded in `backend/core/database.py`.
-- Dashboard routes need a staff sign-in (active `ADMIN` or `DISPATCHER`; see the Backend Dashboard section), but that sign-in still uses the hardcoded dev OTP.
-- Dev OTPs are hardcoded: `123456` (registration step 1) and `1234` (login).
-- Some frontend API constants reference endpoints not yet implemented (`/sms/decode`, `/sms/emergency`, `/sos/{id}`, `/guardians/{id}`).
-- `packages/sms-core/spec.md` says only `SOS` is required, while the app uses `SMS` and the decoder accepts both.
-- Runtime artifacts are present in the checkout even though `.gitignore` excludes them.
-- No migration system yet — tables are created on startup via SQLAlchemy `create_all`.
-
----
-
-## Production Readiness Checklist
-
-- [ ] Replace hardcoded OTP checks with a real OTP provider
-- [ ] Use a strong `SECRET_KEY` and rotate it safely
-- [ ] Move database configuration fully into environment-driven settings
-- [ ] Add migrations (Alembic or similar)
-- [ ] Re-check the dashboard sign-in once a real OTP provider replaces the dev code (staff sign-in is already required)
-- [ ] Replace in-memory rate limiting and metrics with shared infrastructure
-- [ ] Restrict CORS origins
-- [ ] Store uploads in durable object storage or a managed volume
-- [ ] Add request auditing for admin actions
-- [ ] Add automated backend tests (registration, login, incident creation, guardian approval/response, SMS decoding)
-- [ ] Align frontend API constants with the backend API surface
-- [ ] Remove generated/runtime files from source control
+More documents (architecture, API reference, setup and deployment, testing, contributing) are planned as separate changes.
 
 ---
 
 <div align="center">
 
-**Bachao** · Built to reach help when the network can't. 🆘
+**Bachao** · Built to reach help when the network can't.
 
 </div>
