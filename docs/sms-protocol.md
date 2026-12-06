@@ -83,7 +83,7 @@ A forwarding app may deliver one text twice. Inside one process, under a lock, t
 | Geohash | Placeholder, Kathmandu fallback | A real geohash in the app, `encode.ts` and both decoders; a bad geohash is rejected, no fallback was seen |
 | Length | 160 characters at most | Both encoders allow 320; neither decoder checks length or coordinate ranges |
 | Errors | `SMSDecodeError`, HTTP 400 | Backend decoder raises `ValueError`, the route answers 422 |
-| Examples | `SOS-F-abc123-DEF456` and `SOS-N-quick-FLOOD` are valid | Both fail: `a` and `i` are not geohash characters (checked with `sms-core/decode.py` and the backend decoder) |
+| Examples | `SOS-F-abc123-DEF456` and `SOS-N-quick-FLOOD` are valid | Both fail: `a` and `i` are not geohash characters (`SOS-F-abc123-DEF456` was rejected by both decoders and `SOS-N-quick-FLOOD` by `sms-core/decode.py`; the backend decoder uses the same geohash code) |
 | ID | 2 to 8 characters, generated if missing | App generates 6; decoders do not check the length; the reference note accepts 2 to 16 |
 
 The package `packages/sms-core` (`decode.py`, `encode.ts`) matches the spec on the kind code, but no file outside the package manifests imports it. Both Bachao and Bachau spellings appear in it.
