@@ -116,7 +116,7 @@ The sign-in uses the development OTP codes in [`backend/core/dev_otp.py`](backen
 cd frontend/app
 corepack pnpm@9.12.0 install
 cd apps/expo-app
-cp .env.example .env 2>/dev/null || true   # then set the EXPO_PUBLIC_* values below
+cp .env.template .env   # then set the EXPO_PUBLIC_* values below
 corepack pnpm@9.12.0 web                    # also: start, android, ios
 ```
 
@@ -219,7 +219,7 @@ bachao/
 │   └── apps/expo-app/       the mobile and web app (Expo Router: (auth), (offline), (online))
 ├── packages/sms-core/       SMS spec, TypeScript encoder, Python decoder
 ├── assets/                  README images and the offline demo
-├── docs/                    STATUS.md, ISSUES.md, architecture.md, api.md and sms-protocol.md
+├── docs/                    STATUS.md, ISSUES.md, architecture.md, api.md, sms-protocol.md and setup.md
 └── docker-compose.yml       backend service
 ```
 
@@ -256,10 +256,11 @@ Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to kn
 | [`docs/architecture.md`](docs/architecture.md) | How the backend is put together: layers, middleware, incident life cycle, WebSocket channels, data model |
 | [`docs/api.md`](docs/api.md) | Every REST route: who may call it, what it takes and what it answers |
 | [`docs/sms-protocol.md`](docs/sms-protocol.md) | The SMS text, the kind-code table, how the app writes it and how the backend reads it |
+| [`docs/setup.md`](docs/setup.md) | Running the backend and the app locally: tools, settings, staff accounts, Docker |
 | [`packages/sms-core/spec.md`](packages/sms-core/spec.md) | Older SMS format specification, out of date in places (see `docs/sms-protocol.md`) |
 | [`backend/middleware/README.md`](backend/middleware/README.md) | The middleware stack |
 
-More documents (setup and deployment, testing, contributing) are planned as separate changes.
+More documents (deployment, testing, contributing) are planned as separate changes.
 
 ---
 
