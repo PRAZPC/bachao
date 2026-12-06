@@ -83,3 +83,18 @@ async def authenticate_websocket(websocket: WebSocket, allowed_roles: Iterable) 
         return None
     await websocket.send_json({"event": "AUTH_OK"})
     return user_id
+
+
+def is_staff_user(user_id) -> bool:
+    """True for an active admin or dispatcher. Any doubt (unknown user, no id) gives False."""
+    from model.database_models import User
+
+    if not isinstance(user_id, int) or isinstance(user_id, bool):
+        return False
+    gen = get_db()
+    db = next(gen)
+    try:
+        user = db.query(User).filter(User.id == user_id).first()
+        return bool(user is not None and user.is_active is not False and user.role in staff_roles())
+    finally:
+        gen.close()
