@@ -2,6 +2,7 @@
  * Logic for the guardian alerts screen, kept apart from the screen so it can be tested.
  */
 import type { ActiveIncident, GuardianMyAlertResult } from './api/types';
+import { cleanRoute } from './mapHtml';
 
 export const GUARDIAN_LIST_INTERVAL_MS = 10000;
 export const MAX_ARRIVAL_MINUTES = 1440;
@@ -69,13 +70,28 @@ export function startPositionSharing(opts: PositionSharingOptions): () => void {
   };
 }
 
-export type MyAlert = { id: number; type: string; latitude: number; longitude: number; stage: 'ACCEPTED' | 'ARRIVED' };
+export type MyAlertRoute = { points: [number, number][]; distance_m: number; minutes: number };
+export type MyAlert = {
+  id: number;
+  type: string;
+  latitude: number;
+  longitude: number;
+  stage: 'ACCEPTED' | 'ARRIVED';
+  route?: MyAlertRoute | null;
+};
 
 /** The server's answer about the current alert, in the shape the screen keeps. */
 export function toMyAlert(result: GuardianMyAlertResult | null | undefined): MyAlert | null {
   const a = result?.alert;
   if (!a) return null;
-  return { id: a.id, type: a.type, latitude: a.latitude, longitude: a.longitude, stage: a.stage === 'ARRIVED' ? 'ARRIVED' : 'ACCEPTED' };
+  return {
+    id: a.id,
+    type: a.type,
+    latitude: a.latitude,
+    longitude: a.longitude,
+    stage: a.stage === 'ARRIVED' ? 'ARRIVED' : 'ACCEPTED',
+    route: a.route ?? null,
+  };
 }
 
 /**
@@ -205,4 +221,24 @@ export function startRepeating(
       handle = null;
     }
   };
+}
+
+const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && isFinite(v);
+
+/** The road path to draw on the guardian's map, only while the guardian is on the way. */
+export function myAlertRoute(alert: MyAlert | null | undefined): [number, number][] {
+  if (!alert || alert.stage !== 'ACCEPTED' || !alert.route) return [];
+  return cleanRoute(alert.route.points);
+}
+
+/** "About 7 min by road, 4.8 km", or an empty string when there is no usable road route. */
+export function myAlertRouteText(alert: MyAlert | null | undefined): string {
+  if (!alert || alert.stage !== 'ACCEPTED' || !alert.route) return '';
+  const route = alert.route;
+  if (!isFiniteNumber(route.minutes) || !isFiniteNumber(route.distance_m) || route.minutes < 0 || route.distance_m < 0) return '';
+  if (cleanRoute(route.points).length < 2) return '';
+  const minutes = Math.max(1, Math.round(route.minutes));
+  const distance =
+    route.distance_m < 1000 ? `${Math.round(route.distance_m / 10) * 10} m` : `${(route.distance_m / 1000).toFixed(1)} km`;
+  return `About ${minutes} min by road, ${distance}. The time is a driving estimate without traffic.`;
 }
