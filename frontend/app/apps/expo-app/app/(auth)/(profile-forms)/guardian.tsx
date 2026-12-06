@@ -1,42 +1,70 @@
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  StatusBar,
-  SafeAreaView,
-  ScrollView,
-  Platform,
+  FlatList,
+  Image,
   KeyboardAvoidingView,
   Modal,
-  FlatList,
+  Platform,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
   TextInput,
-  Image,
+  View,
 } from 'react-native';
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from 'react-native-responsive-screen';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Colors } from '../../config/colors';
+import { ArrowRight, CalendarDays, Check, ChevronDown, ShieldCheck, Upload, User, X } from 'lucide-react-native';
+import { Button, Card, Field, IconButton, ProgressBars, StatusChip } from '../../../components/ui';
+import { colors, fonts, radius, typography } from '../../config/theme';
 import { submitGuardianApplication } from '../../services/guardianApplication';
 import { photoSizeError } from '../../services/photoLimits';
 
+type DropdownKey = 'serviceType' | 'organization' | 'shiftPreference';
+
+function SelectBox({
+  label,
+  value,
+  placeholder,
+  onPress,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  onPress: () => void;
+}) {
+  return (
+    <View>
+      <Text style={styles.label}>{label}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value || 'not selected'}`}
+        onPress={onPress}
+        style={({ pressed }) => [styles.select, pressed && styles.pressed]}
+      >
+        <Text style={[styles.selectText, !value && styles.selectPlaceholder]} numberOfLines={1}>
+          {value || placeholder}
+        </Text>
+        <ChevronDown size={16} color={colors.text3} strokeWidth={1.75} />
+      </Pressable>
+    </View>
+  );
+}
+
 const GuardianApplicationScreen = () => {
   const router = useRouter();
-const [formData, setFormData] = useState({
-  fullName: '',
-  age: '',
-  email: '',
-  serviceType: '',
-  organization: '', 
-  zoneRegion: '',
-  shiftPreference: '',
-  specialization: '',
-});
+  const [formData, setFormData] = useState({
+    fullName: '',
+    age: '',
+    email: '',
+    serviceType: '',
+    organization: '',
+    zoneRegion: '',
+    shiftPreference: '',
+    specialization: '',
+  });
   const [certificateUri, setCertificateUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -58,26 +86,23 @@ const [formData, setFormData] = useState({
     }
   };
 
+  const [dropdownVisible, setDropdownVisible] = useState(false);
+  const [currentDropdown, setCurrentDropdown] = useState<DropdownKey | null>(null);
 
-const [dropdownVisible, setDropdownVisible] = useState(false);
-const [currentDropdown, setCurrentDropdown] = useState<'serviceType' | 'organization' | 'shiftPreference' | null>(null);
-
-    const organizations = [
-  'Nepal Police Headquarters',
-  'Kathmandu Metropolitan Police',
-  'Nepal Army Medical Corps',
-  'Nepal Red Cross Society',
-  'Civil Aviation Authority of Nepal',
-  'Department of Fire Services',
-  'National Disaster Risk Reduction Center',
-  'Mountain Rescue Association Nepal',
-  'Emergency Medical Services Nepal',
-  'Traffic Police Department',
-  'Women and Children Service Center',
-  'Community Police Service Center',
-];
-
-
+  const organizations = [
+    'Nepal Police Headquarters',
+    'Kathmandu Metropolitan Police',
+    'Nepal Army Medical Corps',
+    'Nepal Red Cross Society',
+    'Civil Aviation Authority of Nepal',
+    'Department of Fire Services',
+    'National Disaster Risk Reduction Center',
+    'Mountain Rescue Association Nepal',
+    'Emergency Medical Services Nepal',
+    'Traffic Police Department',
+    'Women and Children Service Center',
+    'Community Police Service Center',
+  ];
 
   const serviceTypes = [
     'Police Force',
@@ -92,24 +117,21 @@ const [currentDropdown, setCurrentDropdown] = useState<'serviceType' | 'organiza
     'Mountain Rescue',
   ];
 
-  const shiftPreferences = [
-    'Day Shift',
-    'Night Shift',
-    '24/7 On-Call',
-    'Flexible / Volunteer',
-  ];
+  const shiftPreferences = ['Day Shift', 'Night Shift', '24/7 On-Call', 'Flexible / Volunteer'];
 
   const handleInputChange = (field: string, value: string) => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [field]: value
+      [field]: value,
     }));
   };
 
-const showDropdown = (type: 'serviceType' | 'organization' | 'shiftPreference') => {
-  setCurrentDropdown(type);
-  setDropdownVisible(true);
-};
+  const showDropdown = (type: DropdownKey) => {
+    setCurrentDropdown(type);
+    setDropdownVisible(true);
+  };
+
+  const closeDropdown = () => setDropdownVisible(false);
 
   const selectOption = (value: string) => {
     if (currentDropdown) {
@@ -119,19 +141,19 @@ const showDropdown = (type: 'serviceType' | 'organization' | 'shiftPreference') 
     setCurrentDropdown(null);
   };
 
-const getDropdownOptions = () => {
-  if (currentDropdown === 'serviceType') return serviceTypes;
-  if (currentDropdown === 'organization') return organizations;
-  if (currentDropdown === 'shiftPreference') return shiftPreferences;
-  return [];
-};
+  const getDropdownOptions = () => {
+    if (currentDropdown === 'serviceType') return serviceTypes;
+    if (currentDropdown === 'organization') return organizations;
+    if (currentDropdown === 'shiftPreference') return shiftPreferences;
+    return [];
+  };
 
-const getDropdownTitle = () => {
-  if (currentDropdown === 'serviceType') return 'Select Emergency Service Type';
-  if (currentDropdown === 'organization') return 'Select Your Organization';
-  if (currentDropdown === 'shiftPreference') return 'Select Shift Preference';
-  return 'Select';
-};
+  const getDropdownTitle = () => {
+    if (currentDropdown === 'serviceType') return 'Select Emergency Service Type';
+    if (currentDropdown === 'organization') return 'Select Your Organization';
+    if (currentDropdown === 'shiftPreference') return 'Select Shift Preference';
+    return 'Select';
+  };
 
   const handleSubmit = async () => {
     if (submitting || !certificateUri) return;
@@ -164,326 +186,195 @@ const getDropdownTitle = () => {
   };
 
   const isFormValid = () => {
-    return formData.fullName && 
-           formData.email && 
-           formData.serviceType && 
-           formData.organization && 
-           formData.zoneRegion &&
-           formData.age &&
-           certificateUri;
+    return (
+      formData.fullName &&
+      formData.email &&
+      formData.serviceType &&
+      formData.organization &&
+      formData.zoneRegion &&
+      formData.age &&
+      certificateUri
+    );
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLightAlt} />
-      
-      {/* Status Bar Spacer */}
-      <View style={styles.statusBarSpacer} />
-      
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.keyboardView}
-      >
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.progressIndicator}>
-            <View style={styles.progressActive} />
-            <View style={styles.progressActive} />
-            <View style={styles.progressActive} />
-          </View>
-          
-          <Text style={styles.title}>Guardian Application</Text>
-          <Text style={styles.subtitle}>
-            Join the verified responder network. Please provide your official credentials for validation.
-          </Text>
-        </View>
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
 
-        {/* Scrollable Content */}
-        <ScrollView 
-          style={styles.scrollView}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
+        <ScrollView
+          style={styles.flex}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Personal Information */}
-          <View style={styles.section}>
+          <View style={styles.content}>
+            <ProgressBars step={3} />
+
+            <Text style={styles.title}>Guardian Application</Text>
+            <Text style={styles.subtitle}>
+              Join the verified responder network. Please provide your official credentials for validation.
+            </Text>
+
             <View style={styles.sectionHeader}>
-              <MaterialIcons
-                name="person"
-                size={wp('5%')}
-                color={Colors.accentRed}
-              />
+              <User size={18} color={colors.text2} strokeWidth={1.75} />
               <Text style={styles.sectionTitle}>Personal Information</Text>
             </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Full Name <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TextInput
-                style={styles.input}
+            <Card style={styles.fields}>
+              <Field
+                label="Full Name *"
+                accessibilityLabel="Full Name"
                 placeholder="e.g. Aarav Sharma"
-                placeholderTextColor={Colors.textTertiary}
                 value={formData.fullName}
                 onChangeText={(text) => handleInputChange('fullName', text)}
               />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Age <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TextInput
-                style={styles.input}
+              <Field
+                label="Age *"
+                accessibilityLabel="Age"
                 placeholder="e.g. 28"
-                placeholderTextColor={Colors.textTertiary}
                 keyboardType="number-pad"
                 maxLength={3}
                 value={formData.age}
                 onChangeText={(text) => handleInputChange('age', text)}
               />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Email address <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TextInput
-                style={styles.input}
+              <Field
+                label="Email address *"
+                accessibilityLabel="Email address"
                 placeholder="e.g. aarav@example.com"
-                placeholderTextColor={Colors.textTertiary}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 value={formData.email}
                 onChangeText={(text) => handleInputChange('email', text)}
               />
-            </View>
-          </View>
+            </Card>
 
-          {/* Service Details */}
-          <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <MaterialIcons
-                name="local-police"
-                size={wp('5%')}
-                color={Colors.accentRed}
-              />
+              <ShieldCheck size={18} color={colors.text2} strokeWidth={1.75} />
               <Text style={styles.sectionTitle}>Service Details</Text>
             </View>
-
-            {/* Emergency Service Type */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Emergency Service Type <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TouchableOpacity
-                style={styles.dropdownContainer}
+            <Card style={styles.fields}>
+              <SelectBox
+                label="Emergency Service Type *"
+                value={formData.serviceType}
+                placeholder="Select Role..."
                 onPress={() => showDropdown('serviceType')}
-                activeOpacity={0.7}
-              >
-                <Text style={[
-                  styles.dropdownText,
-                  !formData.serviceType && styles.dropdownPlaceholder
-                ]}>
-                  {formData.serviceType || 'Select Role...'}
-                </Text>
-                <MaterialIcons
-                  name="arrow-drop-down"
-                  size={wp('5%')}
-                  color={Colors.textSecondary}
-                />
-              </TouchableOpacity>
-            </View>
-
-<View style={styles.inputGroup}>
-  <Text style={styles.inputLabel}>
-    Organization <Text style={styles.requiredStar}>*</Text>
-  </Text>
-  <TouchableOpacity
-    style={styles.dropdownContainer}
-    onPress={() => showDropdown('organization')}
-    activeOpacity={0.7}
-  >
-    <Text style={[
-      styles.dropdownText,
-      !formData.organization && styles.dropdownPlaceholder
-    ]}>
-      {formData.organization || 'Select your organization...'}
-    </Text>
-    <MaterialIcons
-      name="arrow-drop-down"
-      size={wp('5%')}
-      color={Colors.textSecondary}
-    />
-  </TouchableOpacity>
-</View>
-
-            {/* Zone / Region */}
-            <View style={styles.inputGroup}>
-              <View style={styles.labelWithHelp}>
-                <Text style={styles.inputLabel}>
-                  Zone / Region <Text style={styles.requiredStar}>*</Text>
-                </Text>
-                <View style={styles.helpContainer}>
-                  <MaterialIcons
-                    name="help"
-                    size={wp('4%')}
-                    color={Colors.textTertiary}
-                  />
-                </View>
-              </View>
-              <TextInput
-                style={styles.input}
+              />
+              <SelectBox
+                label="Organization *"
+                value={formData.organization}
+                placeholder="Select your organization..."
+                onPress={() => showDropdown('organization')}
+              />
+              <Field
+                label="Zone / Region *"
+                accessibilityLabel="Zone / Region"
                 placeholder="e.g. Bagmati Province, Ward 4"
-                placeholderTextColor={Colors.textTertiary}
                 value={formData.zoneRegion}
                 onChangeText={(text) => handleInputChange('zoneRegion', text)}
               />
+            </Card>
+
+            <View style={styles.certBlock}>
+              <Text style={styles.label}>Certificate photo (JPEG or PNG, up to 5 MB) *</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={certificateUri ? 'Change photo' : 'Choose photo'}
+                onPress={pickCertificate}
+                style={({ pressed }) => [styles.upload, pressed && styles.pressed]}
+              >
+                {certificateUri ? (
+                  <Image source={{ uri: certificateUri }} style={styles.thumb} />
+                ) : (
+                  <View style={[styles.thumb, styles.thumbEmpty]}>
+                    <Upload size={20} color={colors.text2} strokeWidth={1.75} />
+                  </View>
+                )}
+                <View style={styles.flex}>
+                  <Text style={styles.uploadTitle}>{certificateUri ? 'Change photo' : 'Choose photo'}</Text>
+                  <Text style={styles.caption}>
+                    {certificateUri ? 'Tap to pick a different photo' : 'From your photo library'}
+                  </Text>
+                </View>
+                {certificateUri ? <StatusChip label="Added" tone="ok" icon={Check} /> : null}
+              </Pressable>
             </View>
-          </View>
 
-          {/* Certificate */}
-          <View style={styles.section}>
-            <Text style={styles.inputLabel}>
-              Certificate photo (JPEG or PNG, up to 5 MB) <Text style={styles.requiredStar}>*</Text>
-            </Text>
-            <TouchableOpacity style={styles.dropdownContainer} onPress={pickCertificate} activeOpacity={0.7}>
-              <Text style={styles.dropdownText}>{certificateUri ? 'Change photo' : 'Choose photo'}</Text>
-              <MaterialIcons name="cloud-upload" size={wp('5%')} color={Colors.textSecondary} />
-            </TouchableOpacity>
-            {certificateUri && <Image source={{ uri: certificateUri }} style={styles.certificatePreview} />}
-          </View>
-
-          {/* Logistics (Optional) */}
-          <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <MaterialIcons
-                name="calendar-month"
-                size={wp('5%')}
-                color={Colors.textSecondary}
-              />
+              <CalendarDays size={18} color={colors.text2} strokeWidth={1.75} />
               <Text style={styles.sectionTitle}>
-                Logistics{' '}
-                <Text style={styles.optionalText}>(Optional)</Text>
+                Logistics <Text style={styles.optional}>(Optional)</Text>
               </Text>
             </View>
-
-            {/* Shift Preference */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Shift Preference</Text>
-              <TouchableOpacity
-                style={styles.dropdownContainer}
+            <Card style={styles.fields}>
+              <SelectBox
+                label="Shift Preference"
+                value={formData.shiftPreference}
+                placeholder="Select Preference"
                 onPress={() => showDropdown('shiftPreference')}
-                activeOpacity={0.7}
-              >
-                <Text style={[
-                  styles.dropdownText,
-                  !formData.shiftPreference && styles.dropdownPlaceholder
-                ]}>
-                  {formData.shiftPreference || 'Select Preference'}
-                </Text>
-                <MaterialIcons
-                  name="arrow-drop-down"
-                  size={wp('5%')}
-                  color={Colors.textSecondary}
-                />
-              </TouchableOpacity>
-            </View>
-
-            {/* Specialization */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Specialization</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                placeholder="e.g. K9 Unit, Trauma Surgery, Water Rescue..."
-                placeholderTextColor={Colors.textTertiary}
-                multiline
-                numberOfLines={3}
-                textAlignVertical="top"
-                value={formData.specialization}
-                onChangeText={(text) => handleInputChange('specialization', text)}
               />
-            </View>
-
+              <View>
+                <Text style={styles.label}>Specialization</Text>
+                <TextInput
+                  accessibilityLabel="Specialization"
+                  style={styles.notes}
+                  placeholder="e.g. K9 Unit, Trauma Surgery, Water Rescue..."
+                  placeholderTextColor={colors.text3}
+                  multiline
+                  numberOfLines={3}
+                  textAlignVertical="top"
+                  value={formData.specialization}
+                  onChangeText={(text) => handleInputChange('specialization', text)}
+                />
+              </View>
+            </Card>
           </View>
-
-          {/* Spacer for bottom button */}
-          <View style={styles.bottomSpacer} />
         </ScrollView>
 
-        {/* Sticky Bottom Action Area */}
-        <View style={styles.bottomActionArea}>
-          {!!error && <Text style={styles.errorText}>{error}</Text>}
-
-          {/* Submit Application Button */}
-          <TouchableOpacity
-            style={[
-              styles.submitButton,
-              !isFormValid() && styles.submitButtonDisabled,
-            ]}
-            onPress={handleSubmit}
+        <View style={styles.bottom}>
+          {!!error && (
+            <Text style={styles.error} accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          )}
+          <Button
+            label={submitting ? 'Sending...' : 'Submit Application'}
+            icon={ArrowRight}
+            iconPosition="right"
             disabled={!isFormValid() || submitting}
-            activeOpacity={0.95}
-          >
-            <Text style={styles.submitButtonText}>{submitting ? 'Sending...' : 'Submit Application'}</Text>
-            <MaterialIcons
-              name="arrow-forward"
-              size={wp('5%')}
-              color={Colors.white}
-              style={styles.submitIcon}
-            />
-          </TouchableOpacity>
-
-          {/* Home Indicator */}
-          
+            onPress={handleSubmit}
+          />
         </View>
       </KeyboardAvoidingView>
 
-      {/* Dropdown Modal */}
-      <Modal
-        visible={dropdownVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setDropdownVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setDropdownVisible(false)}
-        >
-          <View style={styles.dropdownModal}>
-            <View style={styles.dropdownHeader}>
-              <Text style={styles.dropdownHeaderText}>{getDropdownTitle()}</Text>
-              <TouchableOpacity onPress={() => setDropdownVisible(false)}>
-                <MaterialIcons
-                  name="close"
-                  size={wp('5%')}
-                  color={Colors.textSecondary}
-                />
-              </TouchableOpacity>
+      <Modal visible={dropdownVisible} transparent animationType="fade" onRequestClose={closeDropdown}>
+        <View style={styles.modalRoot}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeDropdown} accessibilityRole="button" accessibilityLabel="Close" />
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>{getDropdownTitle()}</Text>
+              <IconButton icon={X} onPress={closeDropdown} accessibilityLabel="Close" size={36} />
             </View>
             <FlatList
               data={getDropdownOptions()}
               keyExtractor={(item) => item}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.dropdownItem}
-                  onPress={() => selectOption(item)}
-                >
-                  <Text style={styles.dropdownItemText}>{item}</Text>
-                  {formData[currentDropdown!] === item && (
-                    <MaterialIcons
-                      name="check"
-                      size={wp('4.5%')}
-                      color={Colors.primary}
-                    />
-                  )}
-                </TouchableOpacity>
-              )}
               showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => {
+                const selected = currentDropdown ? formData[currentDropdown] === item : false;
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => selectOption(item)}
+                    style={({ pressed }) => [styles.option, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.optionText}>{item}</Text>
+                    {selected ? <Check size={18} color={colors.text} strokeWidth={2} /> : null}
+                  </Pressable>
+                );
+              }}
             />
           </View>
-        </TouchableOpacity>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -492,259 +383,95 @@ const getDropdownTitle = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.backgroundLightAlt,
+    backgroundColor: colors.bg,
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0,
   },
-  statusBarSpacer: {
-    height: hp('3%'),
-    backgroundColor: Colors.backgroundLightAlt,
-  },
-  keyboardView: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: wp('6%'),
-    paddingBottom: hp('2%'),
-    backgroundColor: Colors.backgroundLightAlt,
-  },
-  progressIndicator: {
-    flexDirection: 'row',
-    gap: wp('1%'),
-    marginBottom: hp('3%'),
-  },
-  progressActive: {
-    width: wp('8%'),
-    height: hp('0.5%'),
-    backgroundColor: Colors.primary,
-    borderRadius: wp('0.5%'),
-  },
-  progressInactive: {
-    width: wp('8%'),
-    height: hp('0.5%'),
-    backgroundColor: Colors.accentRed,
-    opacity: 0.4,
-    borderRadius: wp('0.5%'),
-  },
-  title: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('8%'),
-    color: Colors.textPrimary,
-    marginBottom: hp('1%'),
-    lineHeight: hp('4.5%'),
-  },
-  subtitle: {
-    fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('4%'),
-    color: Colors.textSecondary,
-    lineHeight: hp('3%'),
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: wp('6%'),
-    paddingBottom: hp('25%'),
-  },
-  section: {
-    marginBottom: hp('4%'),
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: hp('2%'),
-    gap: wp('2%'),
-  },
-  sectionTitle: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('3%'),
-    color: Colors.textPrimary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  optionalText: {
-    fontFamily: 'PublicSans_400Regular',
-    textTransform: 'none',
-    color: Colors.textTertiary,
-  },
-  inputGroup: {
-    marginBottom: hp('2.5%'),
-  },
-  inputLabel: {
-    fontFamily: 'PublicSans_600SemiBold',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-    marginBottom: hp('1%'),
-    paddingLeft: wp('1%'),
-  },
-  requiredStar: {
-    color: Colors.accentRed,
-  },
-  labelWithHelp: {
+  flex: { flex: 1 },
+  scrollContent: { paddingBottom: 24 },
+  content: { paddingHorizontal: 20, paddingTop: 16 },
+  title: { ...typography.titleLarge, color: colors.text, marginTop: 20 },
+  subtitle: { ...typography.body, color: colors.text2, marginTop: 8 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 28, marginBottom: 12 },
+  sectionTitle: { ...typography.headline, color: colors.text },
+  optional: { ...typography.body, color: colors.text3 },
+  fields: { gap: 16 },
+  label: { ...typography.label, color: colors.text2, marginBottom: 8 },
+  caption: { ...typography.caption, color: colors.text3 },
+  pressed: { backgroundColor: colors.pressed },
+  select: {
+    height: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  helpContainer: {
-    padding: wp('1%'),
-  },
-  input: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('3%'),
+    gap: 8,
+    paddingHorizontal: 14,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    paddingHorizontal: wp('4%'),
-    paddingVertical: hp('1.8%'),
+    borderColor: colors.border,
   },
-  textArea: {
-    height: hp('10%'),
-    textAlignVertical: 'top',
-    paddingTop: hp('1.8%'),
-  },
-  dropdownContainer: {
+  selectText: { ...typography.body, color: colors.text, flex: 1 },
+  selectPlaceholder: { color: colors.text3 },
+  certBlock: { marginTop: 28 },
+  upload: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('3%'),
+    gap: 12,
+    padding: 12,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    paddingHorizontal: wp('4%'),
-    paddingVertical: hp('1.8%'),
+    borderColor: colors.border,
+    backgroundColor: colors.surface1,
   },
-  dropdownText: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-  },
-  dropdownPlaceholder: {
-    color: Colors.textTertiary,
-  },
-  verificationNote: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('3%'),
+  thumb: { width: 48, height: 48, borderRadius: radius.sm },
+  thumbEmpty: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface2 },
+  uploadTitle: { ...typography.label, color: colors.text },
+  notes: {
+    minHeight: 96,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    padding: wp('4%'),
-    gap: wp('3%'),
-    alignItems: 'flex-start',
-    marginTop: hp('1%'),
+    borderColor: colors.border,
+    color: colors.text,
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
   },
-  verificationText: {
-    fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('3.2%'),
-    color: Colors.textSecondary,
-    lineHeight: hp('2.5%'),
-    flex: 1,
-  },
-  boldText: {
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-  },
-  certificatePreview: {
-    width: '100%',
-    height: hp('20%'),
-    borderRadius: wp('3%'),
-    marginTop: hp('1%'),
-  },
-  errorText: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('3.5%'),
-    color: Colors.accentRed,
-    marginBottom: hp('1%'),
-  },
-  bottomSpacer: {
-    height: hp('2%'),
-  },
-  bottomActionArea: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: wp('6%'),
-    paddingBottom: hp('2%'),
-    backgroundColor: Colors.backgroundLightAlt,
+  bottom: {
     borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
+    borderTopColor: colors.borderSubtle,
+    backgroundColor: colors.bg,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 16,
   },
-  submitButton: {
-    width: '100%',
-    height: hp('7%'),
-    backgroundColor: Colors.primary,
-    borderRadius: wp('3.5%'),
+  error: { ...typography.body, color: colors.beaconText, marginBottom: 8 },
+  modalRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
+  sheet: {
+    maxHeight: '70%',
+    backgroundColor: colors.surface1,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    paddingBottom: 16,
+  },
+  sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 5,
-  },
-  submitButtonDisabled: {
-    backgroundColor: Colors.textTertiary,
-    opacity: 0.7,
-  },
-  submitButtonText: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('4.5%'),
-    color: Colors.white,
-  },
-  submitIcon: {
-    marginLeft: wp('2%'),
-  },
-  homeIndicator: {
-    width: wp('32%'),
-    height: hp('0.4%'),
-    backgroundColor: Colors.borderLight,
-    borderRadius: wp('0.2%'),
-    alignSelf: 'center',
-    marginTop: hp('2%'),
-  },
-  // Dropdown Modal Styles
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  dropdownModal: {
-    width: wp('80%'),
-    maxHeight: hp('50%'),
-    backgroundColor: Colors.white,
-    borderRadius: wp('4%'),
-    overflow: 'hidden',
-  },
-  dropdownHeader: {
-    flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: wp('5%'),
-    paddingVertical: hp('2%'),
+    paddingHorizontal: 20,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderSubtle,
   },
-  dropdownHeaderText: {
-    fontFamily: 'PublicSans_600SemiBold',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-  },
-  dropdownItem: {
+  sheetTitle: { ...typography.headline, color: colors.text, flex: 1 },
+  option: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: wp('5%'),
-    paddingVertical: hp('2%'),
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
   },
-  dropdownItemText: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-  },
+  optionText: { ...typography.body, color: colors.text, flex: 1 },
 });
 
 export default GuardianApplicationScreen;
