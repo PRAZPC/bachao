@@ -47,20 +47,19 @@ SMS gateway: one real text forwarded by an Android phone over the local network 
 | `(profile-forms)/guardian` | creates the account during sign-up, then sends `POST /guardians/register` with a certificate photo | sign-up, application and approval verified in the browser | I-59 |
 | `(profile-forms)/organization` | sends the application (name, type, document; creates the owner account if mid sign-up) to `POST /api/organizations/register`, then opens the contact-soon screen; mock-tested, type-checked and browser-checked as the signed-in admin and mid sign-up (operator-confirmed); the optional details are sent too (I-67); the status screen shows the stage and meeting | partly real | browser check of the status screen |
 | `(profile-forms)/volunteer-kyc` | sends the application through `submitVolunteerApplication` (mid sign-up it asks for an age and creates the account first); the form needs name, email, phone, license number, specialization and the profile photo, the other photo slots are optional | mock-tested (logic) and type-checked; not browser-checked | browser check (I-71, I-72) |
-| `application-submitted`, `v-application-submitted`, `contact-soon` | static confirmation screens; the button on `contact-soon` (organization) opens the organization status screen, 'View Application Details' on `v-application-submitted` (volunteer) opens the volunteer status screen, the other buttons go Home | prototype; the status links are type-checked only | follow the forms above; the text on the volunteer screen is not accurate (I-72) |
+| `application-submitted`, `v-application-submitted`, `contact-soon` | static confirmation screens with their untrue text removed (PR C); the button on `contact-soon` (organization) opens the organization status screen, 'View Application Details' on `v-application-submitted` (volunteer) opens the volunteer status screen, 'View Status on Profile' on `application-submitted` (guardian) opens the profile, the other buttons go Home | prototype; type-checked only | follow the forms above; the support address on the volunteer screen is unverified (I-72) |
 | `(online)/home` | map, location, emergency cards; Quick SOS and the sub-type cards both open `sos-preview`; the Org alerts, Members and Status items appear only for the people they apply to | card taps verified (76c8f53) | nothing for SOS entry; the map and search are not covered |
 | `(online)/sub-emergency` | both handlers open `sos-preview`; no `router.push` to this screen found | probably unreachable | wire it in or retire it |
 | `(offline)/emergency-type`, `(offline)/sub-emergency` | pickers; the SOS button now passes the emergency type | type on the SOS button verified (b1524c6) | the SOS button always sends sub-type `general` |
 | `(offline)/sos-preview` | location, online `POST /sos`, SMS fallback through an `sms:` link; refuses with a clear message when the gateway number is not set | online path verified; SMS fallback not verified on a device | lines 135-214 and 331 onward (numbering before the number check was added) not read yet |
 | `(offline)/services` | emergency number list and dialer (`Linking`) | works locally, not verified | not read in detail |
-| `(online)/guardian_acceptance` | hard-coded guardians, timers, no API; nothing opens it (I-68) | fake | real guardian response flow |
+| guardian response flow (accepting an alert) | the fake `guardian_acceptance` prototype is deleted (PR C); the real flow is not built (I-30) | not built | real guardian response flow |
 | `(online)/guardian-incidents` | guardian profile check, open alerts every 10 s, accept or decline, arrived, completed, availability, share location; Home shows an Alerts button only for guardians | accept, arrived, completed and reload verified; decline and location sharing not verified | location check on Android; I-58 |
 | `(online)/organization-alerts` | members of an approved organization: active incident list (reloaded every 10 s and at once when `/ws/organizations` sends an alert), status buttons limited to what the role and organization allow; Home shows an "Org alerts" item only when `GET /organizations/mine/abilities` says the member can receive alerts | browser-checked (operator-confirmed) | Android not tested; screen is unpolished |
 | `(online)/organization-members` | lists the active members of the signed-in user's organization with their roles; the owner, or a member whose role and organization have manage_members, can add a member by phone number and remove one (two taps) and change a member's role; the list refreshes about every 10 s; Home shows a "Members" item only for those people (`GET /organizations/mine` now sends `can_manage_members` once the organization is approved) | function-tested (backend), mock-tested and type-checked (app), owner flow browser-checked (operator-confirmed); role picker, refresh and plain member's view not browser-checked | browser check of those; nothing on Android (I-66) |
 | `(online)/organization-status` | the stage of the user's organization application, with rejection reason, meeting and terms where the server sends them; refreshes about every 10 s; Home shows a "Status" item to anyone with an organization | mock-tested (logic) and type-checked; not browser-checked | browser check; nothing on Android (I-61) Update: followed the staff stages live in the browser (operator-confirmed, backend log). |
 | `(online)/volunteer-status` | the stage of the user's volunteer application (submitted, verified, approved, rejected) with the rejection reason; refreshes about every 10 s; Home shows a 'Volunteer' item to anyone with a volunteer application | mock-tested (logic) and type-checked; not browser-checked | browser check; an approved volunteer gets a status only (I-71) |
 | `(online)/profile` | loads the signed-in user from `GET /users/profile` (name, phone, email, age, role, phone verified, join date) and, for guardians, `GET /guardians/profile` (certificate, status, response counts); Log out clears the cached profile; no editing | browser-checked (operator-confirmed); display helpers function-tested | profile editing needs backend update routes; the backend has no address, emergency contact, blood type or medical fields Emergency contact and blood group rows added (type-checked only); the owner's own photos are not shown (I-70). |
-| `(app)/(main)/settings/*`, `(app)/auth/*` | template leftovers, no API use | unreachable or unknown | keep or delete (I-09, I-28) |
 | Backend dashboard (HTML) | staff sign-in and sign-out | real, verified | hard-coded figures (I-37); assign-guardian routes untested |
 
 Frontend endpoints in `config/api.config.ts` with no matching backend route (compared by name only):
@@ -78,7 +77,7 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Two citizenship slots (I-15) | implemented | 9 mock checks, type-checked; not browser-checked |
 | Emergency contact and blood group stored and shown (I-16) | implemented | 19 backend and 6 draft checks; screens type-checked only |
 | User photo routes for the owner and for admins (I-70) | implemented | 17 backend checks; staff template compile-checked, not rendered; admin check stubbed |
-| Checks environment | measured | Python 3.14.4, Node 24, pnpm 9.12.0; tsc baseline 7 errors (I-43) |
+| Checks environment | measured | Python 3.14.4, Node 24, pnpm 9.12.0; tsc baseline 0 errors since PR C (was 7, I-43) |
 
 ## Volunteer registration (PR B)
 
@@ -88,3 +87,13 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Staff panel 'Volunteer applications in progress' with admin-only document and stage routes | implemented | the same backend checks, which include rendering the staff page through its route function and looking for the panel; not looked at in a browser |
 | Volunteer form, service, status screen and Home item | implemented | 23 mock checks of the logic; tsc error count unchanged at 7; not browser-checked |
 | `register/step3` answers a wrong photo type with its own 400 (I-69) | fixed | one of the backend checks |
+
+## Retire prototypes and dead code (PR C)
+
+| Change | Status | Checked how |
+|---|---|---|
+| Deleted the unused starter template `app/(app)/*` and the template folders `components/registration/*` and `components/settings/*` (I-09, I-10, I-43) | done | `tsc --noEmit` exits 0 (was 7 errors); a grep found no import or route string reaching them; not browser-checked |
+| Deleted the fake `guardian_acceptance` prototype (I-30, I-68) | done | grep found no caller; the `(online)` layout never listed it; type-checked only |
+| Text of `application-submitted`, `v-application-submitted` and `contact-soon` made true; Medical ID star removed from the volunteer form (I-72) | done | type-checked only; not browser-checked |
+| Removed `getOfflineSubEmergencyTypes`, the stale `User` fields, the token and retry logs in `client.ts` and the base URL log in `api.config.ts` (I-44, I-12) | done | type-checked only; `SubEmergencyTypeMap` stays because the SMS encoder uses it |
+| Unmatched routes now use Expo Router's default screen (I-74) | known side effect | not looked at |
