@@ -142,6 +142,9 @@ export interface SOSStatusGuardian {
     estimated_arrival_min: number | null;
     distance_km?: number | null; // rounded, only while the guardian is on the way
     position_age_s?: number | null;
+    latitude?: number | null; // only for the incident's own reporter, only while the guardian is on the way
+    longitude?: number | null;
+    minutes_away?: number | null; // straight-line distance at an assumed speed, not a route
 }
 
 export interface SOSStatusResponse {
@@ -150,6 +153,11 @@ export interface SOSStatusResponse {
     status: string;
     created_at: string | null;
     updated_at: string | null;
+    latitude?: number | null; // the alert's position, only for its own reporter
+    longitude?: number | null;
+    location_confidence?: string | null;
+    search_radius_m?: number | null;
+    severity_level?: string | null;
     guardian: SOSStatusGuardian | null;
 }
 
