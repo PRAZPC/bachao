@@ -58,6 +58,7 @@ export class SOSService {
         type: string;
         fix: SOSFix;
         deviceId: string;
+        requestId?: string;
         now?: number;
     }): CreateSOSRequest {
         const now = args.now ?? Date.now();
@@ -76,6 +77,9 @@ export class SOSService {
                 MAX_REPORTED_ACCURACY_M,
                 Math.max(1, Math.round(args.fix.accuracyM)),
             );
+        }
+        if (args.requestId) {
+            request.request_id = args.requestId;
         }
         return request;
     }

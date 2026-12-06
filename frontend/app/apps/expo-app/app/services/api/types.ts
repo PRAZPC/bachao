@@ -141,6 +141,7 @@ export interface CreateSOSRequest {
     // How good the position is; the server turns these into a confidence level and a search radius.
     accuracy_m?: number; // GPS accuracy in metres, left out when the phone did not say
     age_s?: number; // seconds since the position was taken
+    request_id?: string; // one per press; a retry sends the same id so the alert is stored once
 }
 
 // What POST /sos answers with.
