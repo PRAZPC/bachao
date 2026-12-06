@@ -342,8 +342,7 @@ const CombinedHomeScreen = () => {
     router.push({
       pathname: '/(offline)/sos-preview',
       params: { 
-        type: emergencyType,
-        subtype: 'general'
+        type: emergencyType
       }
     });
   };
