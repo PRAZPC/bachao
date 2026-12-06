@@ -105,6 +105,9 @@ const CivilianProfileScreen = () => {
         name: formData.fullName,
         age: parseInt(String(formData.ageRange).split(/[^0-9]/)[0], 10) || 25,
         email: formData.email,
+        emergencyContactName: formData.emergencyContactName,
+        emergencyContactPhone: formData.emergencyContactPhone,
+        bloodGroup: formData.bloodGroup,
       });
       router.replace('/(online)/home');
     } catch (error: any) {

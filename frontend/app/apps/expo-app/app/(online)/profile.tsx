@@ -152,6 +152,8 @@ export default function ProfilePage() {
             <InfoRow icon="phone" label="Phone Number" value={textOrNotProvided(user.phone_number)} />
             <InfoRow icon="email" label="Email Address" value={textOrNotProvided(user.email)} />
             <InfoRow icon="cake" label="Age" value={textOrNotProvided(user.age)} />
+            <InfoRow icon="contact-phone" label="Emergency contact" value={textOrNotProvided([user.emergency_contact_name, user.emergency_contact_phone].filter(Boolean).join(', '))} />
+            <InfoRow icon="bloodtype" label="Blood group" value={textOrNotProvided(user.blood_group)} />
           </View>
 
           <Text style={styles.sectionTitle}>Account</Text>

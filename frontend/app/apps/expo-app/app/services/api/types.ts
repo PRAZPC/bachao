@@ -30,6 +30,9 @@ export interface User {
     phone_number?: string;
     age?: number;
     email?: string;
+    emergency_contact_name?: string | null;
+    emergency_contact_phone?: string | null;
+    blood_group?: string | null;
     role: 'citizen' | 'guardian' | 'dispatcher' | 'admin';
     is_verified: boolean;
     photo_url?: string;
@@ -106,6 +109,9 @@ export interface UserProfile {
     citizenship_front?: string;
     citizenship_back?: string;
     nid?: string;
+    emergency_contact_name?: string | null;
+    emergency_contact_phone?: string | null;
+    blood_group?: string | null;
 }
 
 export type CitizenVerificationStatus = 'pending' | 'verified' | 'rejected';

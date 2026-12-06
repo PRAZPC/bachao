@@ -65,7 +65,14 @@ const RegistrationDraft = {
     return !!draft.sessionId;
   },
 
-  async submit(profile: { name: string; age: number; email: string }) {
+  async submit(profile: {
+    name: string;
+    age: number;
+    email: string;
+    emergencyContactName?: string;
+    emergencyContactPhone?: string;
+    bloodGroup?: string;
+  }) {
     if (!draft.sessionId) {
       throw new Error('Registration session missing. Please start again from the phone screen.');
     }
@@ -83,6 +90,9 @@ const RegistrationDraft = {
     const form = new FormData();
     form.append('session_id', draft.sessionId);
     await appendImage(form, 'user_photo', draft.userPhotoUri, 'user_photo.jpg');
+    if (profile.emergencyContactName) form.append('emergency_contact_name', profile.emergencyContactName);
+    if (profile.emergencyContactPhone) form.append('emergency_contact_phone', profile.emergencyContactPhone);
+    if (profile.bloodGroup) form.append('blood_group', profile.bloodGroup);
     await appendImage(form, 'citizenship_photo_front', draft.citizenshipFrontUri, 'citizenship_front.jpg');
     await appendImage(form, 'citizenship_photo_back', draft.citizenshipBackUri, 'citizenship_back.jpg');
 
