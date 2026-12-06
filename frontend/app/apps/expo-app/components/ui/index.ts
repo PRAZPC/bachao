@@ -5,6 +5,7 @@ export { Card } from './Card';
 export { Chip } from './Chip';
 export { Field } from './Field';
 export { IconButton } from './IconButton';
+export { ProgressBars } from './ProgressBars';
 export { Row } from './Row';
 export { Stepper } from './Stepper';
 export { StatusChip } from './StatusChip';
