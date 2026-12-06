@@ -50,7 +50,7 @@ SMS gateway: one real text forwarded by an Android phone over the local network 
 | `application-submitted`, `v-application-submitted`, `contact-soon` | static confirmation screens with their untrue text removed (PR C); the button on `contact-soon` (organization) opens the organization status screen, 'View Application Details' on `v-application-submitted` (volunteer) opens the volunteer status screen, 'View Status on Profile' on `application-submitted` (guardian) opens the profile, the other buttons go Home | prototype; type-checked only | follow the forms above; the support address on the volunteer screen is unverified (I-72) Update 2026-12-06 (PR H): the Support row with `help@bachau.org` was removed from `v-application-submitted` (type-checked only). |
 | `(online)/home` | map, location, emergency cards; Quick SOS and the sub-type cards both open `sos-preview`; the Org alerts, Members and Status items appear only for the people they apply to | card taps verified (76c8f53) | nothing for SOS entry; the map and search are not covered |
 | `(online)/sub-emergency` | both handlers open `sos-preview`; no `router.push` to this screen found | probably unreachable | wire it in or retire it |
-| `(offline)/emergency-type`, `(offline)/sub-emergency` | pickers; the SOS button now passes the emergency type | type on the SOS button verified (b1524c6) | the SOS button always sends sub-type `general`, which is not a known emergency kind, so since PR F such an SMS carries no kind code and the server scores the report by its type only (function-tested for an unknown code; `getSubEmergencyTypeById` returns nothing for `general`) |
+| `(offline)/emergency-type`, `(offline)/sub-emergency` | pickers; the SOS button now passes the emergency type | type on the SOS button verified (b1524c6) | the Quick SOS buttons no longer pass `general` and the SOS preview screen starts with an empty sub-type (I-78), so when no kind was picked the SMS carries no kind code and the server scores the report by its type only (function-tested for an unknown code; `getSubEmergencyTypeById` returns nothing for `general`) |
 | `(offline)/sos-preview` | location, online `POST /sos`, SMS fallback through an `sms:` link; refuses with a clear message when the gateway number is not set | online path verified; SMS fallback not verified on a device | lines 135-214 and 331 onward (numbering before the number check was added) not read yet |
 | `(offline)/services` | emergency number list and dialer (`Linking`) | works locally, not verified | not read in detail |
 | guardian response flow (accepting an alert) | the fake `guardian_acceptance` prototype is deleted (PR C); the real flow is not built (I-30) | not built | real guardian response flow |
@@ -239,3 +239,16 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Not in this change: a map in the app, a pin for an unassigned incident's guardian, marking an old position on the map, a tile provider for deployment | open | see I-79, I-89 and I-90 |
 
 No app code changed, so `tsc` was not re-run. The test scripts are throwaway and not committed.
+
+## Incident map on the guardian and organization alerts screens
+
+| Change | Status | Checked how |
+|---|---|---|
+| `app/services/mapHtml.ts`: a pure module (`MapPin`, `cleanPins`, `incidentPins`, `pinsUpdateScript`, `buildMapHtml`) that builds the map page; marker titles never go into code; `window.__setPins` adds, moves and removes markers in place; Leaflet 1.9.4 is pinned with integrity checksums; OpenStreetMap tiles; a message shows if Leaflet does not load | done | mock-tested (22 checks, fake Leaflet, a hostile title); real Leaflet and tiles never loaded |
+| `components/IncidentMap.tsx`: shows that page in an iframe (`srcDoc`) on the web and in `react-native-webview` on phones; pins are pushed in place without reloading the page | done | type-checked only |
+| `guardianIncidents.ts`: `MyAlert` now carries the incident `latitude` and `longitude` | done | function-tested (`toMyAlert`) |
+| `(online)/guardian-incidents.tsx` and `(online)/organization-alerts.tsx`: a "Show on map" toggle (one map open at a time); the guardian screen shows the incident pin and the guardian's own pin | done | type-checked only |
+| Removed the unused `components/StaticMap.tsx` and `components/MapControls.tsx` | done | type-checked (`tsc` exit 0) |
+| Not in this change: a map on the reporter's sent screen, a tile provider for deployment, an offline basemap, the problems of the older `components/OpenStreetMap.tsx` | open | see I-79 and I-91 |
+
+`tsc` exit 0 on this branch when these docs were written. No backend file changed. The real map, the web iframe and the phone WebView have never run; they wait for the single Android round. The test scripts are throwaway and not committed.
