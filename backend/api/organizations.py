@@ -74,13 +74,15 @@ async def register_organization(
     specialization: Optional[str] = Form(None),
     emergency_vehicles: Optional[str] = Form(None),
     additional_details: Optional[str] = Form(None),
+    contact_phone: Optional[str] = Form(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Apply to register an organization; the signed-in user becomes its owner once Bachao approves it"""
     try:
         details = clean_application_details(
-            zone, is_public, staff_count, shift_hours, specialization, emergency_vehicles, additional_details
+            zone, is_public, staff_count, shift_hours, specialization, emergency_vehicles, additional_details,
+            contact_phone
         )
     except OrganizationError as e:
         _refuse(e)

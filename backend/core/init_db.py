@@ -45,6 +45,7 @@ NEW_APPLICATION_COLUMNS = {
         "specialization": "VARCHAR(300)",
         "emergency_vehicles": "VARCHAR(300)",
         "additional_details": "TEXT",
+        "contact_phone": "VARCHAR(30)",
     },
     "guardians": {
         "organization_name": "VARCHAR(200)",

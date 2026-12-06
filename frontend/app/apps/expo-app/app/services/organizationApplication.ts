@@ -19,6 +19,7 @@ export interface OrganizationApplication {
   specialization?: string;
   emergencyVehicles?: string;
   additionalDetails?: string;
+  contactPhone?: string;
 }
 
 export async function submitOrganizationApplication(a: OrganizationApplication): Promise<void> {
@@ -37,6 +38,7 @@ export async function submitOrganizationApplication(a: OrganizationApplication):
     ['specialization', a.specialization],
     ['emergency_vehicles', a.emergencyVehicles],
     ['additional_details', a.additionalDetails],
+    ['contact_phone', a.contactPhone],
   ];
   for (const [key, value] of optional) {
     if (value && value.trim()) form.append(key, value.trim());

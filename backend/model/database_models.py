@@ -229,6 +229,7 @@ class Organization(Base):
     shift_hours = Column(String(100), nullable=True)
     specialization = Column(String(300), nullable=True)
     emergency_vehicles = Column(String(300), nullable=True)
+    contact_phone = Column(String(30), nullable=True)
     additional_details = Column(Text, nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())

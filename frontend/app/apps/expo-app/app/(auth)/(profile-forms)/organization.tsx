@@ -138,6 +138,7 @@ const OrganizationRegistrationScreen = () => {
         specialization: formData.specialization,
         emergencyVehicles: formData.emergencyVehicles,
         additionalDetails: formData.additionalDetails,
+        contactPhone: formData.primaryContactPhone,
       });
       router.replace('/(auth)/(profile-forms)/contact-soon');
     } catch (e: any) {
