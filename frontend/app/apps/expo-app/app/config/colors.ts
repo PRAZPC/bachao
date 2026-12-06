@@ -1,3 +1,5 @@
+// Legacy palette (light-first, two older sets merged). New screens use config/theme.ts;
+// screens move over one by one, then this file can go.
 export const Colors = {
   // Primary & Base Colors
   primary: '#141414',
