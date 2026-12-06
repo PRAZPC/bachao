@@ -264,6 +264,89 @@ async def change_organization_stage(
         raise HTTPException(status_code=e.status_code, detail=e.message)
     return RedirectResponse("/api/backend-dashboard/users", status_code=303)
 
+def volunteer_context(staff, db: Session):
+    """Volunteer applications still in progress, listed for admins only"""
+    from model.database_models import VolunteerApplication, VolunteerStage, UserRole
+    from services.volunteer_service import SLOT_LABELS
+    if staff.role != UserRole.ADMIN:
+        return {"volunteer_applications": []}
+    open_stages = (VolunteerStage.SUBMITTED, VolunteerStage.VERIFIED)
+    rows = db.query(VolunteerApplication).filter(
+        VolunteerApplication.stage.in_(open_stages)
+    ).order_by(VolunteerApplication.id).all()
+    return {
+        "volunteer_applications": [
+            {
+                "id": v.id,
+                "name": v.user.name if v.user else None,
+                "specialization": v.specialization,
+                "applied": v.created_at.isoformat()[:10] if v.created_at else "",
+                "stage": v.stage.value,
+                "stage_label": v.stage.value.replace("_", " ").title(),
+                "facts": _facts([
+                    ("License", v.license_number), ("Experience", v.years_of_experience),
+                    ("Organization", v.organization_name), ("Contact phone", v.contact_phone),
+                ]),
+                "photos": [{"id": d.id, "label": SLOT_LABELS.get(d.slot, d.slot)} for d in v.documents],
+            }
+            for v in rows
+        ]
+    }
+
+@router.get("/backend-dashboard/volunteer-document/{document_id}")
+async def get_volunteer_document(
+    document_id: int,
+    db: Session = Depends(get_db),
+    staff = Depends(require_staff)
+):
+    """One photo of a volunteer application (admin only)"""
+    import os
+    from fastapi.responses import FileResponse
+    from model.database_models import VolunteerDocument
+    import api.volunteers as volunteers_api
+    import api.user as user_api
+    require_admin(staff)
+    document = db.query(VolunteerDocument).filter(VolunteerDocument.id == document_id).first()
+    if not document or not document.file_name:
+        raise HTTPException(status_code=404, detail="Document not found")
+    # Only the file name is used, so a stored value cannot point outside the folder.
+    name = os.path.basename(document.file_name.replace("\\", "/"))
+    path = os.path.join(volunteers_api.VOLUNTEER_DOCUMENT_DIR, name)
+    if not name or not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Document not found")
+    media_type = user_api.IMAGE_TYPES.get(os.path.splitext(name)[1].lower(), "application/octet-stream")
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+@router.post("/backend-dashboard/volunteer-stage")
+async def change_volunteer_stage(
+    volunteer_id: int = Form(...),
+    action: str = Form(...),
+    note: str = Form(""),
+    db: Session = Depends(get_db),
+    staff = Depends(require_staff)
+):
+    """Move a volunteer application to its next stage (admin only)"""
+    from fastapi.responses import RedirectResponse
+    from services.volunteer_service import VolunteerService, VolunteerError
+    require_admin(staff)
+    actor_id = getattr(staff, "id", None)
+    try:
+        if action == "verify":
+            VolunteerService.verify(volunteer_id, actor_id, note, db)
+        elif action == "approve":
+            VolunteerService.approve(volunteer_id, actor_id, note, db)
+        elif action == "reject":
+            VolunteerService.reject(volunteer_id, actor_id, note, db)
+        else:
+            raise HTTPException(status_code=400, detail="Unknown action")
+    except VolunteerError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+    return RedirectResponse("/api/backend-dashboard/users", status_code=303)
+
 @router.get("/backend-dashboard/guardian-certificate/{guardian_id}")
 async def get_guardian_certificate(
     guardian_id: int,
@@ -369,7 +452,8 @@ async def get_backend_users(
         "role_stats": role_stats,
         "active_emergencies": active_emergencies,
         **pending_guardian_context(staff, db),
-        **organization_context(staff, db)
+        **organization_context(staff, db),
+        **volunteer_context(staff, db)
     }
     
     return templates.TemplateResponse("users_dashboard.html", {"request": request, **context})
