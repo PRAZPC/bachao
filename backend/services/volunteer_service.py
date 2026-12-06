@@ -1,4 +1,6 @@
 """Volunteer applications: staged approval by Bachao staff. An approved volunteer has a status only for now."""
+import logging
+import os
 from typing import Optional
 from sqlalchemy.orm import Session
 from model.database_models import (
@@ -61,6 +63,24 @@ def _event(application: VolunteerApplication, to_stage, actor_id, note, db: Sess
     application.stage = to_stage
 
 
+def remove_document_files(application: VolunteerApplication, directory: str) -> int:
+    """Delete the stored photos of an application from directory and return how many were removed.
+    Only the file name is used, so a stored value cannot point outside the folder. The database rows stay."""
+    removed = 0
+    for document in application.documents:
+        name = os.path.basename((document.file_name or "").replace("\\", "/"))
+        if not name:
+            continue
+        path = os.path.join(directory, name)
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+                removed += 1
+        except OSError:
+            logging.getLogger("bachao.api").warning("Could not remove volunteer photo %s", name)
+    return removed
+
+
 def clean_volunteer_details(license_number, specialization, years_of_experience=None,
                             organization_name=None, contact_phone=None) -> dict:
     """Check the details of an application and return them as column values. Empty optional values become None."""
@@ -120,13 +140,19 @@ class VolunteerService:
         return application
 
     @staticmethod
-    def reject(application_id: int, actor_id, reason, db: Session) -> VolunteerApplication:
+    def reject(application_id: int, actor_id, reason, db: Session, document_dir: Optional[str] = None) -> VolunteerApplication:
+        """Reject an open application. With document_dir, its photos are deleted from that folder (the rows and the audit trail stay)."""
         application = _get(application_id, db)
         _expect(application, *OPEN_STAGES)
         reason = _clean(reason, "Reason", MAX_NOTE_LENGTH)
         application.rejection_reason = reason
         _event(application, S.REJECTED, actor_id, reason, db)
         db.commit()
+        if document_dir:
+            try:
+                remove_document_files(application, document_dir)
+            except Exception:
+                logging.getLogger("bachao.api").exception("Could not remove the photos of rejected volunteer application %s", application_id)
         return application
 
     @staticmethod

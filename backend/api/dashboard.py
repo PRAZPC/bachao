@@ -457,6 +457,7 @@ async def change_volunteer_stage(
     """Move a volunteer application to its next stage (admin only)"""
     from fastapi.responses import RedirectResponse
     from services.volunteer_service import VolunteerService, VolunteerError
+    import api.volunteers as volunteers_api
     require_admin(staff)
     actor_id = getattr(staff, "id", None)
     try:
@@ -465,7 +466,7 @@ async def change_volunteer_stage(
         elif action == "approve":
             VolunteerService.approve(volunteer_id, actor_id, note, db)
         elif action == "reject":
-            VolunteerService.reject(volunteer_id, actor_id, note, db)
+            VolunteerService.reject(volunteer_id, actor_id, note, db, document_dir=volunteers_api.VOLUNTEER_DOCUMENT_DIR)
         else:
             raise HTTPException(status_code=400, detail="Unknown action")
     except VolunteerError as e:
