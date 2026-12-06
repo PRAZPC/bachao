@@ -38,28 +38,6 @@ export interface User {
     updated_at?: string;
 }
 
-export interface LoginRequest {
-    phone: string;
-    password: string;
-}
-
-export interface RegisterRequest {
-    phone: string;
-    password: string;
-    email?: string;
-}
-
-export interface AuthResponse {
-    access_token: string;
-    token_type: string;
-    user: User;
-}
-
-export interface VerifyOTPRequest {
-    phone: string;
-    otp: string;
-}
-
 // Multi-step Registration Types
 export interface RegisterStep1Request {
     phone_number: string;
