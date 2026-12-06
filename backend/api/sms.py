@@ -68,6 +68,7 @@ def sms_ingress(
             creator_id=creator_id,
             sender_phone=sender,
             description=note,
+            sub_type=incident_data.sub_type,
             db=db
         )
 

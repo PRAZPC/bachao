@@ -2,6 +2,7 @@
 import { normalizeReceiver } from './smsReceiver';
 // Import proper geohash implementation
 import { encodeGeohash as encodeGeoHash } from './geohash';
+import { getSubTypeCode } from '../data/subTypeCodes';
 
 /**
  * SMS Encoding Module for Bachau Emergency System
@@ -66,6 +67,8 @@ export const SubEmergencyTypeMap: Record<string, string> = {
 export interface IncidentData {
   type: keyof typeof EmergencyTypes;
   subType?: string;
+  // Kind key such as medical.heart. Its two-character code is added to the text when it is known.
+  subTypeKey?: string;
   latitude: number;
   longitude: number;
   incidentId?: string;
@@ -142,7 +145,8 @@ export function encodeSMS(incident: IncidentData): string {
 
     // Construct SMS message - MUST USE "SMS" PREFIX (not "SOS")
     // Backend accepts both "SMS" and "SOS" prefixes
-    const smsMessage = `SMS-${emergencyCode}-${geohash}-${incidentId}`;
+    const kindCode = getSubTypeCode(incident.subTypeKey);
+    const smsMessage = `SMS-${emergencyCode}-${geohash}-${incidentId}${kindCode ? '-' + kindCode : ''}`;
 
     // Validate message length - increased limit for better location accuracy
     // Standard SMS is 160 chars, but we can use up to 320 chars (concatenated SMS)

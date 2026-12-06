@@ -1,5 +1,6 @@
 
 from model.incident import Incident
+from services.sub_types import key_for_code
 
 TYPE_MAP = {
     "M": "Medical",
@@ -167,6 +168,7 @@ def decode_sms(body: str, source: str = "SMS") -> Incident:
         emergency_code = parts[1]
         geohash = parts[2]
         incident_id = parts[3] if len(parts) > 3 else None
+        sub_type_code = parts[4] if len(parts) > 4 else None  # optional kind code, see services/sub_types.py
         
         
         # Validate emergency type
@@ -187,7 +189,8 @@ def decode_sms(body: str, source: str = "SMS") -> Incident:
             lat=lat,
             lng=lng,
             source=source,
-            sender=sender  # Include sender info if available
+            sender=sender,  # Include sender info if available
+            sub_type=key_for_code(sub_type_code)  # None when there is no kind code or it is unknown
         )
         
         

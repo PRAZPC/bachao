@@ -11,5 +11,5 @@ class SOSRequest(BaseModel):
     age_s: Optional[float] = Field(default=None, ge=0, le=2592000)
     # Made once per press by the app and sent again on a retry, so a retried SOS is stored once
     request_id: Optional[str] = Field(default=None, min_length=8, max_length=50, pattern=r"^[A-Za-z0-9-]+$")
-    # Optional: the more exact kind the person picked, for example cardiac_arrest. Older apps omit it.
-    sub_type: Optional[str] = Field(default=None, max_length=40, pattern=r"^[a-z0-9_]+$")
+    # Optional: the more exact kind the person picked, as type id, a dot and kind id, for example medical.cardiac_arrest. Older apps omit it.
+    sub_type: Optional[str] = Field(default=None, max_length=40, pattern=r"^[a-z0-9_]+(\.[a-z0-9_]+)?$")

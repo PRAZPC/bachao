@@ -14,6 +14,7 @@ from ws.publish import publish
 from core.location_confidence import assess_location
 from services.organization_alerts import notify_organizations
 from services.severity import score_and_escalate
+from services.sub_types import normalize_sub_type
 
 router = APIRouter()
 
@@ -69,7 +70,7 @@ def create_sos(
             source="APP",
             creator_id=current_user.id,
             description=f"SOS request from device: {payload.device_id}",
-            sub_type=payload.sub_type,
+            sub_type=normalize_sub_type(payload.sub_type),
             location_accuracy_m=assessment["accuracy_m"],
             location_age_s=assessment["age_s"],
             location_confidence=assessment["confidence"],

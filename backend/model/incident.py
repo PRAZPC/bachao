@@ -9,5 +9,6 @@ class Incident(BaseModel):
     lng: float
     source: str
     sender: str | None = None
+    sub_type: str | None = None  # kind key from the SMS code, for example medical.heart
     created_at: datetime = datetime.utcnow()
     status: str = "ACTIVE"
