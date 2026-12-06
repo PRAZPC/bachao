@@ -439,6 +439,7 @@ Not fixed, or only a note, a plan or a limit that is known.
 - The root `package.json` scripts `frontend:dev`, `frontend:build` and `frontend:test` use `cd frontend`, but the app is under `frontend/app/apps/expo-app`; `backend:test` runs `pytest` but no test files are committed, and there is no CI.
 - The names Bachao and Bachau are both used (the package `@bachau/sms-core`, the spec title).
 - `packages/sms-core/spec.md` still says the `SOS` prefix is required and its geohash is a placeholder, while the app sends `SMS` and the backend decoder accepts both; the spec was not reconciled.
+- Update 2026-12-06 (docs PR, GitHub issue #57): the differences are now listed in `docs/sms-protocol.md`; the spec file itself is still unchanged.
 - The README statements that the rate limiter and metrics live in process memory and that the geohash is 10 characters were carried over from the old README and not rechecked.
 
 ### I-99 Metrics routes need no sign-in
@@ -489,6 +490,7 @@ Fixed or built, but some part is unverified, untested in use or still missing.
 - The sms-core package is still not used by the backend.
 - Function-tested with throwaway scripts (12 TypeScript and 15 Python checks); no test files are committed.
 - Still open: spec.md still says `SOS` is the only prefix and still calls the geohash a placeholder although encode.ts has a real one, and spec.md says 160 characters at most while encode.ts allows 320.
+- Update 2026-12-06 (docs PR, GitHub issue #57): `docs/sms-protocol.md` describes the format as the code handles it and lists the differences from spec.md in a table (prefix, geohash, length, errors, examples, ID length). It also records that `packages/sms-core/decode.py` accepts only `SOS`, and that the spec examples `SOS-F-abc123-DEF456` and `SOS-N-quick-FLOOD` are rejected because `a` and `i` are not geohash characters. spec.md itself is unchanged, so this issue stays open.
 - `backend/services/sms-ingest/README.md` has no format line and was left as it is.
 
 ### I-12 Console logging in the app
