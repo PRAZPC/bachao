@@ -448,7 +448,7 @@ const VolunteerKYCScreen = () => {
                 </View>
                 <View style={styles.documentInfo}>
                   <Text style={styles.documentTitle}>
-                    Medical ID/License <Text style={styles.requiredStar}>*</Text>
+                    Medical ID/License
                   </Text>
                   <Text style={styles.documentSubtitle}>
                     Doctor, Nurse, Paramedic license

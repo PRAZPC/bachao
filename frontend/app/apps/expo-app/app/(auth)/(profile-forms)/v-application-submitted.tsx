@@ -61,8 +61,8 @@ const ApplicationSubmittedScreen = () => {
                 color={Colors.textSecondary}
               />
               <View style={styles.detailText}>
-                <Text style={styles.detailLabel}>Processing Time</Text>
-                <Text style={styles.detailValue}>24-48 Hours</Text>
+                <Text style={styles.detailLabel}>Review</Text>
+                <Text style={styles.detailValue}>By Bachao staff</Text>
               </View>
             </View>
 
@@ -76,7 +76,7 @@ const ApplicationSubmittedScreen = () => {
               />
               <View style={styles.detailText}>
                 <Text style={styles.detailLabel}>Status Updates</Text>
-                <Text style={styles.detailValue}>Email & Push Notifications</Text>
+                <Text style={styles.detailValue}>In the app, on the Volunteer screen</Text>
               </View>
             </View>
 
@@ -106,7 +106,7 @@ const ApplicationSubmittedScreen = () => {
               <View style={styles.stepContent}>
                 <Text style={styles.stepTitle}>Document Verification</Text>
                 <Text style={styles.stepDescription}>
-                  Our team will verify your uploaded documents against official records.
+                  Staff will check the documents you uploaded.
                 </Text>
               </View>
             </View>
@@ -116,9 +116,9 @@ const ApplicationSubmittedScreen = () => {
                 <Text style={styles.stepNumberText}>2</Text>
               </View>
               <View style={styles.stepContent}>
-                <Text style={styles.stepTitle}>Background Check</Text>
+                <Text style={styles.stepTitle}>Approval</Text>
                 <Text style={styles.stepDescription}>
-                  Required security clearance and professional background verification.
+                  A staff admin approves or rejects the application.
                 </Text>
               </View>
             </View>
@@ -128,9 +128,9 @@ const ApplicationSubmittedScreen = () => {
                 <Text style={styles.stepNumberText}>3</Text>
               </View>
               <View style={styles.stepContent}>
-                <Text style={styles.stepTitle}>Network Onboarding</Text>
+                <Text style={styles.stepTitle}>Your status</Text>
                 <Text style={styles.stepDescription}>
-                  Access to emergency dispatch system and guardian network.
+                  An approved volunteer gets a volunteer status in the app. Alerts and dispatch are not part of it.
                 </Text>
               </View>
             </View>
@@ -144,9 +144,9 @@ const ApplicationSubmittedScreen = () => {
               color={Colors.info}
             />
             <Text style={styles.noteText}>
-              You can track your application status in the{' '}
-              <Text style={styles.boldText}>Profile → Application Status</Text>{' '}
-              section once logged in.
+              You can follow your application on the{' '}
+              <Text style={styles.boldText}>Volunteer</Text>{' '}
+              screen, which you open from Home.
             </Text>
           </View>
         </View>
