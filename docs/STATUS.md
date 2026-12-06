@@ -14,7 +14,7 @@
 | Offline SMS screens | unverified | see I-04, I-07 |
 | SMS gateway to /api/sms/ingress | partly verified | the route, secret check, duplicate rule and size limits are function-tested; one real text from an Android gateway phone was stored as an incident; the in-app SMS fallback is not tested on a device (I-60) |
 | Guardian network | partial | guardian alerts screen: accept, arrived, completed and keeping the alert after a reload verified in the browser; decline and location sharing not verified (I-56, I-58); a guardian cannot accept their own alert and the alert lists need an approved guardian record (function-tested on a database copy, not browser-tested); the rest is unverified |
-| Live tracking | partial | |
+| Live tracking | partial; text only, no map | function-tested, not browser-checked, not tested on a device; see PR G below and I-79 |
 | Backend dashboard staff sign-in | verified | operator-confirmed on merged master; the log shows an unauthenticated request answered 303 to /api/staff/login and 200 after sign-in with the dev OTP (d80563b). Figures on the page are real since PR D (I-37, I-75) |
 | Backend dashboard sign-out | verified | operator-confirmed (2026-12-03): the Sign out button on the dashboard pages clears the cookie and returns to the sign-in form; the dashboard then asks for sign-in again (I-39) |
 | CORS allow-list | verified | login and online SOS work from localhost:8081 after the change (OPTIONS 200, POST 200) |
@@ -130,3 +130,15 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Not in this PR: any outcome report or tuning of the weights, scoring in a background task, a guardian websocket client in the app, validation of the tiers by an emergency professional | open | see I-77 and I-78 |
 
 `tsc --noEmit` exits 0 (baseline 0), but it does not check files that start with `// @ts-nocheck` (for example `(auth)/sign-up.tsx`). The backend and TypeScript test scripts are not committed because the repository has no test folder.
+
+## Live guardian tracking (PR G)
+
+| Change | Status | Checked how |
+|---|---|---|
+| While a guardian is on the way (alert ACCEPTED), the guardian alerts screen sends the position at the pace the server asks. `POST /api/guardians/location` now answers `next_update_in_s` and `tracking`; the pace comes from the distance to the alert (about 5 s close, up to 60 s far, 60 s when the guardian has barely moved), and a failed send doubles the wait up to 60 s; no hint means 30 s. Sending stops at ARRIVED, COMPLETED or when the alert is gone | implemented; the numbers are engineering assumptions, not tuned on real trips | 29 backend checks on a throwaway database copy (pace rule, range check, 403 for a non-guardian, stop after ARRIVED, a tracking failure not failing the route) and 14 TypeScript checks of the sending loop; no real GPS, no device |
+| The route is now a plain function (so it can publish) and refuses positions outside the valid range with 400 | implemented | function-tested |
+| Staff get a `GUARDIAN_LOCATION` event on `/ws/incidents` with the position and distance; the incoming reports page shows "Guardian about X away, updated Y ago" for in-progress incidents and updates it in place | implemented | page rendering and the event handler text function-tested; no browser, no real websocket |
+| The reporter's status answer gets a rounded distance (steps of 0.05 km) and the age of the position, never coordinates, only while the guardian is on the way and the position is under 5 minutes old; the sent screen banner shows it | implemented | function-tested (no coordinates in the answer, stale and arrived cases); banner text tested in 5 TypeScript checks; `sos-preview.tsx` itself not changed; not looked at on a screen |
+| Not in this PR: a map or a moving marker, sending in the background, position history | open | see I-79 |
+
+`tsc --noEmit` exits 0 (baseline 0). The test scripts are not committed because the repository has no test folder.

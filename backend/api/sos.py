@@ -11,6 +11,7 @@ from model.database_models import User, UserRole, IncidentType, GuardianResponse
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
+from services.guardian_tracking import position_summary
 from core.location_confidence import assess_location
 from services.organization_alerts import notify_organizations
 from services.severity import score_and_escalate
@@ -162,6 +163,7 @@ def _guardian_summary(incident, db):
         "certificate_type": guardian.certificate_type,
         "stage": responses[0].response_type if responses else None,
         "estimated_arrival_min": accepted.estimated_arrival if accepted else None,
+        **position_summary(incident, guardian, responses[0].response_type if responses else None),
     }
 
 

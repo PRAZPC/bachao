@@ -84,6 +84,16 @@ export function startSOSStatusPolling(opts: SOSStatusPollerOptions): () => void 
   };
 }
 
+/** " Guardian about 1.2 km away, updated 12 s ago." or an empty string when there is no fresh position. */
+export function describeGuardianDistance(guardian: SOSStatusResponse['guardian'] | undefined): string {
+  if (!guardian || typeof guardian.distance_km !== 'number' || typeof guardian.position_age_s !== 'number') return '';
+  const meters = Math.round(guardian.distance_km * 1000);
+  const dist = meters < 50 ? 'less than 50 m' : guardian.distance_km < 1 ? `about ${meters} m` : `about ${guardian.distance_km.toFixed(1)} km`;
+  const age = guardian.position_age_s;
+  const ago = age < 60 ? `${Math.round(age)} s` : `${Math.round(age / 60)} min`;
+  return ` Guardian ${dist} away, updated ${ago} ago.`;
+}
+
 /** The title and text of the banner on the sent screen, for what is known so far. */
 export function describeSOSStatus(
   status: SOSStatusResponse | null,
@@ -111,7 +121,7 @@ export function describeSOSStatus(
       typeof guardian.estimated_arrival_min === 'number'
         ? ` Estimated arrival: about ${guardian.estimated_arrival_min} min.`
         : '';
-    return { title: 'Guardian accepted', text: `${who} accepted your alert.${eta}` };
+    return { title: 'Guardian accepted', text: `${who} accepted your alert.${eta}${describeGuardianDistance(guardian)}` };
   }
   return { title: 'Alert received', text: sentText };
 }

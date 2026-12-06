@@ -227,6 +227,10 @@
                                         <p class="text-sm font-medium text-gray-900">{{ incident_detail.guardian_user.name }}</p>
                                         <p class="text-xs text-gray-600">{{ incident_detail.assigned_guardian.certificate_type }} Guardian</p>
                                         <p class="text-xs text-gray-500">{{ incident_detail.guardian_user.phone_number }}</p>
+                                        {% set g = incident_detail.assigned_guardian %}
+                                        {% if g and incident_detail.incident.status.value == 'in_progress' %}
+                                        <p class="text-xs text-blue-600 guardian-live" data-incident-id="{{ incident_detail.incident.id }}" data-ilat="{{ incident_detail.incident.latitude }}" data-ilng="{{ incident_detail.incident.longitude }}" data-glat="{{ g.current_lat if g.current_lat is not none else '' }}" data-glng="{{ g.current_lng if g.current_lng is not none else '' }}" data-gat="{{ g.last_location_update.isoformat() if g.last_location_update else '' }}"></p>
+                                        {% endif %}
                                     </div>
                                 </div>
                                 {% elif incident_detail.incident.assigned_guardian_id %}
@@ -726,6 +730,7 @@
                         ws.onmessage = function (e) {
                             var msg;
                             try { msg = JSON.parse(e.data); } catch (err) { return; }
+                            if (msg && msg.event === 'GUARDIAN_LOCATION') { updateGuardianLive(msg); return; }
                             if (msg && (msg.event === 'INCIDENT_STATUS_CHANGED' || msg.event === 'INCIDENT_ESCALATED') && !timer) {
                                 timer = setTimeout(function () { window.location.reload(); }, 500);
                             }
@@ -736,6 +741,39 @@
             }
             connect();
         })();
+
+        // Guardian on the way: distance to the alert and how old the position is, updated in place.
+        function parseUtcMs(s) {
+            if (!s) { return NaN; }
+            return new Date(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : s + 'Z').getTime();
+        }
+        function kmBetween(a, b, c, d) {
+            var r = function (x) { return x * Math.PI / 180; };
+            var h = Math.sin(r(c - a) / 2) * Math.sin(r(c - a) / 2) + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) * Math.sin(r(d - b) / 2);
+            return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+        }
+        function renderGuardianLive() {
+            document.querySelectorAll('.guardian-live').forEach(function (el) {
+                var gl = parseFloat(el.dataset.glat), gn = parseFloat(el.dataset.glng);
+                var at = parseUtcMs(el.dataset.gat);
+                if (isNaN(gl) || isNaN(gn) || isNaN(at)) { el.textContent = 'Guardian position not shared yet'; return; }
+                var d = kmBetween(gl, gn, parseFloat(el.dataset.ilat), parseFloat(el.dataset.ilng));
+                var age = Math.max(0, Math.round((Date.now() - at) / 1000));
+                var dist = d < 1 ? Math.round(d * 1000) + ' m' : d.toFixed(1) + ' km';
+                var ago = age < 60 ? age + ' s' : Math.round(age / 60) + ' min';
+                el.textContent = 'Guardian about ' + dist + ' away, updated ' + ago + ' ago' + (age > 300 ? ' (old position)' : '');
+            });
+        }
+        function updateGuardianLive(msg) {
+            document.querySelectorAll('.guardian-live').forEach(function (el) {
+                if (String(el.dataset.incidentId) === String(msg.incident_id)) {
+                    el.dataset.glat = msg.latitude; el.dataset.glng = msg.longitude; el.dataset.gat = msg.updated_at || '';
+                }
+            });
+            renderGuardianLive();
+        }
+        renderGuardianLive();
+        setInterval(renderGuardianLive, 10000);
 
         // Initialize auto-refresh
         setupAutoRefresh();

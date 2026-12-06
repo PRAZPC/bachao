@@ -163,6 +163,8 @@ export interface SOSStatusGuardian {
     certificate_type: string | null;
     stage: string | null;
     estimated_arrival_min: number | null;
+    distance_km?: number | null; // rounded, only while the guardian is on the way
+    position_age_s?: number | null;
 }
 
 export interface SOSStatusResponse {

@@ -6,6 +6,69 @@ import type { ActiveIncident, GuardianMyAlertResult } from './api/types';
 export const GUARDIAN_LIST_INTERVAL_MS = 10000;
 export const MAX_ARRIVAL_MINUTES = 1440;
 
+export const SHARE_DEFAULT_DELAY_S = 30; // used when the server gives no hint
+export const SHARE_MIN_DELAY_S = 5;
+export const SHARE_MAX_DELAY_S = 120;
+export const SHARE_BACKOFF_MAX_S = 60;
+
+/** Seconds before the next position send: the server's hint, doubled after a failure (at most 60). */
+export function nextShareDelaySeconds(hint: unknown, lastDelayS: number, failed: boolean): number {
+  if (failed) return Math.min(SHARE_BACKOFF_MAX_S, Math.max(SHARE_MIN_DELAY_S, lastDelayS) * 2);
+  if (typeof hint === 'number' && isFinite(hint)) {
+    return Math.min(SHARE_MAX_DELAY_S, Math.max(SHARE_MIN_DELAY_S, hint));
+  }
+  return SHARE_DEFAULT_DELAY_S;
+}
+
+export interface PositionSharingOptions {
+  getPosition: () => Promise<{ latitude: number; longitude: number } | null>;
+  send: (latitude: number, longitude: number) => Promise<{ next_update_in_s?: number | null } | null | undefined>;
+  onSent?: (position: { latitude: number; longitude: number }) => void;
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
+}
+
+/**
+ * Sends the guardian's position at once, then again after the delay the server asked for
+ * (sends never overlap). Returns a function that stops it.
+ */
+export function startPositionSharing(opts: PositionSharingOptions): () => void {
+  const setTimer = opts.setTimer ?? ((f: () => void, ms: number) => setTimeout(f, ms));
+  const clearTimer = opts.clearTimer ?? ((h: unknown) => clearTimeout(h as any));
+  let stopped = false;
+  let handle: unknown = null;
+  let lastDelayS = SHARE_DEFAULT_DELAY_S;
+  const run = async (): Promise<void> => {
+    handle = null;
+    if (stopped) return;
+    let failed = false;
+    let hint: unknown = null;
+    try {
+      const position = await opts.getPosition();
+      if (position) {
+        const out = await opts.send(position.latitude, position.longitude);
+        hint = out ? out.next_update_in_s : null;
+        if (!stopped && opts.onSent) opts.onSent(position);
+      } else {
+        failed = true;
+      }
+    } catch {
+      failed = true;
+    }
+    if (stopped) return;
+    lastDelayS = nextShareDelaySeconds(hint, lastDelayS, failed);
+    handle = setTimer(run, lastDelayS * 1000);
+  };
+  void run();
+  return () => {
+    stopped = true;
+    if (handle !== null) {
+      clearTimer(handle);
+      handle = null;
+    }
+  };
+}
+
 export type MyAlert = { id: number; type: string; stage: 'ACCEPTED' | 'ARRIVED' };
 
 /** The server's answer about the current alert, in the shape the screen keeps. */
