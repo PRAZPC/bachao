@@ -198,3 +198,13 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Not in this change: showing the owner's own photos in the app (I-70); an own not-found screen (I-74, UI pass); the rest of the console calls (I-12) | open | see I-70, I-74 and I-12 |
 
 `tsc --noEmit` exits 0 (baseline 0). Files that start with `// @ts-nocheck` are not checked by it. No backend code changed and no test script was run: there is no logic here to test.
+
+## Own photos on the profile screen
+
+| Change | Status | Checked how |
+|---|---|---|
+| New `app/services/profile-photo.ts`: fetches the signed-in user's own photo or citizenship image from `GET /users/profile/photo/{kind}` with the Bearer token (ApiClient only reads JSON). Web: blob URL. Native: bytes written to a cache file. A 404 means no photo; the picture is released when the screen closes (I-70) | done | mock-tested (11 checks with `fetch`, `expo-file-system` and storage stubbed) and type-checked; not run in a browser or on a device |
+| `(online)/profile.tsx`: the avatar circle shows the user's photo (person icon if none or on error); new Documents card shows citizenship front and back with Loading, Not uploaded or Could not be loaded; each picture loads on its own so one failure does not break the screen | done | type-checked only (`tsc --noEmit` exit 0); the screen was not rendered |
+| Not in this change: a real run on web and on a device (whether `response.arrayBuffer()` and `File.write` work in the native runtime is unverified); signing the user out on a 401 from a photo request; showing the photo anywhere except the profile screen | open | see I-86 |
+
+`tsc --noEmit` exits 0 (baseline 0). Files that start with `// @ts-nocheck` are not checked by it. No backend code changed. The helper test is a throwaway script (the repo has no TypeScript test folder) and is not committed.
