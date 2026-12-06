@@ -9,3 +9,5 @@ class SOSRequest(BaseModel):
     # Optional location quality from the app (older app versions omit them)
     accuracy_m: Optional[float] = Field(default=None, ge=0, le=100000)
     age_s: Optional[float] = Field(default=None, ge=0, le=2592000)
+    # Made once per press by the app and sent again on a retry, so a retried SOS is stored once
+    request_id: Optional[str] = Field(default=None, min_length=8, max_length=50, pattern=r"^[A-Za-z0-9-]+$")

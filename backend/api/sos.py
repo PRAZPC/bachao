@@ -6,6 +6,7 @@ from services.guardian_service import GuardianService
 from core.database import get_db
 from core.auth import get_current_user
 from sqlalchemy import desc
+from sqlalchemy.exc import IntegrityError
 from model.database_models import User, UserRole, IncidentType, GuardianResponse
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
@@ -15,6 +16,25 @@ from services.organization_alerts import notify_organizations
 
 router = APIRouter()
 
+
+def _existing_sos_response(incident, current_user: User):
+    """Answer for a repeated request id: the incident that is already stored, nothing new is sent."""
+    if incident.creator_id != current_user.id:
+        raise HTTPException(status_code=409, detail="This request id is already used")
+    return {
+        "status": "created",
+        "incident_id": incident.external_id,
+        "database_id": incident.id,
+        "guardians_notified": 0,
+        "location": {
+            "confidence": incident.location_confidence,
+            "accuracy_m": incident.location_accuracy_m,
+            "age_s": incident.location_age_s,
+            "search_radius_m": incident.search_radius_m,
+        },
+        "duplicate": True,
+    }
+
 @router.post("")
 @router.post("/", include_in_schema=False)
 def create_sos(
@@ -23,7 +43,13 @@ def create_sos(
     db: Session = Depends(get_db)
 ):
     """Create SOS incident from mobile app"""
-    
+
+    # A retry of the same press carries the same request_id: return what is already stored
+    if payload.request_id:
+        existing = IncidentService.get_incident_by_external_id(payload.request_id, db)
+        if existing is not None:
+            return _existing_sos_response(existing, current_user)
+
     # Location quality: how much to trust the position the app sent
     assessment = assess_location(payload.accuracy_m, payload.age_s)
     location_info = {
@@ -46,8 +72,16 @@ def create_sos(
             location_age_s=assessment["age_s"],
             location_confidence=assessment["confidence"],
             search_radius_m=assessment["search_radius_m"],
+            external_id=payload.request_id,
             db=db
         )
+    except IntegrityError:
+        # Two copies of the same press arrived together: keep the one that won
+        db.rollback()
+        existing = IncidentService.get_incident_by_external_id(payload.request_id, db) if payload.request_id else None
+        if existing is None:
+            raise
+        return _existing_sos_response(existing, current_user)
     except ValueError:
         raise HTTPException(
             status_code=422,

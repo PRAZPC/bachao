@@ -276,12 +276,22 @@
                                             <div class="ml-4">
                                                 <div class="text-sm font-medium text-gray-900">{{ user.name or 'No name provided' }}</div>
                                                 <div class="text-sm text-gray-500">ID: {{ user.id }}</div>
+                                                {% if user.has_photo or user.has_front or user.has_back %}
+                                                <div class="text-xs mt-1 space-x-2">
+                                                    {% if user.has_photo %}<a class="text-blue-600 hover:underline" href="/api/backend-dashboard/user-photo/{{ user.id }}/photo" target="_blank" rel="noopener">Photo</a>{% endif %}
+                                                    {% if user.has_front %}<a class="text-blue-600 hover:underline" href="/api/backend-dashboard/user-photo/{{ user.id }}/citizenship_front" target="_blank" rel="noopener">ID front</a>{% endif %}
+                                                    {% if user.has_back %}<a class="text-blue-600 hover:underline" href="/api/backend-dashboard/user-photo/{{ user.id }}/citizenship_back" target="_blank" rel="noopener">ID back</a>{% endif %}
+                                                </div>
+                                                {% endif %}
                                             </div>
                                         </div>
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap">
                                         <div class="text-sm text-gray-900">{{ user.email or 'No email' }}</div>
                                         <div class="text-sm text-gray-500">{{ user.phone_number or 'No phone' }}</div>
+                                        {% if user.emergency_contact or user.blood_group %}
+                                        <div class="text-xs text-gray-500">{% if user.emergency_contact %}Emergency: {{ user.emergency_contact }}{% endif %}{% if user.blood_group %} | Blood: {{ user.blood_group }}{% endif %}</div>
+                                        {% endif %}
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap">
                                         <span class="inline-flex px-3 py-1 text-xs font-semibold rounded-full 

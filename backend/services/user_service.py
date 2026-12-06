@@ -100,7 +100,38 @@ class UserService:
         return session
     
     @staticmethod
-    def complete_user_registration(session_id: str, db: Session) -> User:
+    def clean_profile_extras(emergency_contact_name, emergency_contact_phone, blood_group) -> dict:
+        """Trim and check the optional profile form values. Blank becomes None.
+        Raises ValueError with a message the app can show."""
+        import re
+
+        def tidy(value):
+            value = (value or "").strip()
+            return value or None
+
+        name = tidy(emergency_contact_name)
+        phone = tidy(emergency_contact_phone)
+        blood = tidy(blood_group)
+        if name is not None and len(name) > 100:
+            raise ValueError("Emergency contact name must be 100 characters or fewer")
+        if phone is not None and not re.fullmatch(r"[0-9+\-() ]{7,20}", phone):
+            raise ValueError("Emergency contact phone must be 7 to 20 characters: digits, spaces, + - ( )")
+        if blood is not None and not re.fullmatch(r"[A-Za-z+\- ]{1,20}", blood):
+            raise ValueError("Blood group must be up to 20 letters, spaces, + or -")
+        return {
+            "emergency_contact_name": name,
+            "emergency_contact_phone": phone,
+            "blood_group": blood,
+        }
+
+    @staticmethod
+    def complete_user_registration(
+        session_id: str,
+        db: Session,
+        emergency_contact_name: Optional[str] = None,
+        emergency_contact_phone: Optional[str] = None,
+        blood_group: Optional[str] = None,
+    ) -> User:
         """Complete user registration and create user account"""
         session = UserService.get_registration_session(session_id, db)
         if not session or session.step < 3:
@@ -113,6 +144,9 @@ class UserService:
             name=session.name,
             age=session.age,
             nid=session.nid,
+            emergency_contact_name=emergency_contact_name,
+            emergency_contact_phone=emergency_contact_phone,
+            blood_group=blood_group,
             user_photo_path=session.user_photo_path,
             citizenship_front_path=session.citizenship_front_path,
             citizenship_back_path=session.citizenship_back_path,

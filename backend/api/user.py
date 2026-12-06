@@ -2,6 +2,7 @@ import logging
 from typing import Optional
 from fastapi import APIRouter, Form, File, UploadFile, HTTPException, Depends
 from fastapi.security import HTTPBearer
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from model.user import PhoneVerification, BasicInfo
 from services.user_service import UserService
@@ -38,6 +39,36 @@ async def save_uploaded_file(file: UploadFile, directory: str) -> str:
         shutil.copyfileobj(file.file, buffer)
     
     return file_path
+
+PHOTO_KINDS = {
+    "photo": ("user_photo_path", "user_photos"),
+    "citizenship_front": ("citizenship_front_path", "citizenship"),
+    "citizenship_back": ("citizenship_back_path", "citizenship"),
+}
+IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
+
+
+def user_photo_response(user, kind: str):
+    """Serve one stored image of a user. Only the file name of the stored path is used,
+    so it cannot point outside the upload folder. Anything that is not a jpg or png is
+    sent as a plain download, so an uploaded .html file can never render in a browser."""
+    entry = PHOTO_KINDS.get(kind)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Photo not found")
+    attr, folder = entry
+    stored = getattr(user, attr, None)
+    if not stored:
+        raise HTTPException(status_code=404, detail="Photo not found")
+    name = os.path.basename(stored.replace("\\", "/"))
+    path = os.path.join(UPLOAD_DIR, folder, name)
+    if not name or not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Photo not found")
+    media_type = IMAGE_TYPES.get(os.path.splitext(name)[1].lower(), "application/octet-stream")
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 @router.post("/register/step1")
 async def register_step1(data: PhoneVerification, db: Session = Depends(get_db)):
@@ -114,10 +145,17 @@ async def register_step3(
         user_photo: UploadFile = File(...),
         citizenship_photo_front: UploadFile = File(...),
         citizenship_photo_back: UploadFile = File(...),
+        emergency_contact_name: Optional[str] = Form(None),
+        emergency_contact_phone: Optional[str] = Form(None),
+        blood_group: Optional[str] = Form(None),
         db: Session = Depends(get_db)
 ):
     """Step 3: Photo uploads and account completion"""
     try:
+        # Check the optional profile values first so nothing is saved if they are bad
+        extras = UserService.clean_profile_extras(
+            emergency_contact_name, emergency_contact_phone, blood_group
+        )
         # Validate image types
         allowed_types = ["image/jpeg", "image/png", "image/jpg"]
         
@@ -143,7 +181,7 @@ async def register_step3(
         )
         
         # Complete registration and create user
-        user = UserService.complete_user_registration(session_id, db)
+        user = UserService.complete_user_registration(session_id, db, **extras)
         
         # Create access token
         access_token = UserService.create_user_token(user)
@@ -210,10 +248,18 @@ async def get_user_profile(current_user: User = Depends(get_current_user)):
         "email": current_user.email,
         "phone_number": current_user.phone_number,
         "age": current_user.age,
+        "emergency_contact_name": current_user.emergency_contact_name,
+        "emergency_contact_phone": current_user.emergency_contact_phone,
+        "blood_group": current_user.blood_group,
         "role": current_user.role.value,
         "is_verified": current_user.is_verified,
         "created_at": current_user.created_at
     }
+
+@router.get("/profile/photo/{kind}")
+async def get_own_photo(kind: str, current_user: User = Depends(get_current_user)):
+    """The signed-in user's own profile photo or citizenship image (owner only)"""
+    return user_photo_response(current_user, kind)
 
 @router.post("/verify-phone")
 async def verify_phone(data: PhoneVerification, db: Session = Depends(get_db)):

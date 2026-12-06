@@ -13,14 +13,16 @@ import type { RegisterStep3Response } from './api/types';
 type Draft = {
   phone: string;
   sessionId: string;
-  citizenshipUri: string | null;
+  citizenshipFrontUri: string | null;
+  citizenshipBackUri: string | null;
   userPhotoUri: string | null;
 };
 
 const draft: Draft = {
   phone: '',
   sessionId: '',
-  citizenshipUri: null,
+  citizenshipFrontUri: null,
+  citizenshipBackUri: null,
   userPhotoUri: null,
 };
 
@@ -44,12 +46,18 @@ const RegistrationDraft = {
   start(phone: string, sessionId: string) {
     draft.phone = phone;
     draft.sessionId = sessionId;
-    draft.citizenshipUri = null;
+    draft.citizenshipFrontUri = null;
+    draft.citizenshipBackUri = null;
     draft.userPhotoUri = null;
   },
 
-  setPhotos(photos: { citizenship: string | null; userPhoto: string | null }) {
-    draft.citizenshipUri = photos.citizenship;
+  setPhotos(photos: {
+    citizenshipFront: string | null;
+    citizenshipBack: string | null;
+    userPhoto: string | null;
+  }) {
+    draft.citizenshipFrontUri = photos.citizenshipFront;
+    draft.citizenshipBackUri = photos.citizenshipBack;
     draft.userPhotoUri = photos.userPhoto;
   },
 
@@ -57,11 +65,18 @@ const RegistrationDraft = {
     return !!draft.sessionId;
   },
 
-  async submit(profile: { name: string; age: number; email: string }) {
+  async submit(profile: {
+    name: string;
+    age: number;
+    email: string;
+    emergencyContactName?: string;
+    emergencyContactPhone?: string;
+    bloodGroup?: string;
+  }) {
     if (!draft.sessionId) {
       throw new Error('Registration session missing. Please start again from the phone screen.');
     }
-    if (!draft.citizenshipUri || !draft.userPhotoUri) {
+    if (!draft.citizenshipFrontUri || !draft.citizenshipBackUri || !draft.userPhotoUri) {
       throw new Error('Photos missing. Please go back and upload your documents.');
     }
 
@@ -75,9 +90,11 @@ const RegistrationDraft = {
     const form = new FormData();
     form.append('session_id', draft.sessionId);
     await appendImage(form, 'user_photo', draft.userPhotoUri, 'user_photo.jpg');
-    // Stopgap: one citizenship image is used for both front and back (see docs/ISSUES.md).
-    await appendImage(form, 'citizenship_photo_front', draft.citizenshipUri, 'citizenship_front.jpg');
-    await appendImage(form, 'citizenship_photo_back', draft.citizenshipUri, 'citizenship_back.jpg');
+    if (profile.emergencyContactName) form.append('emergency_contact_name', profile.emergencyContactName);
+    if (profile.emergencyContactPhone) form.append('emergency_contact_phone', profile.emergencyContactPhone);
+    if (profile.bloodGroup) form.append('blood_group', profile.bloodGroup);
+    await appendImage(form, 'citizenship_photo_front', draft.citizenshipFrontUri, 'citizenship_front.jpg');
+    await appendImage(form, 'citizenship_photo_back', draft.citizenshipBackUri, 'citizenship_back.jpg');
 
     const result = await ApiClient.upload<RegisterStep3Response>(
       API_ENDPOINTS.USERS.REGISTER_STEP3,

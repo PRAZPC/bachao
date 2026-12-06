@@ -5,6 +5,7 @@ import NetInfo from '@react-native-community/netinfo';
 
 import { SOSService } from './api/sos.service';
 import { getDeviceId } from './deviceId';
+import { makeRequestId } from './requestId';
 import type { CreateSOSResponse } from './api/types';
 import type { SOSFix } from './locationService';
 
@@ -38,7 +39,12 @@ function classify(statusCode: number): OnlineSOSFailure {
 export async function sendOnlineSOS(args: { type: string; fix: SOSFix }): Promise<OnlineSOSResult> {
   try {
     const deviceId = await getDeviceId();
-    const request = SOSService.buildCreateRequest({ type: args.type, fix: args.fix, deviceId });
+    const request = SOSService.buildCreateRequest({
+      type: args.type,
+      fix: args.fix,
+      deviceId,
+      requestId: makeRequestId(),
+    });
     const response = await SOSService.createSOS(request);
     return { ok: true, response };
   } catch (error: any) {

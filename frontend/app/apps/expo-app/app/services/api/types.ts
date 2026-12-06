@@ -30,6 +30,9 @@ export interface User {
     phone_number?: string;
     age?: number;
     email?: string;
+    emergency_contact_name?: string | null;
+    emergency_contact_phone?: string | null;
+    blood_group?: string | null;
     role: 'citizen' | 'guardian' | 'dispatcher' | 'admin';
     is_verified: boolean;
     photo_url?: string;
@@ -106,6 +109,9 @@ export interface UserProfile {
     citizenship_front?: string;
     citizenship_back?: string;
     nid?: string;
+    emergency_contact_name?: string | null;
+    emergency_contact_phone?: string | null;
+    blood_group?: string | null;
 }
 
 export type CitizenVerificationStatus = 'pending' | 'verified' | 'rejected';
@@ -141,6 +147,7 @@ export interface CreateSOSRequest {
     // How good the position is; the server turns these into a confidence level and a search radius.
     accuracy_m?: number; // GPS accuracy in metres, left out when the phone did not say
     age_s?: number; // seconds since the position was taken
+    request_id?: string; // one per press; a retry sends the same id so the alert is stored once
 }
 
 // What POST /sos answers with.
