@@ -4,6 +4,8 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from core.database import get_db
 from core.staff_auth import require_staff
+from fastapi.concurrency import run_in_threadpool
+from services.routing import road_route
 from model.database_models import User, UserRole
 import os
 
@@ -749,7 +751,7 @@ async def get_incident_details(
     db: Session = Depends(get_db)
 ):
     """Get complete incident details including all related information"""
-    from model.database_models import Incident, Guardian, User
+    from model.database_models import Incident, Guardian, User, GuardianResponse, IncidentStatus
     
     # Get incident with all related data
     incident = db.query(Incident).filter(Incident.id == incident_id).first()
@@ -769,6 +771,27 @@ async def get_incident_details(
         if assigned_guardian:
             guardian_user = db.query(User).filter(User.id == assigned_guardian.user_id).first()
     
+    # Road route from the assigned guardian to the incident, only while the guardian is on the way
+    # (incident in progress, a stored position, and no ARRIVED or COMPLETED response yet).
+    # The lookup can wait on the network, so it runs in a worker thread.
+    route = None
+    if (
+        assigned_guardian is not None
+        and incident.status == IncidentStatus.IN_PROGRESS
+        and assigned_guardian.current_lat is not None
+        and assigned_guardian.current_lng is not None
+    ):
+        latest = (
+            db.query(GuardianResponse)
+            .filter(GuardianResponse.incident_id == incident.id, GuardianResponse.guardian_id == assigned_guardian.id)
+            .order_by(GuardianResponse.id.desc())
+            .first()
+        )
+        if latest is None or latest.response_type == "ACCEPTED":
+            route = await run_in_threadpool(
+                road_route, assigned_guardian.current_lat, assigned_guardian.current_lng, incident.latitude, incident.longitude
+            )
+
     # Prepare response data
     incident_details = {
         "incident": {
@@ -807,6 +830,7 @@ async def get_incident_details(
             "total_responses": assigned_guardian.total_responses,
             "successful_responses": assigned_guardian.successful_responses,
             "average_response_time": assigned_guardian.average_response_time,
+            "route": route,
             "user": {
                 "id": guardian_user.id,
                 "name": guardian_user.name,
