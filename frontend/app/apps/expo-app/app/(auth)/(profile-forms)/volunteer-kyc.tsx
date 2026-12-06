@@ -22,6 +22,9 @@ import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../../config/colors';
+import { submitVolunteerApplication } from '../../services/volunteerApplication';
+import { photoSizeError } from '../../services/photoLimits';
+import RegistrationDraft from '../../services/registrationDraft';
 
 const VolunteerKYCScreen = () => {
   const router = useRouter();
@@ -44,6 +47,11 @@ const VolunteerKYCScreen = () => {
     additionalCert2: null as string | null,
   });
 
+  const [ownerAge, setOwnerAge] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  // Mid sign-up the account is created together with the application, which needs the age.
+  const needsAge = RegistrationDraft.hasSession();
   const [dropdownVisible, setDropdownVisible] = useState(false);
   const [currentDropdown, setCurrentDropdown] = useState<'specialization' | 'yearsOfExperience' | null>(null);
 
@@ -80,6 +88,12 @@ const VolunteerKYCScreen = () => {
       });
 
       if (!result.canceled) {
+        const tooBig = photoSizeError(result.assets[0].fileSize);
+        if (tooBig) {
+          setError(tooBig);
+          return;
+        }
+        setError('');
         setDocuments(prev => ({
           ...prev,
           [type]: result.assets[0].uri,
@@ -122,9 +136,37 @@ const VolunteerKYCScreen = () => {
     return 'Select';
   };
 
-  const handleSubmit = () => {
-    // Submit application
-    router.push('/(auth)/(profile-forms)/v-application-submitted');
+  const handleSubmit = async () => {
+    if (submitting || !isFormValid()) return;
+    let age: number | undefined;
+    if (needsAge) {
+      age = Number(ownerAge);
+      if (!Number.isInteger(age) || age < 1 || age > 120) {
+        setError('Enter your age in whole years.');
+        return;
+      }
+    }
+    setSubmitting(true);
+    setError('');
+    try {
+      await submitVolunteerApplication({
+        ownerName: formData.fullName,
+        ownerEmail: formData.email,
+        ownerAge: age,
+        licenseNumber: formData.licenseNumber,
+        specialization: formData.specialization,
+        yearsOfExperience: formData.yearsOfExperience,
+        organization: formData.organization,
+        phone: formData.phoneNumber,
+        documents,
+      });
+      router.replace('/(auth)/(profile-forms)/v-application-submitted');
+    } catch (e: any) {
+      const detail = e?.data?.detail;
+      setError(typeof detail === 'string' ? detail : e?.message || 'Could not send your application.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const isFormValid = () => {
@@ -133,7 +175,8 @@ const VolunteerKYCScreen = () => {
       formData.phoneNumber &&
       formData.licenseNumber &&
       formData.specialization &&
-      documents.profilePhoto;
+      documents.profilePhoto &&
+      (!needsAge || ownerAge);
   };
 
   return (
@@ -221,6 +264,24 @@ const VolunteerKYCScreen = () => {
               />
             </View>
           </View>
+
+          {needsAge && (
+            <View style={styles.section}>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>
+                  Age <Text style={styles.requiredStar}>*</Text>
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Your age in years"
+                  placeholderTextColor={Colors.textTertiary}
+                  keyboardType="number-pad"
+                  value={ownerAge}
+                  onChangeText={setOwnerAge}
+                />
+              </View>
+            </View>
+          )}
 
           {/* Professional Details */}
           <View style={styles.section}>
@@ -680,6 +741,7 @@ const VolunteerKYCScreen = () => {
 
         {/* Sticky Bottom Action Area */}
         <View style={styles.bottomActionArea}>
+          {!!error && <Text style={{ color: Colors.accentRed, marginBottom: 8 }}>{error}</Text>}
           {/* Submit Application Button */}
           <TouchableOpacity
             style={[
@@ -687,10 +749,10 @@ const VolunteerKYCScreen = () => {
               !isFormValid() && styles.submitButtonDisabled,
             ]}
             onPress={handleSubmit}
-            disabled={!isFormValid()}
+            disabled={!isFormValid() || submitting}
             activeOpacity={0.95}
           >
-            <Text style={styles.submitButtonText}>Submit for Verification</Text>
+            <Text style={styles.submitButtonText}>{submitting ? 'Sending...' : 'Submit for Verification'}</Text>
             <MaterialIcons
               name="arrow-forward"
               size={wp('5%')}

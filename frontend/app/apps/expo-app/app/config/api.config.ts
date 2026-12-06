@@ -57,6 +57,12 @@ export const API_ENDPOINTS = {
     MEMBER_ROLE: (id: number, userId: number) => `/organizations/${id}/members/${userId}/role`,
   },
 
+  // Volunteers
+  VOLUNTEERS: {
+    REGISTER: '/volunteers/register',
+    MINE: '/volunteers/mine',
+  },
+
   // Guardians
   GUARDIANS: {
     REGISTER: '/guardians/register',
