@@ -333,3 +333,16 @@ Only backend and page files changed, so `tsc` was not run; the app imported. The
 | Not in this change: the finished look of the screen, a keyed tile provider, a road route on this screen (it has none) | open | see I-91 and I-95 |
 
 The older STATUS lines above that mention the old component are history and were left as written. The screen has never run with this code in a browser or on a phone. The test scripts are throwaway and not committed.
+
+## Volunteer and organization reject and reschedule tests
+
+| Change | Status | Checked how |
+|---|---|---|
+| Volunteer reject (`VolunteerService.reject`): the stage becomes rejected, the reason is stored, one event is logged (from stage, to stage, actor, note); an empty or 501-character reason and an unknown id are refused and change nothing; rejecting twice, or after approval, gives 409; works from submitted and from verified; the stored photo files are deleted from the given folder while the document rows and events stay; a stored name like `../outside.txt` cannot delete a file outside the folder | done | function-tested on a throwaway database copy with a temporary photo folder (40 checks together with the ones below, 0 failed) |
+| Dashboard route `change_volunteer_stage` called directly: unknown action 400, reject gives a 303 redirect, the reason is stored, the photos are deleted from the configured folder, rejecting again gives 409, an approved application is refused | done | function-tested (route function called directly, not over HTTP) |
+| Re-apply: after a rejection the user can submit a new application (a new row; `get_for_user` returns the newest); a second application while one is open gives 409; the same for organizations | done | function-tested |
+| Organization reschedule (`schedule_meeting` again while the stage is meeting_scheduled): the stage stays, the new time and details replace the old ones, a second event is logged; a non-date or empty details is refused and leaves the meeting unchanged; refused with 409 on submitted, after terms are agreed and after rejection | done | function-tested |
+| Organization reject: works from submitted-after-verify stages (meeting_scheduled and terms_agreed were tested), reason and event stored, again gives 409, empty reason 400, unknown id 404 | done | function-tested |
+| Not in this change: a volunteer reschedule (it does not exist: volunteers have only submitted, verified, approved and rejected), HTTP-level calls of the routes, any code change (no bug was found) | open | see I-97 |
+
+No code changed, so `tsc` was not run. The real `uploads/volunteer_documents` folder and the real database were not touched (the file count stayed equal). The test script is throwaway and not committed.
