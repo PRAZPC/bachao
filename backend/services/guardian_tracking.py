@@ -10,8 +10,11 @@ the one place to change them.
 - A guardian who barely moved since the last send (under STATIONARY_M) is told to wait MAX_INTERVAL_S.
 - Sending stops (no hint) when the alert is not in the ACCEPTED stage: ARRIVED, COMPLETED or closed.
 - Only the latest position is kept. There is no history.
-- The reporter never gets coordinates: only a rounded distance and the age of the position, and only
-  while the guardian is on the way and the position is fresh. Staff get the coordinates on /ws/incidents.
+- The reporter gets a rounded distance and the age of the position, and only while the guardian is on
+  the way and the position is fresh. Since the reporter live screen, the incident's own reporter (and nobody
+  else, staff included, on the status route) also gets the accepted guardian's current position and a
+  minutes-away estimate (reporter_position), under the same limits and gone at ARRIVED. No name, phone or
+  history is added. Staff get the coordinates on /ws/incidents.
 """
 import logging
 import math
@@ -86,6 +89,31 @@ def position_summary(incident, guardian, stage) -> dict:
         return {"distance_km": round(round(km / DISTANCE_STEP_KM) * DISTANCE_STEP_KM, 2), "position_age_s": age}
     except Exception:
         logger.exception("position summary failed")
+        return none
+
+
+def reporter_position(incident, guardian, stage) -> dict:
+    """The accepted guardian's current position for the incident's own reporter, or nothing.
+
+    Same limits as position_summary (IN_PROGRESS, not ARRIVED, position fresh) and only at stage ACCEPTED.
+    The caller decides who the reporter is; this function does not check that. minutes_away is the
+    straight-line distance at the assumed speed, rounded up (there is no routing engine).
+    """
+    none = {"latitude": None, "longitude": None, "minutes_away": None}
+    try:
+        if stage != "ACCEPTED":
+            return none
+        if position_summary(incident, guardian, stage)["distance_km"] is None:
+            return none
+        d_m = distance_m(guardian.current_lat, guardian.current_lng, incident.latitude, incident.longitude)
+        minutes = max(1, int(math.ceil(d_m / ASSUMED_SPEED_M_PER_S / 60.0)))
+        return {
+            "latitude": round(guardian.current_lat, 5),
+            "longitude": round(guardian.current_lng, 5),
+            "minutes_away": minutes,
+        }
+    except Exception:
+        logger.exception("reporter position failed")
         return none
 
 
