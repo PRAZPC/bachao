@@ -301,6 +301,21 @@ async def approve_guardian_from_dashboard(
         raise HTTPException(status_code=404, detail="Guardian not found")
     return RedirectResponse("/api/backend-dashboard/users", status_code=303)
 
+@router.get("/backend-dashboard/user-photo/{user_id}/{kind}")
+async def get_user_photo(
+    user_id: int,
+    kind: str,
+    db: Session = Depends(get_db),
+    staff = Depends(require_staff)
+):
+    """A citizen's profile photo or citizenship image (admin only)"""
+    import api.user as user_api
+    require_admin(staff)
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Photo not found")
+    return user_api.user_photo_response(user, kind)
+
 @router.get("/backend-dashboard/users", response_class=HTMLResponse)
 async def get_backend_users(
     request: Request,
@@ -326,7 +341,14 @@ async def get_backend_users(
             "phone_number": user.phone_number,
             "role": user.role.value if user.role else "user",
             "created_at": user.created_at.isoformat() if user.created_at else None,
-            "is_active": True  # Assuming all users are active
+            "is_active": True,  # Assuming all users are active
+            "has_photo": bool(user.user_photo_path),
+            "has_front": bool(user.citizenship_front_path),
+            "has_back": bool(user.citizenship_back_path),
+            "emergency_contact": ", ".join(
+                p for p in [user.emergency_contact_name, user.emergency_contact_phone] if p
+            ),
+            "blood_group": user.blood_group or "",
         }
         users_data.append(user_dict)
         
