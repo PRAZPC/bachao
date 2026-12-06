@@ -58,6 +58,9 @@ import {
 import IncidentMap from '../../components/IncidentMap';
 import {
   reporterPins,
+  reporterRoute,
+  reporterNote,
+  routeSummary,
   reporterStep,
   reporterStepLabel,
   minutesAwayText,
@@ -418,8 +421,8 @@ const sendViaSms = async () => {
         ? `The guardian estimated about ${guardianNow.estimated_arrival_min} min.`
         : '';
     const detailLines = [
-      onTheWay ? minutesAwayText(guardianNow ? guardianNow.minutes_away : null) : '',
-      onTheWay ? describeGuardianDistance(guardianNow).trim() : '',
+      onTheWay ? (routeSummary(alertStatus) || minutesAwayText(guardianNow ? guardianNow.minutes_away : null)) : '',
+      onTheWay && !routeSummary(alertStatus) ? describeGuardianDistance(guardianNow).trim() : '',
       step === 'accepted' || onTheWay ? arrival : '',
       step === 'sent' && statusView ? statusView.text : '',
       locationLine(alertStatus),
@@ -434,13 +437,13 @@ const sendViaSms = async () => {
         <ScrollView contentContainerStyle={styles.liveContent} showsVerticalScrollIndicator={false}>
           <Text style={styles.liveTitle}>{reporterStepLabel(step)}</Text>
           <Text style={styles.liveSub}>{kindText} - reference {sendStatus.reference}</Text>
-          {pins.length > 0 && <IncidentMap pins={pins} height={320} />}
+          {pins.length > 0 && <IncidentMap pins={pins} height={320} route={reporterRoute(alertStatus)} />}
           {detailLines.map((line, index) => (
             <Text key={index} style={styles.liveDetail}>{line}</Text>
           ))}
           {onTheWay && (
             <Text style={styles.liveNote}>
-              Minutes away is a straight-line estimate, not a driving route. The guardian position updates about every 10 seconds.
+              {reporterNote(alertStatus)}
             </Text>
           )}
           <TouchableOpacity
