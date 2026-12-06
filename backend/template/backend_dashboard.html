@@ -229,6 +229,7 @@
                             <div>
                                 <p class="text-3xl font-bold text-gray-900">{% if avg_response_time is not none %}{{ "%.1f"|format(avg_response_time) }}<span class="text-lg">min</span>{% else %}<span class="text-lg">No accepted alerts yet</span>{% endif %}</p>
                                 <p class="text-sm text-gray-600 mt-1">Alert created to guardian accepted ({{ accepted_alert_count }} alerts)</p>
+                                <p class="text-sm text-gray-600 mt-1">{% if avg_arrival_time is not none %}Alert created to guardian arrived: {{ "%.1f"|format(avg_arrival_time) }} min ({{ arrived_alert_count }} alerts){% else %}No arrivals yet{% endif %}</p>
                             </div>
                         </div>
                     </div>
@@ -283,16 +284,18 @@
                                             <td class="py-4 px-4">
                                                 <div class="flex items-center">
                                                     <div class="w-8 h-8 rounded-lg 
-                                                        {% if incident.type.value == 'MEDICAL' %}bg-red-100 
-                                                        {% elif incident.type.value == 'POLICE' %}bg-blue-100
-                                                        {% elif incident.type.value == 'FIRE' %}bg-orange-100
-                                                        {% elif incident.type.value == 'SAFETY' %}bg-pink-100
+                                                        {% if incident.type.value == 'Medical' %}bg-red-100
+                                                        {% elif incident.type.value == 'Police' %}bg-blue-100
+                                                        {% elif incident.type.value == 'Fire' %}bg-orange-100
+                                                        {% elif incident.type.value == 'Accident' %}bg-amber-100
+                                                        {% elif incident.type.value == 'General' %}bg-pink-100
                                                         {% else %}bg-green-100{% endif %} flex items-center justify-center mr-3">
                                                         <i class="
-                                                            {% if incident.type.value == 'MEDICAL' %}fas fa-ambulance text-red-600
-                                                            {% elif incident.type.value == 'POLICE' %}fas fa-shield-alt text-blue-600
-                                                            {% elif incident.type.value == 'FIRE' %}fas fa-fire text-orange-600
-                                                            {% elif incident.type.value == 'SAFETY' %}fas fa-user-shield text-pink-600
+                                                            {% if incident.type.value == 'Medical' %}fas fa-ambulance text-red-600
+                                                            {% elif incident.type.value == 'Police' %}fas fa-shield-alt text-blue-600
+                                                            {% elif incident.type.value == 'Fire' %}fas fa-fire text-orange-600
+                                                            {% elif incident.type.value == 'Accident' %}fas fa-car text-amber-600
+                                                            {% elif incident.type.value == 'General' %}fas fa-user-shield text-pink-600
                                                             {% else %}fas fa-water text-green-600{% endif %} text-sm"></i>
                                                     </div>
                                                     <div>
@@ -378,90 +381,23 @@
                         <h3 class="text-lg font-semibold text-gray-900 mb-5">Emergency Distribution</h3>
 
                         <div class="space-y-4">
-                            <!-- Medical -->
-                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200 hover:bg-gray-50">
+                            {% for row in type_rows %}
+                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200 hover:bg-gray-50" data-incident-type="{{ row.name }}" data-count="{{ row.total }}">
                                 <div class="flex items-center">
-                                    <div class="w-10 h-10 rounded-lg bg-red-100 flex items-center justify-center mr-3">
-                                        <i class="fas fa-ambulance text-red-600"></i>
+                                    <div class="w-10 h-10 rounded-lg bg-{{ row.color }}-100 flex items-center justify-center mr-3">
+                                        <i class="fas {{ row.icon }} text-{{ row.color }}-600"></i>
                                     </div>
                                     <div>
-                                        <p class="text-sm font-medium text-gray-900">Medical</p>
-                                        <p class="text-xs text-gray-600">Accidents, Injuries</p>
+                                        <p class="text-sm font-medium text-gray-900">{{ row.name }}</p>
+                                        <p class="text-xs text-gray-600">{{ row.hint }}</p>
                                     </div>
                                 </div>
                                 <div class="text-right">
-                                    <p class="text-lg font-bold text-gray-900">42%</p>
-                                    <p class="text-xs text-gray-600">{{ (system_stats.total_reports * 0.42)|int }} reports</p>
+                                    <p class="text-lg font-bold text-gray-900">{{ row.percent }}%</p>
+                                    <p class="text-xs text-gray-600">{{ row.total }} {{ 'report' if row.total == 1 else 'reports' }}</p>
                                 </div>
                             </div>
-
-                            <!-- Police -->
-                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200 hover:bg-gray-50">
-                                <div class="flex items-center">
-                                    <div class="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center mr-3">
-                                        <i class="fas fa-shield-alt text-blue-600"></i>
-                                    </div>
-                                    <div>
-                                        <p class="text-sm font-medium text-gray-900">Police</p>
-                                        <p class="text-xs text-gray-600">Security, Theft</p>
-                                    </div>
-                                </div>
-                                <div class="text-right">
-                                    <p class="text-lg font-bold text-gray-900">28%</p>
-                                    <p class="text-xs text-gray-600">{{ (system_stats.total_reports * 0.28)|int }} reports</p>
-                                </div>
-                            </div>
-
-                            <!-- Fire -->
-                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200 hover:bg-gray-50">
-                                <div class="flex items-center">
-                                    <div class="w-10 h-10 rounded-lg bg-orange-100 flex items-center justify-center mr-3">
-                                        <i class="fas fa-fire text-orange-600"></i>
-                                    </div>
-                                    <div>
-                                        <p class="text-sm font-medium text-gray-900">Fire</p>
-                                        <p class="text-xs text-gray-600">Rescue, Outbreaks</p>
-                                    </div>
-                                </div>
-                                <div class="text-right">
-                                    <p class="text-lg font-bold text-gray-900">15%</p>
-                                    <p class="text-xs text-gray-600">{{ (system_stats.total_reports * 0.15)|int }} reports</p>
-                                </div>
-                            </div>
-
-                            <!-- Safety -->
-                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200 hover:bg-gray-50">
-                                <div class="flex items-center">
-                                    <div class="w-10 h-10 rounded-lg bg-pink-100 flex items-center justify-center mr-3">
-                                        <i class="fas fa-user-shield text-pink-600"></i>
-                                    </div>
-                                    <div>
-                                        <p class="text-sm font-medium text-gray-900">Safety</p>
-                                        <p class="text-xs text-gray-600">Harassment, Violence</p>
-                                    </div>
-                                </div>
-                                <div class="text-right">
-                                    <p class="text-lg font-bold text-gray-900">8%</p>
-                                    <p class="text-xs text-gray-600">{{ (system_stats.total_reports * 0.08)|int }} reports</p>
-                                </div>
-                            </div>
-
-                            <!-- Disaster -->
-                            <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200 hover:bg-gray-50">
-                                <div class="flex items-center">
-                                    <div class="w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center mr-3">
-                                        <i class="fas fa-water text-green-600"></i>
-                                    </div>
-                                    <div>
-                                        <p class="text-sm font-medium text-gray-900">Disaster</p>
-                                        <p class="text-xs text-gray-600">Floods, Earthquakes</p>
-                                    </div>
-                                </div>
-                                <div class="text-right">
-                                    <p class="text-lg font-bold text-gray-900">7%</p>
-                                    <p class="text-xs text-gray-600">{{ (system_stats.total_reports * 0.07)|int }} reports</p>
-                                </div>
-                            </div>
+                            {% endfor %}
                         </div>
 
                         <div class="mt-6 pt-5 border-t border-gray-200">
@@ -517,33 +453,35 @@
                         <h3 class="text-lg font-semibold text-gray-900 mb-5">Quick Actions</h3>
 
                         <div class="grid grid-cols-2 gap-3">
-                            <button class="flex flex-col items-center justify-center p-4 rounded-lg border border-gray-200 hover:bg-gray-50">
+                            <a href="/api/backend-dashboard/incoming-reports" class="flex flex-col items-center justify-center p-4 rounded-lg border border-gray-200 hover:bg-gray-50">
                                 <div class="w-12 h-12 rounded-lg bg-blue-100 flex items-center justify-center mb-2">
-                                    <i class="fas fa-broadcast-tower text-blue-600"></i>
+                                    <i class="fas fa-inbox text-blue-600"></i>
                                 </div>
-                                <span class="text-sm font-medium text-gray-900">Broadcast</span>
-                            </button>
+                                <span class="text-sm font-medium text-gray-900">Incoming reports</span>
+                            </a>
 
-                            <button class="flex flex-col items-center justify-center p-4 rounded-lg border border-gray-200 hover:bg-gray-50">
-                                <div class="w-12 h-12 rounded-lg bg-red-100 flex items-center justify-center mb-2">
-                                    <i class="fas fa-map-marked-alt text-red-600"></i>
-                                </div>
-                                <span class="text-sm font-medium text-gray-900">Live Map</span>
-                            </button>
-
-                            <button class="flex flex-col items-center justify-center p-4 rounded-lg border border-gray-200 hover:bg-gray-50">
+                            <a href="/api/backend-dashboard/users" class="flex flex-col items-center justify-center p-4 rounded-lg border border-gray-200 hover:bg-gray-50">
                                 <div class="w-12 h-12 rounded-lg bg-green-100 flex items-center justify-center mb-2">
-                                    <i class="fas fa-file-export text-green-600"></i>
+                                    <i class="fas fa-users text-green-600"></i>
                                 </div>
-                                <span class="text-sm font-medium text-gray-900">Export Data</span>
+                                <span class="text-sm font-medium text-gray-900">Users</span>
+                            </a>
+
+                            <button type="button" onclick="window.location.reload()" class="flex flex-col items-center justify-center p-4 rounded-lg border border-gray-200 hover:bg-gray-50">
+                                <div class="w-12 h-12 rounded-lg bg-purple-100 flex items-center justify-center mb-2">
+                                    <i class="fas fa-sync-alt text-purple-600"></i>
+                                </div>
+                                <span class="text-sm font-medium text-gray-900">Refresh</span>
                             </button>
 
-                            <button class="flex flex-col items-center justify-center p-4 rounded-lg border border-gray-200 hover:bg-gray-50">
-                                <div class="w-12 h-12 rounded-lg bg-purple-100 flex items-center justify-center mb-2">
-                                    <i class="fas fa-cogs text-purple-600"></i>
-                                </div>
-                                <span class="text-sm font-medium text-gray-900">Settings</span>
-                            </button>
+                            <form method="post" action="/api/staff/logout" class="contents">
+                                <button type="submit" class="flex flex-col items-center justify-center p-4 rounded-lg border border-gray-200 hover:bg-gray-50">
+                                    <div class="w-12 h-12 rounded-lg bg-red-100 flex items-center justify-center mb-2">
+                                        <i class="fas fa-sign-out-alt text-red-600"></i>
+                                    </div>
+                                    <span class="text-sm font-medium text-gray-900">Sign out</span>
+                                </button>
+                            </form>
                         </div>
                     </div>
 
