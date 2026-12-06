@@ -1,6 +1,8 @@
 // frontend/app/expo-apps/app/services/locationService.ts
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
+import { coordinatesText, fetchPlaceNameWeb } from './placeName';
 
 export interface CachedLocation {
   latitude: number;
@@ -117,21 +119,15 @@ export class LocationService {
         timeInterval: 10000,
       });
 
-      // Reverse geocode to get address
-      const addresses = await Location.reverseGeocodeAsync({
-        latitude: location.coords.latitude,
-        longitude: location.coords.longitude,
-      });
-
-      const address = addresses[0];
-      const readableAddress = this.formatAddress(address);
+      // The place name is separate from the position: a failed lookup never loses the position.
+      const place = await this.lookupPlace(location.coords.latitude, location.coords.longitude);
 
       return {
         latitude: location.coords.latitude,
         longitude: location.coords.longitude,
-        address: readableAddress,
-        city: address?.city || 'Kathmandu',
-        area: address?.district || address?.subregion || 'Unknown Area',
+        address: place.address,
+        city: place.city,
+        area: place.area,
         timestamp: Date.now(),
         accuracy: location.coords.accuracy || 50,
       };
@@ -139,6 +135,34 @@ export class LocationService {
       console.error('Error getting fresh location:', error);
       return null;
     }
+  }
+
+  /**
+   * A readable place name for a position. Never throws. Web: Nominatim. Phone: the device geocoder.
+   * With no name the address is the coordinates.
+   */
+  private static async lookupPlace(
+    lat: number,
+    lng: number,
+  ): Promise<{ address: string; city: string; area: string }> {
+    try {
+      if (Platform.OS === 'web') {
+        const web = await fetchPlaceNameWeb(lat, lng);
+        if (web) return web;
+      } else {
+        const addresses = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+        const a = addresses && addresses.length > 0 ? addresses[0] : null;
+        if (a) {
+          const text = this.formatAddress(a);
+          if (text !== 'Location Unknown') {
+            return { address: text, city: a.city || '', area: a.district || a.subregion || 'Unknown Area' };
+          }
+        }
+      }
+    } catch (error) {
+      console.log('Place name lookup failed:', error);
+    }
+    return { address: coordinatesText(lat, lng), city: '', area: 'Unknown Area' };
   }
 
   /**

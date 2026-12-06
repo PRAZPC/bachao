@@ -28,7 +28,8 @@ import {
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../config/colors';
-import OpenStreetMap from '../../components/OpenStreetMap';
+import IncidentMap from '../../components/IncidentMap';
+import type { MapPin } from '../services/mapHtml';
 import { LocationService } from '../services/locationService';
 import {
   EMERGENCY_TYPES,
@@ -115,7 +116,20 @@ const CombinedHomeScreen = () => {
   const [isExpanded, setIsExpanded] = useState(true);
   const [mapZoom, setMapZoom] = useState(14);
   const [currentAddress, setCurrentAddress] = useState('Kathmandu, Nepal');
-  const [tileLayer, setTileLayer] = useState<'osm' | 'cartodb' | 'cyclosm' | 'hot' | 'wikimedia'>('cartodb');
+  // The blue dot shows only a real position, never the Kathmandu default.
+  const [userPoint, setUserPoint] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [locateToken, setLocateToken] = useState(0);
+  const markUserPoint = (loc: { latitude: number; longitude: number }) => {
+    const d = LocationService.getDefaultLocation();
+    setUserPoint(
+      loc.latitude === d.latitude && loc.longitude === d.longitude
+        ? null
+        : { latitude: loc.latitude, longitude: loc.longitude },
+    );
+  };
+  const mePins: MapPin[] = userPoint
+    ? [{ id: 'me', kind: 'me', lat: userPoint.latitude, lng: userPoint.longitude, title: 'You' }]
+    : [];
   const [isLoadingLocation, setIsLoadingLocation] = useState(true);
   const [lastUpdated, setLastUpdated] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -212,6 +226,7 @@ const CombinedHomeScreen = () => {
         longitude: location.longitude
       });
       setCurrentAddress(location.address || 'Your Location');
+      markUserPoint(location);
       updateLastUpdatedText(location.timestamp);
       
     } catch (error) {
@@ -256,6 +271,8 @@ const CombinedHomeScreen = () => {
         longitude: freshLocation.longitude
       });
       setCurrentAddress(freshLocation.address || 'Location updated');
+      markUserPoint(freshLocation);
+      setLocateToken((t) => t + 1);
       setMapZoom(16);
       updateLastUpdatedText(freshLocation.timestamp);
     } catch (error) {
@@ -357,21 +374,6 @@ const CombinedHomeScreen = () => {
     router.push('/(offline)/services');
   };
 
-  const handleMapReady = () => {
-    console.log('Map is ready');
-  };
-
-  const handleMapClick = (data: { latitude: number; longitude: number }) => {
-  };
-
-  const toggleTileLayer = () => {
-    const layers: Array<'osm' | 'cartodb' | 'cyclosm' | 'hot' | 'wikimedia'> = 
-      ['osm', 'cartodb', 'cyclosm', 'hot', 'wikimedia'];
-    const currentIndex = layers.indexOf(tileLayer);
-    const nextIndex = (currentIndex + 1) % layers.length;
-    setTileLayer(layers[nextIndex]);
-  };
-
   const handleSearchFocus = () => {
     setShowSearchModal(true);
     setTimeout(() => {
@@ -439,16 +441,12 @@ const CombinedHomeScreen = () => {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
       
-      {/* OpenStreetMap Container */}
+      {/* Map Container */}
       <View style={styles.mapContainer}>
-        <OpenStreetMap
-          latitude={userLocation.latitude}
-          longitude={userLocation.longitude}
-          zoom={mapZoom}
-          showUserLocation={true}
-          onMapReady={handleMapReady}
-          onMapClick={handleMapClick}
-          showZoomControls={false}
+        <IncidentMap
+          fill
+          pins={mePins}
+          view={{ lat: userLocation.latitude, lng: userLocation.longitude, zoom: mapZoom, token: locateToken }}
         />
         
         {/* Top Floating UI - Search Bar and Status */}
@@ -498,16 +496,6 @@ const CombinedHomeScreen = () => {
           >
             <MaterialIcons
               name="remove"
-              size={wp('5%')}
-              color={Colors.textPrimary}
-            />
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={styles.mapControlButton} 
-            onPress={toggleTileLayer}
-          >
-            <MaterialIcons
-              name="layers"
               size={wp('5%')}
               color={Colors.textPrimary}
             />
