@@ -145,6 +145,7 @@ export interface SOSStatusGuardian {
     latitude?: number | null; // only for the incident's own reporter, only while the guardian is on the way
     longitude?: number | null;
     minutes_away?: number | null; // straight-line distance at an assumed speed, not a route
+    route?: { points: [number, number][]; distance_m: number; minutes: number } | null; // road path, only for the incident's own reporter while the guardian is on the way
 }
 
 export interface SOSStatusResponse {

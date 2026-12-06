@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { buildMapHtml, cleanPins, cleanView, pinsUpdateScript, viewUpdateScript } from '../app/services/mapHtml';
+import { buildMapHtml, cleanPins, cleanRoute, cleanView, pinsUpdateScript, routeUpdateScript, viewUpdateScript } from '../app/services/mapHtml';
 import type { MapPin, MapView } from '../app/services/mapHtml';
 
 interface IncidentMapProps {
@@ -11,18 +11,20 @@ interface IncidentMapProps {
   height?: number;
   view?: MapView | null; // when given, the map is centred there at that zoom and follows changes
   fill?: boolean; // fill the parent instead of using a fixed height
+  route?: [number, number][] | null; // road path to draw as a line
 }
 
-export default function IncidentMap({ pins, height = 220, view = null, fill = false }: IncidentMapProps) {
+export default function IncidentMap({ pins, height = 220, view = null, fill = false, route = null }: IncidentMapProps) {
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<any>(null);
-  const latest = useRef({ pins, view });
-  latest.current = { pins, view };
+  const latest = useRef({ pins, view, route });
+  latest.current = { pins, view, route };
   // Built once from the first pins and view; later changes are pushed into the running page.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const html = useMemo(() => buildMapHtml(pins, view), []);
   const key = JSON.stringify(cleanPins(pins));
   const viewKey = JSON.stringify(view);
+  const routeKey = JSON.stringify(cleanRoute(route));
 
   // When the page has finished loading, give it the newest pins and view (they may have changed while it loaded).
   const pushLatest = () => {
@@ -33,11 +35,12 @@ export default function IncidentMap({ pins, height = 220, view = null, fill = fa
         const w = frameRef.current ? frameRef.current.contentWindow : null;
         if (w && typeof w.__setPins === 'function') w.__setPins(cleanPins(current.pins));
         if (w && cv && typeof w.__setView === 'function') w.__setView(cv.lat, cv.lng, cv.zoom);
+        if (w && typeof w.__setRoute === 'function') w.__setRoute(cleanRoute(current.route));
       } catch {
         // the page is not ready; it holds the first pins
       }
     } else if (webRef.current) {
-      webRef.current.injectJavaScript(pinsUpdateScript(current.pins) + (cv ? viewUpdateScript(cv) : ''));
+      webRef.current.injectJavaScript(pinsUpdateScript(current.pins) + (cv ? viewUpdateScript(cv) : '') + routeUpdateScript(current.route));
     }
   };
 
@@ -70,6 +73,20 @@ export default function IncidentMap({ pins, height = 220, view = null, fill = fa
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      try {
+        const w = frameRef.current ? frameRef.current.contentWindow : null;
+        if (w && typeof w.__setRoute === 'function') w.__setRoute(cleanRoute(route));
+      } catch {
+        // the page is not ready yet; pushLatest runs when it loads
+      }
+    } else if (webRef.current) {
+      webRef.current.injectJavaScript(routeUpdateScript(route));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey]);
 
   return (
     <View style={[styles.box, fill ? styles.fill : { height }]}>
