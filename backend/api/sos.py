@@ -11,10 +11,10 @@ from model.database_models import User, UserRole, IncidentType, GuardianResponse
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
-from services.guardian_tracking import position_summary
-from core.location_confidence import assess_location
+from services.guardian_tracking import position_summary, reporter_position
+from core.location_confidence import assess_location, location_fields
 from services.organization_alerts import notify_organizations
-from services.severity import score_and_escalate
+from services.severity import score_and_escalate, severity_fields
 from services.sub_types import normalize_sub_type
 
 router = APIRouter()
@@ -143,7 +143,7 @@ def create_sos(
     }
 
 
-def _guardian_summary(incident, db):
+def _guardian_summary(incident, db, share_position=False):
     """The guardian who took the alert: name, type, latest stage and the arrival estimate they gave."""
     guardian = incident.assigned_guardian
     if guardian is None:
@@ -158,12 +158,15 @@ def _guardian_summary(incident, db):
         .all()
     )
     accepted = next((r for r in responses if r.response_type == "ACCEPTED"), None)
+    stage = responses[0].response_type if responses else None
     return {
         "name": guardian.user.name if guardian.user else None,
         "certificate_type": guardian.certificate_type,
         "stage": responses[0].response_type if responses else None,
         "estimated_arrival_min": accepted.estimated_arrival if accepted else None,
-        **position_summary(incident, guardian, responses[0].response_type if responses else None),
+        **position_summary(incident, guardian, stage),
+        # Only the incident's own reporter gets the guardian's position (see reporter_position).
+        **(reporter_position(incident, guardian, stage) if share_position else {"latitude": None, "longitude": None, "minutes_away": None}),
     }
 
 
@@ -185,5 +188,9 @@ def get_sos_status(
         "status": incident.status.value,
         "created_at": incident.created_at.isoformat() if incident.created_at else None,
         "updated_at": incident.updated_at.isoformat() if incident.updated_at else None,
-        "guardian": _guardian_summary(incident, db),
+        "latitude": incident.latitude if is_creator else None,
+        "longitude": incident.longitude if is_creator else None,
+        **location_fields(incident),
+        "severity_level": severity_fields(incident)["severity_level"],
+        "guardian": _guardian_summary(incident, db, share_position=is_creator),
     }
