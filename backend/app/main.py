@@ -38,7 +38,7 @@ def startup_event():
     print("   - Request ID tracking")
     print("   - Performance timing")
     print("   - Request logging")
-    print("   - Rate limiting (60/min, 1000/hour)")
+    print("   - Rate limiting (60/min, 1000/hour; SMS gateway route 600/min, 10000/hour)")
     print("   - Error handling")
     print("   - API versioning (v1)")
     print("   - Request validation & security")
