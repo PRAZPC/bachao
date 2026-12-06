@@ -1,33 +1,58 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  StatusBar,
-  SafeAreaView,
-  ScrollView,
-  Image,
-  Alert,
-  ActivityIndicator,
-} from 'react-native';
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from 'react-native-responsive-screen';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { ArrowRight, Check, Contact, Info, Plus, Stethoscope, UserRound } from 'lucide-react-native';
+import { Button, Card, ProgressBars, StatusChip } from '../../components/ui';
+import type { IconComponent } from '../../components/ui';
+import { colors, fonts, radius, typography } from '../config/theme';
 import RegistrationDraft from '../services/registrationDraft';
+
+type DocKey = 'citizenshipFront' | 'citizenshipBack' | 'photo' | 'license';
 
 const CITIZENSHIP_SIDES = [
   { key: 'citizenshipFront', title: 'Citizenship Card - Front', subtitle: 'Front side (required)' },
   { key: 'citizenshipBack', title: 'Citizenship Card - Back', subtitle: 'Back side (required)' },
 ] as const;
 
+function UploadRow({
+  icon: Icon,
+  title,
+  subtitle,
+  uri,
+  onPress,
+}: {
+  icon: IconComponent;
+  title: string;
+  subtitle: string;
+  uri: string | null;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${uri ? 'Added, tap to replace' : 'Tap to add'}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, !uri && styles.rowEmpty, pressed && styles.rowPressed]}
+    >
+      {uri ? (
+        <Image source={{ uri }} style={styles.thumb} />
+      ) : (
+        <View style={styles.thumbEmpty}>
+          <Icon size={20} color={colors.text2} strokeWidth={1.75} />
+        </View>
+      )}
+      <View style={styles.rowText}>
+        <Text style={styles.rowTitle}>{title}</Text>
+        <Text style={styles.rowSubtitle}>{subtitle}</Text>
+      </View>
+      {uri ? <StatusChip label="Added" tone="ok" icon={Check} /> : <Plus size={20} color={colors.text2} strokeWidth={1.75} />}
+    </Pressable>
+  );
+}
+
 const DocumentUploadScreen = () => {
   const router = useRouter();
-  const { session_id } = useLocalSearchParams<{ session_id: string }>();
 
   const [documents, setDocuments] = useState({
     citizenshipFront: null as string | null,
@@ -35,9 +60,9 @@ const DocumentUploadScreen = () => {
     photo: null as string | null,
     license: null as string | null,
   });
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
 
-  const pickDocument = async (type: 'citizenshipFront' | 'citizenshipBack' | 'photo' | 'license') => {
+  const pickDocument = async (type: DocKey) => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: 'images',
@@ -47,7 +72,7 @@ const DocumentUploadScreen = () => {
       });
 
       if (!result.canceled) {
-        setDocuments(prev => ({
+        setDocuments((prev) => ({
           ...prev,
           [type]: result.assets[0].uri,
         }));
@@ -68,479 +93,122 @@ const DocumentUploadScreen = () => {
 
   const handleSkip = () => {
     // Skip document upload and go to home
-    Alert.alert(
-      'Skip Document Upload',
-      'You can upload documents later from your profile settings.',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Skip',
-          onPress: () => router.replace('/(online)/home'),
-        },
-      ]
-    );
+    Alert.alert('Skip Document Upload', 'You can upload documents later from your profile settings.', [
+      {
+        text: 'Cancel',
+        style: 'cancel',
+      },
+      {
+        text: 'Skip',
+        onPress: () => router.replace('/(online)/home'),
+      },
+    ]);
   };
 
   const isContinueDisabled = !documents.citizenshipFront || !documents.citizenshipBack || !documents.photo || loading;
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
 
-      {/* Status Bar Spacer */}
-      <View style={styles.statusBarSpacer} />
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <View style={styles.content}>
+          <ProgressBars step={1} />
 
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.progressIndicator}>
-          <View style={styles.progressActive} />
-          <View style={styles.progressInactive} />
-          <View style={styles.progressInactive} />
-        </View>
+          <Text style={styles.title}>Submit documents</Text>
+          <Text style={styles.subtitle}>Upload required documents for verification</Text>
 
-        <Text style={styles.title}>Submit documents</Text>
-        <Text style={styles.subtitle}>
-          Upload required documents for verification
-        </Text>
-      </View>
-
-      {/* Scrollable Content */}
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Document Cards */}
-        <View style={styles.documentsContainer}>
-          {/* Citizenship card: one slot for each side */}
-          {CITIZENSHIP_SIDES.map(side => (
-            <View key={side.key} style={styles.documentCard}>
-              <View style={styles.documentHeader}>
-                <View style={styles.iconContainer}>
-                  <MaterialIcons
-                    name="badge"
-                    size={wp('6%')}
-                    color="#141414"
-                  />
-                </View>
-                <View style={styles.documentInfo}>
-                  <Text style={styles.documentTitle}>
-                    {side.title}
-                  </Text>
-                  <Text style={styles.documentSubtitle}>
-                    {side.subtitle}
-                  </Text>
-                </View>
-                {documents[side.key] && (
-                  <View style={styles.checkmark}>
-                    <MaterialIcons
-                      name="check"
-                      size={wp('4%')}
-                      color="#FFFFFF"
-                    />
-                  </View>
-                )}
-              </View>
-
-              <TouchableOpacity
-                style={styles.uploadButton}
+          <View style={styles.list}>
+            {CITIZENSHIP_SIDES.map((side) => (
+              <UploadRow
+                key={side.key}
+                icon={Contact}
+                title={side.title}
+                subtitle={side.subtitle}
+                uri={documents[side.key]}
                 onPress={() => pickDocument(side.key)}
-                activeOpacity={0.7}
-              >
-                {documents[side.key] ? (
-                  <Image
-                    source={{ uri: documents[side.key] as string }}
-                    style={styles.previewImage}
-                  />
-                ) : (
-                  <>
-                    <MaterialIcons
-                      name="cloud-upload"
-                      size={wp('12%')}
-                      color="#D1D5DB"
-                    />
-                    <Text style={styles.uploadText}>
-                      Tap to upload image
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-          ))}
-
-          {/* Profile Photo */}
-          <View style={styles.documentCard}>
-            <View style={styles.documentHeader}>
-              <View style={styles.iconContainer}>
-                <MaterialIcons
-                  name="face"
-                  size={wp('6%')}
-                  color="#141414"
-                />
-              </View>
-              <View style={styles.documentInfo}>
-                <Text style={styles.documentTitle}>
-                  Profile Photo
-                </Text>
-                <Text style={styles.documentSubtitle}>
-                  Clear front-facing photo (required)
-                </Text>
-              </View>
-              {documents.photo && (
-                <View style={styles.checkmark}>
-                  <MaterialIcons
-                    name="check"
-                    size={wp('4%')}
-                    color="#FFFFFF"
-                  />
-                </View>
-              )}
-            </View>
-
-            <TouchableOpacity
-              style={styles.uploadButton}
+              />
+            ))}
+            <UploadRow
+              icon={UserRound}
+              title="Profile Photo"
+              subtitle="Clear front-facing photo (required)"
+              uri={documents.photo}
               onPress={() => pickDocument('photo')}
-              activeOpacity={0.7}
-            >
-              {documents.photo ? (
-                <Image
-                  source={{ uri: documents.photo }}
-                  style={styles.previewImage}
-                />
-              ) : (
-                <>
-                  <MaterialIcons
-                    name="add-a-photo"
-                    size={wp('12%')}
-                    color="#D1D5DB"
-                  />
-                  <Text style={styles.uploadText}>
-                    Tap to take/upload photo
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-
-          {/* Professional License */}
-          <View style={styles.documentCard}>
-            <View style={styles.documentHeader}>
-              <View style={styles.iconContainer}>
-                <MaterialIcons
-                  name="medical-services"
-                  size={wp('6%')}
-                  color="#141414"
-                />
-              </View>
-              <View style={styles.documentInfo}>
-                <Text style={styles.documentTitle}>
-                  Professional License
-                </Text>
-                <Text style={styles.documentSubtitle}>
-                  MBBS, Nursing, etc. (optional)
-                </Text>
-              </View>
-              {documents.license && (
-                <View style={styles.checkmark}>
-                  <MaterialIcons
-                    name="check"
-                    size={wp('4%')}
-                    color="#FFFFFF"
-                  />
-                </View>
-              )}
-            </View>
-
-            <TouchableOpacity
-              style={styles.uploadButton}
+            />
+            <UploadRow
+              icon={Stethoscope}
+              title="Professional License"
+              subtitle="MBBS, Nursing, etc. (optional)"
+              uri={documents.license}
               onPress={() => pickDocument('license')}
-              activeOpacity={0.7}
-            >
-              {documents.license ? (
-                <Image
-                  source={{ uri: documents.license }}
-                  style={styles.previewImage}
-                />
-              ) : (
-                <>
-                  <MaterialIcons
-                    name="description"
-                    size={wp('12%')}
-                    color="#D1D5DB"
-                  />
-                  <Text style={styles.uploadText}>
-                    Tap to upload document
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
+            />
           </View>
-        </View>
 
-        {/* Guidelines */}
-        <View style={styles.guidelinesContainer}>
-          <MaterialIcons
-            name="warning"
-            size={wp('5%')}
-            color="#DC2626"
-          />
-          <Text style={styles.guidelinesText}>
-            • Ensure documents are clear and legible{'\n'}
-            • File size should be less than 5MB{'\n'}
-            • Accepted formats: JPG, PNG, PDF{'\n'}
-            • Verification may take 24-48 hours
-          </Text>
+          <Card style={styles.guidelines}>
+            <Info size={18} color={colors.text3} strokeWidth={1.75} />
+            <Text style={styles.guidelinesText}>
+              {'• Ensure documents are clear and legible\n• File size should be less than 5MB\n• Accepted formats: JPG, PNG, PDF\n• Verification may take 24-48 hours'}
+            </Text>
+          </Card>
         </View>
       </ScrollView>
 
-      {/* Sticky Bottom Action Area */}
-      <View style={styles.bottomActionArea}>
-        {/* Continue Button */}
-        <TouchableOpacity
-          style={[
-            styles.continueButton,
-            isContinueDisabled && styles.continueButtonDisabled,
-          ]}
-          onPress={handleContinue}
-          disabled={isContinueDisabled}
-          activeOpacity={0.95}
-        >
-          {loading ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <>
-              <Text style={styles.continueButtonText}>
-                Continue to Profile Setup
-              </Text>
-              <MaterialIcons
-                name="arrow-forward"
-                size={wp('5%')}
-                color="#FFFFFF"
-                style={styles.arrowIcon}
-              />
-            </>
-          )}
-        </TouchableOpacity>
-
-        {/* Skip Button */}
-        <TouchableOpacity
-          style={styles.skipButton}
-          onPress={handleSkip}
-          disabled={loading}
-        >
-          <Text style={styles.skipButtonText}>
-            Skip for now
-          </Text>
-        </TouchableOpacity>
-
-        {/* Home Indicator */}
-
+      <View style={styles.bottom}>
+        <View style={styles.bottomInner}>
+          <Button
+            label={loading ? 'Please wait...' : 'Continue to Profile Setup'}
+            icon={loading ? undefined : ArrowRight}
+            iconPosition="right"
+            disabled={isContinueDisabled}
+            onPress={handleContinue}
+          />
+          <Button label="Skip for now" variant="ghost" disabled={loading} onPress={handleSkip} />
+        </View>
       </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  statusBarSpacer: {
-    height: hp('3%'),
-    backgroundColor: '#FFFFFF',
-  },
-  header: {
-    paddingHorizontal: wp('6%'),
-    paddingBottom: hp('3%'),
-    backgroundColor: '#FFFFFF',
-  },
-  progressIndicator: {
+  container: { flex: 1, backgroundColor: colors.bg },
+  scrollContent: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 190 },
+  content: { width: '100%', maxWidth: 520, alignSelf: 'center' },
+  title: { ...typography.titleLarge, color: colors.text, marginTop: 16 },
+  subtitle: { ...typography.body, color: colors.text2, marginTop: 4 },
+  list: { gap: 8, marginTop: 20 },
+  row: {
     flexDirection: 'row',
-    gap: wp('1%'),
-    marginBottom: hp('3%'),
-  },
-  progressActive: {
-    width: wp('8%'),
-    height: hp('0.5%'),
-    backgroundColor: '#141414',
-    borderRadius: wp('0.5%'),
-  },
-  title: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('8%'),
-    color: '#141414',
-    marginBottom: hp('1%'),
-    lineHeight: hp('4.5%'),
-  },
-  subtitle: {
-    fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('4%'),
-    color: '#6B7280',
-    lineHeight: hp('3%'),
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: wp('6%'),
-    paddingBottom: hp('25%'),
-  },
-  documentsContainer: {
-    gap: hp('3%'),
-    marginBottom: hp('4%'),
-  },
-  documentCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: wp('4%'),
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: '#F3F4F6',
-    padding: wp('4%'),
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.surface1,
   },
-  documentHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: hp('2%'),
-    gap: wp('3%'),
-  },
-  iconContainer: {
-    width: wp('12%'),
-    height: wp('12%'),
-    backgroundColor: '#F7F7F7',
-    borderRadius: wp('3%'),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  documentInfo: {
-    flex: 1,
-  },
-  documentTitle: {
-    fontFamily: 'PublicSans_600SemiBold',
-    fontSize: wp('4.5%'),
-    color: '#141414',
-    marginBottom: hp('0.5%'),
-  },
-  documentSubtitle: {
-    fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('3.5%'),
-    color: '#6B7280',
-  },
-  checkmark: {
-    width: wp('6%'),
-    height: wp('6%'),
-    borderRadius: wp('3%'),
-    backgroundColor: '#141414',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  uploadButton: {
-    height: hp('18%'),
-    backgroundColor: '#F9FAFB',
-    borderRadius: wp('3%'),
-    borderWidth: 2,
-    borderColor: '#E5E7EB',
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  previewImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: wp('2.5%'),
-  },
-  uploadText: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('3.5%'),
-    color: '#9CA3AF',
-    marginTop: hp('1%'),
-  },
-  guidelinesContainer: {
-    flexDirection: 'row',
-    backgroundColor: '#FEF2F2',
-    borderRadius: wp('3%'),
-    padding: wp('4%'),
-    gap: wp('3%'),
-    alignItems: 'flex-start',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-  },
-  guidelinesText: {
-    fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('3.5%'),
-    color: '#DC2626',
-    lineHeight: hp('2.5%'),
-    flex: 1,
-  },
-  bottomActionArea: {
+  rowEmpty: { borderStyle: 'dashed', borderColor: colors.border, backgroundColor: 'transparent' },
+  rowPressed: { backgroundColor: colors.surface2 },
+  thumb: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.surface2 },
+  thumbEmpty: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
+  rowText: { flex: 1, minWidth: 0 },
+  rowTitle: { ...typography.label, color: colors.text },
+  rowSubtitle: { ...typography.caption, color: colors.text2 },
+  guidelines: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', marginTop: 16 },
+  guidelinesText: { ...typography.caption, color: colors.text2, flex: 1, lineHeight: 18 },
+  bottom: {
     position: 'absolute',
-    bottom: 0,
     left: 0,
     right: 0,
-    padding: wp('6%'),
-    paddingBottom: hp('2%'),
-    backgroundColor: '#FFFFFF',
+    bottom: 0,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 20,
+    backgroundColor: colors.bg,
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
+    borderTopColor: colors.borderSubtle,
   },
-  continueButton: {
-    width: '100%',
-    height: hp('7%'),
-    backgroundColor: '#141414',
-    borderRadius: wp('3.5%'),
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#141414',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 5,
-    marginBottom: hp('2%'),
-  },
-  continueButtonDisabled: {
-    backgroundColor: '#9CA3AF',
-    opacity: 0.7,
-  },
-  continueButtonText: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('4.5%'),
-    color: '#FFFFFF',
-  },
-  arrowIcon: {
-    marginLeft: wp('2%'),
-  },
-  skipButton: {
-    width: '100%',
-    height: hp('7%'),
-    backgroundColor: 'transparent',
-    borderRadius: wp('3.5%'),
-    borderWidth: 2,
-    borderColor: '#E5E7EB',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  skipButtonText: {
-    fontFamily: 'PublicSans_600SemiBold',
-    fontSize: wp('4.5%'),
-    color: '#6B7280',
-  },
-  homeIndicator: {
-    width: wp('32%'),
-    height: hp('0.4%'),
-    backgroundColor: '#E5E7EB',
-    borderRadius: wp('0.2%'),
-    alignSelf: 'center',
-    marginTop: hp('2%'),
-  },
-  progressInactive: {
-    width: wp('8%'),
-    height: hp('0.5%'),
-    backgroundColor: '#E5E7EB',
-    borderRadius: wp('0.5%'),
-  },
+  bottomInner: { width: '100%', maxWidth: 520, alignSelf: 'center', gap: 4 },
 });
 
 export default DocumentUploadScreen;
