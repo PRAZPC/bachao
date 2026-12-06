@@ -16,6 +16,10 @@ import { Colors } from '../config/colors';
 import { GuardiansService } from '../services/api/guardians.service';
 import type { ActiveIncident, GuardianProfile } from '../services/api/types';
 import { LocationService } from '../services/locationService';
+import { ApiClient } from '../services/api/client';
+import { API_CONFIG } from '../config/api.config';
+import { connectGuardianAlerts } from '../services/guardianSocket';
+import type { GuardianSocketState } from '../services/guardianSocket';
 import {
   createActionClock,
   describeRespondError,
@@ -45,6 +49,7 @@ export default function GuardianIncidentsScreen() {
   const [notice, setNotice] = useState<Notice>(null);
   const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
   const [actions] = useState(createActionClock);
+  const [live, setLive] = useState<GuardianSocketState>('offline');
 
   const loadProfile = useCallback(async () => {
     setGate('loading');
@@ -62,9 +67,7 @@ export default function GuardianIncidentsScreen() {
   }, [loadProfile]);
 
   const approved = gate === 'guardian' && !!profile?.is_approved;
-  useEffect(() => {
-    if (!approved) return undefined;
-    return startRepeating(async () => {
+  const refresh = useCallback(async () => {
       const stillCurrent = actions.snapshot();
       try {
         const mine = await GuardiansService.getMyAlert();
@@ -79,8 +82,25 @@ export default function GuardianIncidentsScreen() {
       } catch {
         setListFailed(true);
       }
+  }, [actions]);
+
+  useEffect(() => {
+    if (!approved) return undefined;
+    return startRepeating(refresh);
+  }, [approved, refresh]);
+
+  // Live: any server event on /ws/guardians (new alert, escalation, a response) reloads the lists now.
+  useEffect(() => {
+    if (!approved) return undefined;
+    return connectGuardianAlerts({
+      url: `${API_CONFIG.WS_URL}/ws/guardians`,
+      getToken: () => ApiClient.getToken(),
+      onEvent: () => {
+        void refresh();
+      },
+      onState: setLive,
     });
-  }, [approved, actions]);
+  }, [approved, refresh]);
 
   // On the way to an alert, send the position as often as the server asks. Stops at arrival or when the alert is gone.
   const trackingAlertId = myAlert && myAlert.stage === 'ACCEPTED' ? myAlert.id : null;
@@ -296,6 +316,7 @@ export default function GuardianIncidentsScreen() {
                   maxLength={4}
                 />
               </View>
+              <Text style={styles.muted}>{live === 'live' ? 'Live updates on.' : 'Live updates off, checking every 10 seconds.'}</Text>
               {listFailed && <Text style={styles.muted}>Could not refresh the list. Showing the last one.</Text>}
               {visible.length === 0 && <Text style={styles.plain}>No open alerts right now. The list refreshes every 10 seconds.</Text>}
               {visible.map((incident) => {
