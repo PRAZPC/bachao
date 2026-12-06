@@ -1,27 +1,22 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  StatusBar,
+  Animated,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
   SafeAreaView,
   ScrollView,
-  Platform,
-  KeyboardAvoidingView,
-  Animated,
-  ActivityIndicator
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from 'react-native-responsive-screen';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { ArrowRight, Info } from 'lucide-react-native';
+import { AppBar, Button } from '../../components/ui';
+import { colors, fonts, typography } from '../config/theme';
 import { UserService } from '../services/api';
-import { RegisterStep1Response } from '../services/api/types';
 import RegistrationDraft from '../services/registrationDraft';
 import { DEV_OTP } from '../config/devAuth';
 
@@ -35,6 +30,7 @@ const OTPVerificationScreen = () => {
   const [isResendEnabled, setIsResendEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [focusIndex, setFocusIndex] = useState(-1);
 
   const inputRefs = useRef<Array<TextInput | null>>([]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -68,12 +64,6 @@ const OTPVerificationScreen = () => {
     if (text && index < 5) {
       inputRefs.current[index + 1]?.focus();
     }
-
-    // Auto-submit if all fields are filled
-    if (newOtp.every(digit => digit !== '') && index === 5) {
-      // Optional: Auto submit here
-      // handleSubmit();
-    }
   };
 
   const handleKeyPress = (e: any, index: number) => {
@@ -90,7 +80,7 @@ const OTPVerificationScreen = () => {
     }
   };
 
-const handleSubmit = async () => {
+  const handleSubmit = async () => {
     if (!phoneNumber) {
       setErrorMessage('Phone number missing. Go back and enter it again.');
       return;
@@ -122,80 +112,37 @@ const handleSubmit = async () => {
     }
   };
 
-  const BackgroundPattern = () => (
-    <Svg
-      height="100%"
-      width="100%"
-      style={StyleSheet.absoluteFillObject}
-      opacity={0.4}
-    >
-      <Defs>
-        <Pattern
-          id="pattern"
-          patternUnits="userSpaceOnUse"
-          width={wp('6.4%')}
-          height={hp('2.8%')}
-        >
-          <Circle
-            cx={wp('0.8%')}
-            cy={hp('0.8%')}
-            r={wp('0.4%')}
-            fill="#e5e5e5"
-          />
-        </Pattern>
-      </Defs>
-      <Rect width="100%" height="100%" fill="url(#pattern)" />
-    </Svg>
-  );
+  const complete = otp.every((digit) => digit);
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <Animated.View style={[styles.content, { opacity: fadeAnim }]}>
+            <AppBar onBack={() => router.back()} />
 
-      <BackgroundPattern />
+            <Text style={styles.title}>Verify Your Number</Text>
+            <Text style={styles.subtitle}>Enter the 6-digit code sent to {phoneNumber || '+977...'}</Text>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.keyboardView}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          <Animated.View style={[styles.contentWrapper, { opacity: fadeAnim }]}>
-            {/* Back Button */}
-            <TouchableOpacity
-              style={styles.backButton}
-              onPress={() => router.back()}
-            >
-              <MaterialIcons
-                name="arrow-back"
-                size={wp('6%')}
-                color="#141414"
-              />
-            </TouchableOpacity>
-
-            {/* Header */}
-            <View style={styles.header}>
-              <Text style={styles.title}>Verify Your Number</Text>
-              <Text style={styles.subtitle}>
-                Enter the 6-digit code sent to {phoneNumber || '+977...'}
-              </Text>
-            </View>
-
-            {/* OTP Inputs */}
-            <View style={styles.otpContainer}>
+            <View style={styles.otpRow}>
               {otp.map((digit, index) => (
                 <TextInput
                   key={index}
-                  ref={ref => (inputRefs.current[index] = ref)}
+                  ref={(ref) => {
+                    inputRefs.current[index] = ref;
+                  }}
+                  accessibilityLabel={`Digit ${index + 1} of 6`}
                   style={[
                     styles.otpInput,
-                    digit && styles.otpInputFilled,
+                    digit ? styles.otpInputFilled : null,
+                    focusIndex === index ? styles.otpInputFocused : null,
                   ]}
                   value={digit}
-                  onChangeText={text => handleOtpChange(text, index)}
-                  onKeyPress={e => handleKeyPress(e, index)}
+                  onChangeText={(text) => handleOtpChange(text, index)}
+                  onKeyPress={(e) => handleKeyPress(e, index)}
+                  onFocus={() => setFocusIndex(index)}
+                  onBlur={() => setFocusIndex(-1)}
                   keyboardType="number-pad"
                   maxLength={1}
                   selectTextOnFocus
@@ -204,69 +151,30 @@ const handleSubmit = async () => {
               ))}
             </View>
 
-            {errorMessage ? (
-              <Text style={{ color: '#DC2626', textAlign: 'center', marginBottom: 12 }}>
-                {errorMessage}
-              </Text>
-            ) : null}
+            {errorMessage ? <Text style={styles.error}>{errorMessage}</Text> : null}
 
-            {/* Resend Code */}
-            <View style={styles.resendContainer}>
-              <Text style={styles.resendText}>
-                Didn't receive the code?{' '}
-              </Text>
-              <TouchableOpacity
-                onPress={handleResend}
-                disabled={!isResendEnabled}
-              >
-                <Text
-                  style={[
-                    styles.resendButton,
-                    !isResendEnabled && styles.resendButtonDisabled,
-                  ]}
-                >
+            <View style={styles.resendRow}>
+              <Text style={styles.resendText}>Didn't receive the code? </Text>
+              <Pressable accessibilityRole="button" onPress={handleResend} disabled={!isResendEnabled}>
+                <Text style={[styles.resendButton, !isResendEnabled && styles.resendDisabled]}>
                   {isResendEnabled ? 'Resend' : `Resend in ${resendTimer}s`}
                 </Text>
-              </TouchableOpacity>
+              </Pressable>
             </View>
 
-            {/* Action Buttons */}
-            <View style={styles.actionContainer}>
-              <TouchableOpacity
-                style={[
-                  styles.verifyButton,
-                  (!otp.every(digit => digit) || loading) && styles.verifyButtonDisabled,
-                ]}
+            <View style={styles.action}>
+              <Button
+                label={loading ? 'Verifying...' : 'Verify & Continue'}
+                icon={loading ? undefined : ArrowRight}
+                iconPosition="right"
+                disabled={!complete || loading}
                 onPress={handleSubmit}
-                disabled={!otp.every(digit => digit) || loading}
-                activeOpacity={0.95}
-              >
-                {loading ? (
-                  <Text style={styles.verifyButtonText}>Verifying...</Text>
-                ) : (
-                  <>
-                    <Text style={styles.verifyButtonText}>Verify & Continue</Text>
-                    <MaterialIcons
-                      name="arrow-forward"
-                      size={wp('5%')}
-                      color="#FFFFFF"
-                      style={styles.buttonIcon}
-                    />
-                  </>
-                )}
-              </TouchableOpacity>
+              />
             </View>
 
-            {/* Help Text */}
-            <View style={styles.helpContainer}>
-              <MaterialIcons
-                name="info"
-                size={wp('4%')}
-                color="#6B7280"
-              />
-              <Text style={styles.helpText}>
-                Having trouble receiving the code? Try again or contact support.
-              </Text>
+            <View style={styles.help}>
+              <Info size={16} color={colors.text3} strokeWidth={1.75} />
+              <Text style={styles.helpText}>Having trouble receiving the code? Try again or contact support.</Text>
             </View>
           </Animated.View>
         </ScrollView>
@@ -276,139 +184,37 @@ const handleSubmit = async () => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  keyboardView: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-  },
-  contentWrapper: {
-    flex: 1,
-    maxWidth: wp('90%'),
-    alignSelf: 'center',
-    width: '100%',
-    paddingTop: hp('4%'),
-    paddingBottom: hp('3%'),
-    paddingHorizontal: wp('6%'),
-  },
-  backButton: {
-    alignSelf: 'flex-start',
-    marginBottom: hp('3%'),
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: hp('6%'),
-  },
-  title: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('7%'),
-    color: '#141414',
-    marginBottom: hp('1%'),
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontFamily: 'NotoSans_400Regular',
-    fontSize: wp('4%'),
-    color: '#6B7280',
-    textAlign: 'center',
-    lineHeight: hp('3%'),
-  },
-  otpContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: hp('4%'),
-  },
+  container: { flex: 1, backgroundColor: colors.bg },
+  flex: { flex: 1 },
+  scrollContent: { flexGrow: 1, paddingHorizontal: 20, paddingBottom: 32 },
+  content: { width: '100%', maxWidth: 420, alignSelf: 'center' },
+  title: { ...typography.titleLarge, color: colors.text, marginTop: 8 },
+  subtitle: { ...typography.body, color: colors.text2, marginTop: 4 },
+  otpRow: { flexDirection: 'row', gap: 8, marginTop: 24, justifyContent: 'space-between' },
   otpInput: {
-    width: wp('12%'),
-    height: wp('14%'),
-    backgroundColor: '#F7F7F7',
-    borderRadius: wp('3%'),
-    borderWidth: 2,
-    borderColor: '#E5E7EB',
-    textAlign: 'center',
-    fontFamily: 'PublicSans_600SemiBold',
-    fontSize: wp('6%'),
-    color: '#141414',
-  },
-  otpInputFilled: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#141414',
-    shadowColor: '#141414',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  resendContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: hp('6%'),
-  },
-  resendText: {
-    fontFamily: 'NotoSans_400Regular',
-    fontSize: wp('3.5%'),
-    color: '#6B7280',
-  },
-  resendButton: {
-    fontFamily: 'NotoSans_600SemiBold',
-    fontSize: wp('3.5%'),
-    color: '#141414',
-    textDecorationLine: 'underline',
-  },
-  resendButtonDisabled: {
-    color: '#9CA3AF',
-  },
-  actionContainer: {
-    marginBottom: hp('4%'),
-  },
-  verifyButton: {
-    width: '100%',
-    height: hp('7%'),
-    backgroundColor: '#141414',
-    borderRadius: wp('4%'),
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 5,
-  },
-  verifyButtonDisabled: {
-    backgroundColor: '#9CA3AF',
-    opacity: 0.7,
-  },
-  verifyButtonText: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('4.5%'),
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
-  },
-  buttonIcon: {
-    marginLeft: wp('2%'),
-  },
-  helpContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F7F7F7',
-    borderRadius: wp('3%'),
-    padding: wp('4%'),
-    marginTop: hp('2%'),
-  },
-  helpText: {
-    fontFamily: 'NotoSans_400Regular',
-    fontSize: wp('3.2%'),
-    color: '#6B7280',
-    marginLeft: wp('3%'),
     flex: 1,
-    lineHeight: hp('2.5%'),
+    maxWidth: 52,
+    height: 56,
+    borderRadius: 14,
+    backgroundColor: colors.surface2,
+    borderWidth: 1,
+    borderColor: colors.border,
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 24,
+    textAlign: 'center',
+    paddingVertical: 0,
   },
+  otpInputFilled: { borderColor: colors.text2 },
+  otpInputFocused: { borderColor: colors.info, borderWidth: 2 },
+  error: { ...typography.label, color: colors.beaconText, textAlign: 'center', marginTop: 16 },
+  resendRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 16 },
+  resendText: { ...typography.caption, color: colors.text2 },
+  resendButton: { ...typography.caption, color: colors.text, fontFamily: fonts.semibold },
+  resendDisabled: { color: colors.text3 },
+  action: { marginTop: 24 },
+  help: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 20 },
+  helpText: { ...typography.caption, color: colors.text3, flex: 1 },
 });
 
 export default OTPVerificationScreen;
