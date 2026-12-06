@@ -237,8 +237,7 @@ const OnlineSubEmergencyScreen = () => {
     router.push({
       pathname: '/(offline)/sos-preview',
       params: { 
-        type: emergencyTypeId,
-        subtype: 'general'
+        type: emergencyTypeId
       }
     });
   };
