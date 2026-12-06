@@ -1,8 +1,4 @@
-import type React from 'react';
+import type { LucideIcon } from 'lucide-react-native';
 
-// Any icon component that takes size, color and strokeWidth (every lucide icon does).
-export type IconComponent = React.ComponentType<{
-  size?: number | string;
-  color?: string;
-  strokeWidth?: number | string;
-}>;
+// Icons are lucide icons. Using lucide's own type keeps colour typed as React Native's ColorValue.
+export type IconComponent = LucideIcon;
