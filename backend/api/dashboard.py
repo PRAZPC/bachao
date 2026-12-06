@@ -163,6 +163,17 @@ async def get_backend_incidents(
 
 CERTIFICATE_DIR = "uploads/certificates"
 
+WS_TOKEN_MINUTES = 5
+
+@router.get("/backend-dashboard/ws-token")
+async def get_staff_ws_token(staff = Depends(require_staff)):
+    """A short-lived token for the staff pages to open the live WebSocket (the session cookie is not sent to /ws)"""
+    from datetime import timedelta
+    from fastapi.responses import JSONResponse
+    from core.auth import create_access_token
+    token = create_access_token({"sub": str(staff.id)}, timedelta(minutes=WS_TOKEN_MINUTES))
+    return JSONResponse({"token": token, "expires_in": WS_TOKEN_MINUTES * 60}, headers={"Cache-Control": "no-store"})
+
 def require_admin(staff):
     from model.database_models import UserRole
     if staff.role != UserRole.ADMIN:
