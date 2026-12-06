@@ -1,6 +1,6 @@
 # Known Issues
 
-Every known problem found while building Bachao, one block per issue (I-01 to I-102). Numbers are never reused or renumbered. GitHub issue numbers (for example #51) are separate from these I-numbers. Reorganised on 2026-12-06 (GitHub issue #51): no fact was removed, long entries were only cut into short bullets, and each entry keeps its original status tag word for word on the "Recorded state" line.
+Every known problem found while building Bachao, one block per issue (I-01 to I-103). Numbers are never reused or renumbered. GitHub issue numbers (for example #51) are separate from these I-numbers. Reorganised on 2026-12-06 (GitHub issue #51): no fact was removed, long entries were only cut into short bullets, and each entry keeps its original status tag word for word on the "Recorded state" line.
 
 ## How to read this file
 
@@ -115,8 +115,9 @@ Every known problem found while building Bachao, one block per issue (I-01 to I-
 | I-100 | Dashboard assign and unassign have no status checks | low | Open | Staff dashboard |
 | I-101 | Registration photo upload checks only the declared type | low | Open | Registration |
 | I-102 | Dispatch lists show the SMS sender phone number to guardians | low | Open | Privacy |
+| I-103 | Stale comment about DATABASE_URL in the environment example | low | Open | Configuration |
 
-## Open (42)
+## Open (43)
 
 Not fixed, or only a note, a plan or a limit that is known.
 
@@ -441,6 +442,7 @@ Not fixed, or only a note, a plan or a limit that is known.
 - `packages/sms-core/spec.md` still says the `SOS` prefix is required and its geohash is a placeholder, while the app sends `SMS` and the backend decoder accepts both; the spec was not reconciled.
 - Update 2026-12-06 (docs PR, GitHub issue #57): the differences are now listed in `docs/sms-protocol.md`; the spec file itself is still unchanged.
 - The README statements that the rate limiter and metrics live in process memory and that the geohash is 10 characters were carried over from the old README and not rechecked.
+- Update 2026-12-06 (docs PR, GitHub issue #59): `frontend/app/LICENSE` exists and is the MIT licence of the MakerKit starter kit that the app workspace was built from (copyright line 2025 MakerKit). So the missing LICENSE file is the repository root only; whether that licence covers Bachao is for the owner to decide.
 
 ### I-99 Metrics routes need no sign-in
 
@@ -471,6 +473,13 @@ Not fixed, or only a note, a plan or a limit that is known.
 - `GET /api/dispatch/incidents` (`backend/api/dispatcher.py`) returns `sender_phone` and the creator name for every incident it lists. An approved guardian gets all active incidents, so every approved guardian can read the phone number of anyone who reported by SMS, wherever the incident is.
 - `GET /api/dispatch/incidents/active` returns the creator name but not the phone number.
 - Read from code only, not run. Decide before deployment whether guardians should see these fields. Not fixed.
+
+### I-103 Stale comment about DATABASE_URL in the environment example
+
+- **Severity:** low | **Recorded state:** low, open | **Area:** Configuration | **Original section:** Found while writing the setup guide (2026-12-06, GitHub issue #59)
+- `backend/.env.example` says `DATABASE_URL` is "currently ignored by the code (core/database.py hardcodes the path)".
+- `backend/core/database.py` reads `settings.DATABASE_URL` and applies the SQLite-only connection option when it starts with `sqlite`, so the comment is out of date.
+- Read from code only, not run. The comment was left as it is. Not fixed.
 
 ## Partly fixed (19)
 
