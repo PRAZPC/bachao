@@ -6,6 +6,8 @@
     <title>Bachau - Incoming Reports</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <style>
         :root {
             --primary: #dc2626;
@@ -580,6 +582,8 @@
                                             <p><span class="font-medium">Latitude:</span> ${lat}°N</p>
                                             <p><span class="font-medium">Longitude:</span> ${lng}°E</p>
                                         </div>
+                                        <div id="incidentMap" class="w-full rounded-lg border bg-gray-100 text-xs text-gray-600" style="height: 240px;"></div>
+                                        <p class="text-xs text-gray-500">Red: the incident. Green: the guardian, moving while on the way.</p>
                                         <button onclick="window.open('https://maps.google.com/maps?q=${lat},${lng}', '_blank')" 
                                                 class="w-full px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
                                             <i class="fas fa-map-marker-alt mr-1"></i>
@@ -661,6 +665,7 @@
                 `;
                 
                 document.body.appendChild(modal);
+                initIncidentMap(data);
 
             } catch (error) {
                 loadingModal.remove();
@@ -669,6 +674,7 @@
         }
 
         function closeIncidentModal() {
+            destroyIncidentMap();
             const modal = document.getElementById('incidentDetailsModal');
             if (modal) {
                 modal.remove();
@@ -742,6 +748,61 @@
             connect();
         })();
 
+        // MAP-BEGIN
+        var incidentMapState = null;
+        function makePin(color) {
+            return L.divIcon({ className: '', html: '<div style="width:18px;height:18px;border-radius:50%;background:' + color + ';border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,0.5)"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
+        }
+        function destroyIncidentMap() {
+            if (incidentMapState && incidentMapState.map) {
+                try { incidentMapState.map.remove(); } catch (e) { }
+            }
+            incidentMapState = null;
+        }
+        function setGuardianPin(s, la, ln, forceFit) {
+            try {
+                if (s.guardian) {
+                    s.guardian.setLatLng([la, ln]);
+                } else {
+                    s.guardian = L.marker([la, ln], { icon: makePin('#16a34a'), title: 'Guardian' }).addTo(s.map);
+                    forceFit = true;
+                }
+                if (forceFit || !s.map.getBounds().contains([la, ln])) {
+                    s.map.fitBounds(L.latLngBounds([[s.lat, s.lng], [la, ln]]), { padding: [40, 40], maxZoom: 16 });
+                }
+            } catch (e) { }
+        }
+        function initIncidentMap(data) {
+            destroyIncidentMap();
+            var box = document.getElementById('incidentMap');
+            if (!box) { return; }
+            if (typeof L === 'undefined') {
+                box.textContent = 'The map could not load (no internet?). Use the coordinates or the Google Maps button.';
+                return;
+            }
+            try {
+                var lat = data.incident.latitude, lng = data.incident.longitude;
+                var map = L.map(box).setView([lat, lng], 15);
+                L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+                L.marker([lat, lng], { icon: makePin('#dc2626'), title: 'Incident' }).addTo(map);
+                var s = { map: map, incidentId: data.incident.id, lat: lat, lng: lng, guardian: null };
+                incidentMapState = s;
+                var g = data.assigned_guardian;
+                if (g && g.latitude != null && g.longitude != null) { setGuardianPin(s, g.latitude, g.longitude, true); }
+                setTimeout(function () { try { map.invalidateSize(); } catch (e) { } }, 50);
+            } catch (e) {
+                box.textContent = 'The map could not be shown.';
+                incidentMapState = null;
+            }
+        }
+        function moveGuardianOnMap(msg) {
+            var s = incidentMapState;
+            if (!s || String(s.incidentId) !== String(msg.incident_id)) { return; }
+            var la = parseFloat(msg.latitude), ln = parseFloat(msg.longitude);
+            if (isNaN(la) || isNaN(ln)) { return; }
+            setGuardianPin(s, la, ln, false);
+        }
+        // MAP-END
         // Guardian on the way: distance to the alert and how old the position is, updated in place.
         function parseUtcMs(s) {
             if (!s) { return NaN; }
@@ -765,6 +826,7 @@
             });
         }
         function updateGuardianLive(msg) {
+            moveGuardianOnMap(msg);
             document.querySelectorAll('.guardian-live').forEach(function (el) {
                 if (String(el.dataset.incidentId) === String(msg.incident_id)) {
                     el.dataset.glat = msg.latitude; el.dataset.glng = msg.longitude; el.dataset.gat = msg.updated_at || '';

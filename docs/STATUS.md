@@ -229,3 +229,13 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Not in this change: a run on a device (waits for the Android round) | open | see I-78 |
 
 `tsc --noEmit` exits 0 (baseline 0). Files that start with `// @ts-nocheck` are not checked by it. No backend code changed. The test is a throwaway script (the repo has no TypeScript test folder) and is not committed.
+
+## Live map in the staff incident details
+
+| Change | Status | Checked how |
+|---|---|---|
+| `GET /api/backend-dashboard/incident/{id}` now returns the assigned guardian's `latitude`, `longitude` and `position_updated_at` (null when none was shared). The route is staff-only through the router dependency | done | function-tested (10 checks, route called directly on a throwaway database copy) |
+| `incoming_reports.html`: the details window shows a 240 px Leaflet map with a red incident pin and a green guardian pin; the guardian pin moves on every `GUARDIAN_LOCATION` event for that incident and the view refits when it leaves the screen; the map is removed when the window closes; the Google Maps button stays | done | map code mock-tested (20 checks, the functions cut from the page, fake Leaflet) and the template parsed by Jinja; real Leaflet and tiles never loaded |
+| Not in this change: a map in the app, a pin for an unassigned incident's guardian, marking an old position on the map, a tile provider for deployment | open | see I-79, I-89 and I-90 |
+
+No app code changed, so `tsc` was not re-run. The test scripts are throwaway and not committed.

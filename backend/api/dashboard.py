@@ -799,6 +799,9 @@ async def get_incident_details(
         } if creator else None,
         "assigned_guardian": {
             "guardian_id": assigned_guardian.id,
+            "latitude": assigned_guardian.current_lat,
+            "longitude": assigned_guardian.current_lng,
+            "position_updated_at": assigned_guardian.last_location_update.isoformat() if assigned_guardian.last_location_update else None,
             "certificate_type": assigned_guardian.certificate_type,
             "is_available": assigned_guardian.is_available,
             "total_responses": assigned_guardian.total_responses,
