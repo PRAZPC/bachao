@@ -20,18 +20,24 @@ import * as ImagePicker from 'expo-image-picker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import RegistrationDraft from '../services/registrationDraft';
 
+const CITIZENSHIP_SIDES = [
+  { key: 'citizenshipFront', title: 'Citizenship Card - Front', subtitle: 'Front side (required)' },
+  { key: 'citizenshipBack', title: 'Citizenship Card - Back', subtitle: 'Back side (required)' },
+] as const;
+
 const DocumentUploadScreen = () => {
   const router = useRouter();
   const { session_id } = useLocalSearchParams<{ session_id: string }>();
 
   const [documents, setDocuments] = useState({
-    citizenship: null as string | null,
+    citizenshipFront: null as string | null,
+    citizenshipBack: null as string | null,
     photo: null as string | null,
     license: null as string | null,
   });
   const [loading, setLoading] = useState(false);
 
-  const pickDocument = async (type: 'citizenship' | 'photo' | 'license') => {
+  const pickDocument = async (type: 'citizenshipFront' | 'citizenshipBack' | 'photo' | 'license') => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: 'images',
@@ -53,7 +59,8 @@ const DocumentUploadScreen = () => {
 
   const handleContinue = () => {
     RegistrationDraft.setPhotos({
-      citizenship: documents.citizenship,
+      citizenshipFront: documents.citizenshipFront,
+      citizenshipBack: documents.citizenshipBack,
       userPhoto: documents.photo,
     });
     router.push('/(auth)/user-type-select');
@@ -77,7 +84,7 @@ const DocumentUploadScreen = () => {
     );
   };
 
-  const isContinueDisabled = !documents.citizenship || !documents.photo || loading;
+  const isContinueDisabled = !documents.citizenshipFront || !documents.citizenshipBack || !documents.photo || loading;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -108,59 +115,61 @@ const DocumentUploadScreen = () => {
       >
         {/* Document Cards */}
         <View style={styles.documentsContainer}>
-          {/* Citizenship Card */}
-          <View style={styles.documentCard}>
-            <View style={styles.documentHeader}>
-              <View style={styles.iconContainer}>
-                <MaterialIcons
-                  name="badge"
-                  size={wp('6%')}
-                  color="#141414"
-                />
-              </View>
-              <View style={styles.documentInfo}>
-                <Text style={styles.documentTitle}>
-                  Citizenship Card
-                </Text>
-                <Text style={styles.documentSubtitle}>
-                  Front & Back (required)
-                </Text>
-              </View>
-              {documents.citizenship && (
-                <View style={styles.checkmark}>
+          {/* Citizenship card: one slot for each side */}
+          {CITIZENSHIP_SIDES.map(side => (
+            <View key={side.key} style={styles.documentCard}>
+              <View style={styles.documentHeader}>
+                <View style={styles.iconContainer}>
                   <MaterialIcons
-                    name="check"
-                    size={wp('4%')}
-                    color="#FFFFFF"
+                    name="badge"
+                    size={wp('6%')}
+                    color="#141414"
                   />
                 </View>
-              )}
-            </View>
-
-            <TouchableOpacity
-              style={styles.uploadButton}
-              onPress={() => pickDocument('citizenship')}
-              activeOpacity={0.7}
-            >
-              {documents.citizenship ? (
-                <Image
-                  source={{ uri: documents.citizenship }}
-                  style={styles.previewImage}
-                />
-              ) : (
-                <>
-                  <MaterialIcons
-                    name="cloud-upload"
-                    size={wp('12%')}
-                    color="#D1D5DB"
-                  />
-                  <Text style={styles.uploadText}>
-                    Tap to upload image
+                <View style={styles.documentInfo}>
+                  <Text style={styles.documentTitle}>
+                    {side.title}
                   </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
+                  <Text style={styles.documentSubtitle}>
+                    {side.subtitle}
+                  </Text>
+                </View>
+                {documents[side.key] && (
+                  <View style={styles.checkmark}>
+                    <MaterialIcons
+                      name="check"
+                      size={wp('4%')}
+                      color="#FFFFFF"
+                    />
+                  </View>
+                )}
+              </View>
+
+              <TouchableOpacity
+                style={styles.uploadButton}
+                onPress={() => pickDocument(side.key)}
+                activeOpacity={0.7}
+              >
+                {documents[side.key] ? (
+                  <Image
+                    source={{ uri: documents[side.key] as string }}
+                    style={styles.previewImage}
+                  />
+                ) : (
+                  <>
+                    <MaterialIcons
+                      name="cloud-upload"
+                      size={wp('12%')}
+                      color="#D1D5DB"
+                    />
+                    <Text style={styles.uploadText}>
+                      Tap to upload image
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          ))}
 
           {/* Profile Photo */}
           <View style={styles.documentCard}>
