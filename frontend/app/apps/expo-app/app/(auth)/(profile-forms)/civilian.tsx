@@ -1,37 +1,47 @@
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  StatusBar,
-  SafeAreaView,
-  ScrollView,
-  Platform,
+  FlatList,
   KeyboardAvoidingView,
   Modal,
-  FlatList,
-  TextInput
+  Platform,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from 'react-native-responsive-screen';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Colors } from '../../config/colors';
-import { UserService } from '../../services/api';
+import { useRouter } from 'expo-router';
+import { BadgeCheck, Check, ChevronDown, Contact, HeartPulse, Smartphone, X } from 'lucide-react-native';
+import { Button, Card, Field, IconButton, ProgressBars } from '../../../components/ui';
+import { colors, fonts, radius, typography } from '../../config/theme';
 import RegistrationDraft from '../../services/registrationDraft';
+import { ageFromRange } from '../../services/ageRange';
+
+const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
+const ageRanges = ['Under 18', '18 - 24', '25 - 34', '35 - 44', '45 - 64', '65+'];
+
+function SelectBox({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
+  return (
+    <View style={styles.flex}>
+      <Text style={styles.label}>{label}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value || 'not selected'}`}
+        onPress={onPress}
+        style={styles.select}
+      >
+        <Text style={[styles.selectText, !value && styles.selectPlaceholder]}>{value || 'Select'}</Text>
+        <ChevronDown size={16} color={colors.text3} strokeWidth={1.75} />
+      </Pressable>
+    </View>
+  );
+}
 
 const CivilianProfileScreen = () => {
   const router = useRouter();
-  const params = useLocalSearchParams<{ session_id: string }>();
-
-  // Ensure session_id is a string, not an array
-  const session_id = Array.isArray(params.session_id)
-    ? params.session_id[0]
-    : params.session_id;
-
 
   const [formData, setFormData] = useState({
     fullName: '',
@@ -46,23 +56,10 @@ const CivilianProfileScreen = () => {
   const [dropdownVisible, setDropdownVisible] = useState(false);
   const [currentDropdown, setCurrentDropdown] = useState<'bloodGroup' | 'ageRange' | null>(null);
 
-  const bloodGroups = [
-    'A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'
-  ];
-
-  const ageRanges = [
-    'Under 18',
-    '18 - 24',
-    '25 - 34',
-    '35 - 44',
-    '45 - 64',
-    '65+'
-  ];
-
   const handleInputChange = (field: string, value: string) => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [field]: value
+      [field]: value,
     }));
   };
 
@@ -70,6 +67,8 @@ const CivilianProfileScreen = () => {
     setCurrentDropdown(type);
     setDropdownVisible(true);
   };
+
+  const closeDropdown = () => setDropdownVisible(false);
 
   const selectOption = (value: string) => {
     if (currentDropdown) {
@@ -91,6 +90,10 @@ const CivilianProfileScreen = () => {
     return 'Select';
   };
 
+  const isFormValid = () => {
+    return formData.fullName && formData.email && formData.emergencyContactName && formData.emergencyContactPhone;
+  };
+
   const handleSubmit = async () => {
     if (!isFormValid()) {
       alert('Please fill in your name, email and emergency contact.');
@@ -99,7 +102,7 @@ const CivilianProfileScreen = () => {
     try {
       await RegistrationDraft.submit({
         name: formData.fullName,
-        age: parseInt(String(formData.ageRange).split(/[^0-9]/)[0], 10) || 25,
+        age: ageFromRange(formData.ageRange),
         email: formData.email,
         emergencyContactName: formData.emergencyContactName,
         emergencyContactPhone: formData.emergencyContactPhone,
@@ -112,212 +115,85 @@ const CivilianProfileScreen = () => {
     }
   };
 
-  const isFormValid = () => {
-    return formData.fullName &&
-      formData.email &&
-      formData.emergencyContactName &&
-      formData.emergencyContactPhone;
-  };
-
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLightAlt} />
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
 
-      {/* Status Bar Spacer */}
-      <View style={styles.statusBarSpacer} />
-
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.keyboardView}
-      >
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.progressIndicator}>
-            <View style={styles.progressActive} />
-            <View style={styles.progressActive} />
-            <View style={styles.progressActive} />
-          </View>
-
-          <Text style={styles.title}>Civilian Profile</Text>
-          <Text style={styles.subtitle}>
-            These details help responders assist you faster. You can{' '}
-            <Text style={styles.highlightText}>edit this later</Text>
-            {' '}in settings.
-          </Text>
-        </View>
-
-        {/* Scrollable Content */}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
         <ScrollView
-          style={styles.scrollView}
+          style={styles.flex}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Verified Phone */}
-          <View style={styles.section}>
+          <View style={styles.content}>
+            <ProgressBars step={3} />
+
+            <Text style={styles.title}>Civilian Profile</Text>
+            <Text style={styles.subtitle}>
+              These details help responders assist you faster. You can <Text style={styles.highlight}>edit this later</Text> in
+              settings.
+            </Text>
+
             <Text style={styles.sectionLabel}>Verified Phone</Text>
-            <View style={styles.verifiedPhoneContainer}>
-              <MaterialIcons
-                name="smartphone"
-                size={wp('5%')}
-                color={Colors.textSecondary}
-                style={styles.phoneIcon}
-              />
-              <Text style={styles.verifiedPhoneText}>+977 9841 ••••••</Text>
-              <MaterialIcons
-                name="verified"
-                size={wp('5%')}
-                color={Colors.success}
-                style={styles.verifiedIcon}
-              />
-            </View>
-          </View>
+            <Card style={styles.phoneCard}>
+              <Smartphone size={20} color={colors.text2} strokeWidth={1.75} />
+              <Text style={styles.phoneText}>+977 9841 ••••••</Text>
+              <BadgeCheck size={20} color={colors.ok} strokeWidth={1.75} />
+            </Card>
 
-          {/* Personal Details */}
-          <View style={styles.section}>
-
-            {/* Full Name */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Full Name <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. Aarav Mishra"
-                placeholderTextColor={Colors.textTertiary}
-                value={formData.fullName}
-                onChangeText={(text) => handleInputChange('fullName', text)}
-              />
-            </View>
-
-            {/* Email Address */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Email Address <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TextInput
-                style={styles.input}
+            <View style={styles.fields}>
+              <Field label="Full Name *" accessibilityLabel="Full Name" placeholder="e.g. Aarav Mishra" value={formData.fullName} onChangeText={(text) => handleInputChange('fullName', text)} />
+              <Field
+                label="Email Address *"
+                accessibilityLabel="Email Address"
                 placeholder="name@example.com"
-                placeholderTextColor={Colors.textTertiary}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 value={formData.email}
                 onChangeText={(text) => handleInputChange('email', text)}
               />
             </View>
-          </View>
 
-          {/* Emergency Contact */}
-          <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <MaterialIcons
-                name="home"
-                size={wp('5%')}
-                color={Colors.textSecondary}
-              />
+              <Contact size={18} color={colors.text2} strokeWidth={1.75} />
               <Text style={styles.sectionTitle}>Emergency Contact</Text>
             </View>
-
-            <View style={styles.emergencyContactCard}>
-              {/* Contact Name */}
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
-                  Contact Name <Text style={styles.requiredStar}>*</Text>
-                </Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Family member or friend"
-                  placeholderTextColor={Colors.textTertiary}
-                  value={formData.emergencyContactName}
-                  onChangeText={(text) => handleInputChange('emergencyContactName', text)}
-                />
-              </View>
-
-              {/* Phone Number */}
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
-                  Phone Number <Text style={styles.requiredStar}>*</Text>
-                </Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="+977"
-                  placeholderTextColor={Colors.textTertiary}
-                  keyboardType="phone-pad"
-                  value={formData.emergencyContactPhone}
-                  onChangeText={(text) => handleInputChange('emergencyContactPhone', text)}
-                />
-              </View>
-            </View>
-          </View>
-
-          {/* Medical Details (Optional) */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <MaterialIcons
-                name="medical-information"
-                size={wp('5%')}
-                color={Colors.textSecondary}
+            <Card style={styles.fields}>
+              <Field
+                label="Contact Name *"
+                accessibilityLabel="Contact Name"
+                placeholder="Family member or friend"
+                value={formData.emergencyContactName}
+                onChangeText={(text) => handleInputChange('emergencyContactName', text)}
               />
+              <Field
+                label="Phone Number *"
+                accessibilityLabel="Phone Number"
+                placeholder="+977"
+                keyboardType="phone-pad"
+                value={formData.emergencyContactPhone}
+                onChangeText={(text) => handleInputChange('emergencyContactPhone', text)}
+              />
+            </Card>
+
+            <View style={styles.sectionHeader}>
+              <HeartPulse size={18} color={colors.text2} strokeWidth={1.75} />
               <Text style={styles.sectionTitle}>
-                Medical Details{' '}
-                <Text style={styles.optionalText}>(Optional)</Text>
+                Medical Details <Text style={styles.optional}>(Optional)</Text>
               </Text>
             </View>
-
-            {/* Blood Group and Age Range */}
-            <View style={styles.medicalGrid}>
-              {/* Blood Group */}
-              <View style={styles.medicalInputGroup}>
-                <Text style={styles.inputLabel}>Blood Group</Text>
-                <TouchableOpacity
-                  style={styles.dropdownContainer}
-                  onPress={() => showDropdown('bloodGroup')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[
-                    styles.dropdownText,
-                    !formData.bloodGroup && styles.dropdownPlaceholder
-                  ]}>
-                    {formData.bloodGroup || 'Select'}
-                  </Text>
-                  <MaterialIcons
-                    name="arrow-drop-down"
-                    size={wp('5%')}
-                    color={Colors.textSecondary}
-                  />
-                </TouchableOpacity>
-              </View>
-
-              {/* Age Range */}
-              <View style={styles.medicalInputGroup}>
-                <Text style={styles.inputLabel}>Age Range</Text>
-                <TouchableOpacity
-                  style={styles.dropdownContainer}
-                  onPress={() => showDropdown('ageRange')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[
-                    styles.dropdownText,
-                    !formData.ageRange && styles.dropdownPlaceholder
-                  ]}>
-                    {formData.ageRange || 'Select'}
-                  </Text>
-                  <MaterialIcons
-                    name="arrow-drop-down"
-                    size={wp('5%')}
-                    color={Colors.textSecondary}
-                  />
-                </TouchableOpacity>
-              </View>
+            <View style={styles.selectRow}>
+              <SelectBox label="Blood Group" value={formData.bloodGroup} onPress={() => showDropdown('bloodGroup')} />
+              <SelectBox label="Age Range" value={formData.ageRange} onPress={() => showDropdown('ageRange')} />
             </View>
-
-            {/* Medical Notes */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Medical Notes</Text>
+            <View style={styles.notesBlock}>
+              <Text style={styles.label}>Medical Notes</Text>
               <TextInput
-                style={[styles.input, styles.textArea]}
+                accessibilityLabel="Medical Notes"
+                style={styles.notes}
                 placeholder="Briefly list any allergies or chronic conditions..."
-                placeholderTextColor={Colors.textTertiary}
+                placeholderTextColor={colors.text3}
                 multiline
                 numberOfLines={4}
                 textAlignVertical="top"
@@ -326,344 +202,111 @@ const CivilianProfileScreen = () => {
               />
             </View>
           </View>
-
-          {/* Spacer for bottom button */}
-          <View style={styles.bottomSpacer} />
         </ScrollView>
 
-        {/* Sticky Bottom Action Area */}
-        <View style={styles.bottomActionArea}>
-          {/* Save Profile Button */}
-          <TouchableOpacity
-            style={[
-              styles.saveButton,
-              !isFormValid() && styles.saveButtonDisabled,
-            ]}
-            onPress={handleSubmit}
-            disabled={!isFormValid()}
-            activeOpacity={0.95}
-          >
-            <Text style={styles.saveButtonText}>Save Profile</Text>
-            <MaterialIcons
-              name="check"
-              size={wp('5%')}
-              color={Colors.white}
-              style={styles.saveIcon}
-            />
-          </TouchableOpacity>
-
-          {/* Home Indicator */}
-
+        <View style={styles.bottom}>
+          <View style={styles.bottomInner}>
+            <Button label="Save Profile" icon={Check} iconPosition="right" disabled={!isFormValid()} onPress={handleSubmit} />
+          </View>
         </View>
       </KeyboardAvoidingView>
 
-      {/* Dropdown Modal */}
-      <Modal
-        visible={dropdownVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setDropdownVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setDropdownVisible(false)}
-        >
-          <View style={styles.dropdownModal}>
-            <View style={styles.dropdownHeader}>
-              <Text style={styles.dropdownHeaderText}>{getDropdownTitle()}</Text>
-              <TouchableOpacity onPress={() => setDropdownVisible(false)}>
-                <MaterialIcons
-                  name="close"
-                  size={wp('5%')}
-                  color={Colors.textSecondary}
-                />
-              </TouchableOpacity>
+      <Modal visible={dropdownVisible} transparent animationType="fade" onRequestClose={closeDropdown}>
+        <View style={styles.modalRoot}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeDropdown} accessibilityRole="button" accessibilityLabel="Close" />
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>{getDropdownTitle()}</Text>
+              <IconButton icon={X} onPress={closeDropdown} accessibilityLabel="Close" size={36} />
             </View>
             <FlatList
               data={getDropdownOptions()}
               keyExtractor={(item) => item}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.dropdownItem}
-                  onPress={() => selectOption(item)}
-                >
-                  <Text style={styles.dropdownItemText}>{item}</Text>
-                  {formData[currentDropdown!] === item && (
-                    <MaterialIcons
-                      name="check"
-                      size={wp('4.5%')}
-                      color={Colors.primary}
-                    />
-                  )}
-                </TouchableOpacity>
-              )}
               showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => {
+                const selected = currentDropdown ? formData[currentDropdown] === item : false;
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => selectOption(item)}
+                    style={({ pressed }) => [styles.option, pressed && styles.optionPressed]}
+                  >
+                    <Text style={styles.optionText}>{item}</Text>
+                    {selected ? <Check size={18} color={colors.text} strokeWidth={2} /> : null}
+                  </Pressable>
+                );
+              }}
             />
           </View>
-        </TouchableOpacity>
+        </View>
       </Modal>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.backgroundLightAlt,
-  },
-  statusBarSpacer: {
-    height: hp('3%'),
-    backgroundColor: Colors.backgroundLightAlt,
-  },
-  keyboardView: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: wp('6%'),
-    paddingBottom: hp('2%'),
-    backgroundColor: Colors.backgroundLightAlt,
-  },
-  progressIndicator: {
-    flexDirection: 'row',
-    gap: wp('1%'),
-    marginBottom: hp('3%'),
-  },
-  progressActive: {
-    width: wp('8%'),
-    height: hp('0.5%'),
-    backgroundColor: Colors.primary,
-    borderRadius: wp('0.5%'),
-  },
-  title: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('8%'),
-    color: Colors.textPrimary,
-    marginBottom: hp('1%'),
-    lineHeight: hp('4.5%'),
-  },
-  subtitle: {
-    fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('4%'),
-    color: Colors.textSecondary,
-    lineHeight: hp('3%'),
-  },
-  highlightText: {
-    color: Colors.textPrimary,
-    fontFamily: 'PublicSans_500Medium',
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: wp('6%'),
-    paddingBottom: hp('25%'),
-  },
-  section: {
-    marginBottom: hp('4%'),
-  },
-  sectionLabel: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('3%'),
-    color: Colors.textTertiary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: hp('1.5%'),
-    paddingLeft: wp('1%'),
-  },
-  verifiedPhoneContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('3%'),
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    paddingHorizontal: wp('4%'),
-    height: hp('6.5%'),
-  },
-  phoneIcon: {
-    marginRight: wp('3%'),
-  },
-  verifiedPhoneText: {
-    flex: 1,
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('4%'),
-    color: Colors.textSecondary,
-  },
-  verifiedIcon: {
-    marginLeft: wp('2%'),
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: hp('2%'),
-    gap: wp('2%'),
-  },
-  sectionTitle: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('3%'),
-    color: Colors.textPrimary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  optionalText: {
-    fontFamily: 'PublicSans_400Regular',
-    textTransform: 'none',
-    color: Colors.textTertiary,
-  },
-  emergencyContactCard: {
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('3%'),
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    padding: wp('4%'),
-  },
-  inputGroup: {
-    marginBottom: hp('2.5%'),
-  },
-  inputLabel: {
-    fontFamily: 'PublicSans_600SemiBold',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-    marginBottom: hp('1%'),
-    paddingLeft: wp('1%'),
-  },
-  requiredStar: {
-    color: Colors.accentRed,
-  },
-  input: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-    backgroundColor: Colors.white,
-    borderRadius: wp('3%'),
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    paddingHorizontal: wp('4%'),
-    paddingVertical: hp('1.8%'),
-  },
-  textArea: {
-    height: hp('12%'),
-    textAlignVertical: 'top',
-    paddingTop: hp('1.8%'),
-  },
-  medicalGrid: {
-    flexDirection: 'row',
-    gap: wp('3%'),
-    marginBottom: hp('2.5%'),
-  },
-  medicalInputGroup: {
-    flex: 1,
-  },
-  dropdownContainer: {
+  container: { flex: 1, backgroundColor: colors.bg },
+  flex: { flex: 1 },
+  scrollContent: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 24 },
+  content: { width: '100%', maxWidth: 520, alignSelf: 'center' },
+  title: { ...typography.titleLarge, color: colors.text, marginTop: 16 },
+  subtitle: { ...typography.body, color: colors.text2, marginTop: 4 },
+  highlight: { color: colors.text, fontFamily: fonts.medium },
+  sectionLabel: { ...typography.overline, color: colors.text3, marginTop: 24, marginBottom: 8 },
+  phoneCard: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
+  phoneText: { ...typography.label, color: colors.text, flex: 1 },
+  fields: { gap: 16, marginTop: 16 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 28 },
+  sectionTitle: { ...typography.headline, color: colors.text },
+  optional: { ...typography.caption, color: colors.text3 },
+  selectRow: { flexDirection: 'row', gap: 12, marginTop: 12 },
+  label: { ...typography.caption, color: colors.text2, marginBottom: 6 },
+  select: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('3%'),
+    height: 48,
+    paddingHorizontal: 14,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    paddingHorizontal: wp('4%'),
-    paddingVertical: hp('1.8%'),
+    borderColor: colors.border,
+    backgroundColor: colors.surface2,
   },
-  dropdownText: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
+  selectText: { ...typography.label, color: colors.text },
+  selectPlaceholder: { color: colors.text3, fontFamily: fonts.regular },
+  notesBlock: { marginTop: 16 },
+  notes: {
+    minHeight: 104,
+    padding: 14,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface2,
+    color: colors.text,
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    lineHeight: 20,
   },
-  dropdownPlaceholder: {
-    color: Colors.textTertiary,
-  },
-  bottomSpacer: {
-    height: hp('2%'),
-  },
-  bottomActionArea: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: wp('6%'),
-    paddingBottom: hp('2%'),
-    backgroundColor: Colors.backgroundLightAlt,
+  bottom: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.borderSubtle },
+  bottomInner: { width: '100%', maxWidth: 520, alignSelf: 'center' },
+  modalRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
+  sheet: {
+    maxHeight: '70%',
+    backgroundColor: colors.surface1,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
     borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
+    borderTopColor: colors.borderSubtle,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 24,
   },
-  saveButton: {
-    width: '100%',
-    height: hp('7%'),
-    backgroundColor: Colors.primary,
-    borderRadius: wp('3.5%'),
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 5,
-  },
-  saveButtonDisabled: {
-    backgroundColor: Colors.textTertiary,
-    opacity: 0.7,
-  },
-  saveButtonText: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('4.5%'),
-    color: Colors.white,
-  },
-  saveIcon: {
-    marginLeft: wp('2%'),
-  },
-  homeIndicator: {
-    width: wp('32%'),
-    height: hp('0.4%'),
-    backgroundColor: Colors.borderLight,
-    borderRadius: wp('0.2%'),
-    alignSelf: 'center',
-    marginTop: hp('2%'),
-  },
-  // Dropdown Modal Styles
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  dropdownModal: {
-    width: wp('80%'),
-    maxHeight: hp('50%'),
-    backgroundColor: Colors.white,
-    borderRadius: wp('4%'),
-    overflow: 'hidden',
-  },
-  dropdownHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: wp('5%'),
-    paddingVertical: hp('2%'),
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
-  },
-  dropdownHeaderText: {
-    fontFamily: 'PublicSans_600SemiBold',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-  },
-  dropdownItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: wp('5%'),
-    paddingVertical: hp('2%'),
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
-  },
-  dropdownItemText: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-  },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  sheetTitle: { ...typography.title, color: colors.text },
+  option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: 4 },
+  optionPressed: { backgroundColor: colors.pressed },
+  optionText: { ...typography.label, color: colors.text },
 });
 
 export default CivilianProfileScreen;
