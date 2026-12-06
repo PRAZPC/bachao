@@ -94,7 +94,7 @@ The root `package.json` (`bachau-integrated`) has `dev`, `backend:dev`, `fronten
 ## Things that trip people up
 
 - `.env` files and `bachao.db` are git-ignored; a fresh clone starts with an empty database.
-- The backend comment in `.env.example` says `DATABASE_URL` is "currently ignored by the code". `core/database.py` shows that is no longer true (logged as an issue).
+- The backend comment in `.env.example` says `DATABASE_URL` is "currently ignored by the code". `core/database.py` shows that is no longer true (logged as I-103).
 - Reload only restarts the backend on code changes; the app needs a restart to read a new `.env`.
 
 ## Not read
