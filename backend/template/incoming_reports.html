@@ -583,7 +583,7 @@
                                             <p><span class="font-medium">Longitude:</span> ${lng}°E</p>
                                         </div>
                                         <div id="incidentMap" class="w-full rounded-lg border bg-gray-100 text-xs text-gray-600" style="height: 240px;"></div>
-                                        <p class="text-xs text-gray-500">Red: the incident. Green: the guardian, moving while on the way.</p>
+                                        <p class="text-xs text-gray-500">Red: the incident. Green: the guardian, moving while on the way. Blue line: the road route from where the guardian was when this window was opened (a driving estimate, no traffic).</p>
                                         <button onclick="window.open('https://maps.google.com/maps?q=${lat},${lng}', '_blank')" 
                                                 class="w-full px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
                                             <i class="fas fa-map-marker-alt mr-1"></i>
@@ -772,6 +772,21 @@
                 }
             } catch (e) { }
         }
+        // Blue line: the road route to the incident, as sent with the details (fixed at the moment the details were opened).
+        function drawRoute(s, g) {
+            try {
+                var r = g && g.route && g.route.points;
+                if (!r || r.length < 2) { return; }
+                var pts = [];
+                for (var i = 0; i < r.length; i++) {
+                    var p = r[i];
+                    if (p && p.length >= 2 && typeof p[0] === 'number' && typeof p[1] === 'number' && isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180) { pts.push([p[0], p[1]]); }
+                }
+                if (pts.length < 2) { return; }
+                L.polyline(pts, { color: '#2563eb', weight: 5, opacity: 0.8 }).addTo(s.map);
+                s.map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 16 });
+            } catch (e) { }
+        }
         function initIncidentMap(data) {
             destroyIncidentMap();
             var box = document.getElementById('incidentMap');
@@ -789,6 +804,7 @@
                 incidentMapState = s;
                 var g = data.assigned_guardian;
                 if (g && g.latitude != null && g.longitude != null) { setGuardianPin(s, g.latitude, g.longitude, true); }
+                drawRoute(s, g);
                 setTimeout(function () { try { map.invalidateSize(); } catch (e) { } }, 50);
             } catch (e) {
                 box.textContent = 'The map could not be shown.';
