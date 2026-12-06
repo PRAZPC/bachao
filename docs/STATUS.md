@@ -312,3 +312,14 @@ Only backend files changed, so `tsc` was not run. No guardian socket has been wa
 | Not in this change: a route on the open-alerts list (those maps still show pins only), the staff map (a separate server-rendered page, `incoming_reports.html`), turn-by-turn, traffic, a keyed provider | open | see I-96 |
 
 `tsc` exit 0 on this branch when these docs were written. The first backend test run failed 6 checks because the copy of the real database also holds incident 4 (IN_PROGRESS, assigned to guardian 1), and `get_current_alert` returns the newest such incident; the test was fixed to clear it on the throwaway copy only, the route code was not the cause. The real database may still hold that state, so inspect it before any browser retest. The line has not been seen in a browser or on a phone. The test scripts are throwaway and not committed.
+
+
+## Road route on the staff incident map
+
+| Change | Status | Checked how |
+|---|---|---|
+| `backend/api/dashboard.py`: `GET /api/backend-dashboard/incident/{id}` adds `route` (path, distance in metres, minutes, from the same `road_route` as the other screens) inside `assigned_guardian`, only while the incident is IN_PROGRESS, the guardian has a stored position, and the guardian's latest response for the incident is none (assigned by staff) or ACCEPTED; any other case, or a failed lookup, gives `route` null and the old keys are unchanged; the lookup runs through `run_in_threadpool` because the handler is async and a lookup can wait up to 4 seconds | done | function-tested on a throwaway database copy (19 checks, 0 failed, as printed by the build block) |
+| `backend/template/incoming_reports.html` (inside the map block): new `drawRoute` draws a blue Leaflet line (`#2563eb`, weight 5) and fits the map to it; the line is fixed when the details window is opened (the socket moves only the green pin, the line does not follow it); the legend under the map mentions the blue line | done | page script mock-tested against a fake Leaflet (10 checks, 0 failed, as printed by the build block); real Leaflet and tiles not run for this change |
+| Not in this change: a line that follows the live pin, a route on the open-alerts list maps, turn-by-turn, traffic, a keyed provider | open | see I-96 |
+
+Only backend and page files changed, so `tsc` was not run; the app imported. The route is fetched again only when the details window is opened again. The line has not been seen in a browser ("not browser-checked"): the operator skipped it because his desktop position sits on the same map tile as the alert; it will be part of the single test round. The test scripts are throwaway and not committed.
