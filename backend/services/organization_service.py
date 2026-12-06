@@ -61,7 +61,8 @@ def _event(org: Organization, to_stage, actor_id, note, db: Session):
 
 
 def clean_application_details(zone=None, is_public=None, staff_count=None, shift_hours=None,
-                              specialization=None, emergency_vehicles=None, additional_details=None) -> dict:
+                              specialization=None, emergency_vehicles=None, additional_details=None,
+                              contact_phone=None) -> dict:
     """Check the optional details of an application and return them as column values. Empty means not given."""
     count = str(staff_count).strip() if staff_count is not None else ""
     staff = None
@@ -69,6 +70,12 @@ def clean_application_details(zone=None, is_public=None, staff_count=None, shift
         if not (count.isascii() and count.isdigit()) or int(count) > MAX_STAFF_COUNT:
             raise OrganizationError(400, "Number of staff must be a whole number up to %d" % MAX_STAFF_COUNT)
         staff = int(count)
+    phone = None
+    raw_phone = (contact_phone or "").strip()
+    if raw_phone:
+        phone = canonical_phone_or_none(raw_phone)
+        if phone is None:
+            raise OrganizationError(400, "Contact phone must be 10 digits (the +977 country code is optional)")
     return {
         "zone": _clean(zone, "Zone", MAX_NAME_LENGTH, required=False),
         "is_public": is_public if isinstance(is_public, bool) else None,
@@ -77,6 +84,7 @@ def clean_application_details(zone=None, is_public=None, staff_count=None, shift
         "specialization": _clean(specialization, "Specialization", 300, required=False),
         "emergency_vehicles": _clean(emergency_vehicles, "Vehicles and equipment", 300, required=False),
         "additional_details": _clean(additional_details, "Additional details", MAX_TEXT_LENGTH, required=False),
+        "contact_phone": phone,
     }
 
 

@@ -163,6 +163,17 @@ async def get_backend_incidents(
 
 CERTIFICATE_DIR = "uploads/certificates"
 
+WS_TOKEN_MINUTES = 5
+
+@router.get("/backend-dashboard/ws-token")
+async def get_staff_ws_token(staff = Depends(require_staff)):
+    """A short-lived token for the staff pages to open the live WebSocket (the session cookie is not sent to /ws)"""
+    from datetime import timedelta
+    from fastapi.responses import JSONResponse
+    from core.auth import create_access_token
+    token = create_access_token({"sub": str(staff.id)}, timedelta(minutes=WS_TOKEN_MINUTES))
+    return JSONResponse({"token": token, "expires_in": WS_TOKEN_MINUTES * 60}, headers={"Cache-Control": "no-store"})
+
 def require_admin(staff):
     from model.database_models import UserRole
     if staff.role != UserRole.ADMIN:
@@ -181,7 +192,7 @@ def guardian_facts(g):
 def organization_facts(o):
     status = None if o.is_public is None else ("Public" if o.is_public else "Private")
     return _facts([
-        ("Zone", o.zone), ("Status", status), ("Staff", o.staff_count), ("Shift hours", o.shift_hours),
+        ("Contact phone", o.contact_phone), ("Zone", o.zone), ("Status", status), ("Staff", o.staff_count), ("Shift hours", o.shift_hours),
         ("Specialization", o.specialization), ("Vehicles / equipment", o.emergency_vehicles),
     ])
 
@@ -229,6 +240,38 @@ def organization_context(staff, db: Session):
             }
             for o in open_orgs
         ]
+    }
+
+def approved_context(staff, db: Session):
+    """Approved organizations and guardians with the details they gave, listed for admins only"""
+    from model.database_models import Organization, OrganizationStage, Guardian, UserRole
+    if staff.role != UserRole.ADMIN:
+        return {"approved_organizations": [], "approved_guardians": []}
+    orgs = db.query(Organization).filter(Organization.stage == OrganizationStage.APPROVED).order_by(Organization.id).all()
+    guardians = db.query(Guardian).filter(Guardian.is_approved == True).order_by(Guardian.id).all()
+    return {
+        "approved_organizations": [
+            {
+                "id": o.id,
+                "name": o.name,
+                "organization_type": o.organization_type,
+                "owner": o.owner.name if o.owner else None,
+                "applied": o.created_at.isoformat()[:10] if o.created_at else "",
+                "facts": organization_facts(o),
+                "more": o.additional_details or "",
+            }
+            for o in orgs
+        ],
+        "approved_guardians": [
+            {
+                "id": g.id,
+                "name": g.user.name if g.user else None,
+                "certificate_type": g.certificate_type,
+                "applied": g.created_at.isoformat()[:10] if g.created_at else "",
+                "facts": guardian_facts(g),
+            }
+            for g in guardians
+        ],
     }
 
 @router.get("/backend-dashboard/organization-document/{organization_id}")
@@ -481,6 +524,7 @@ async def get_backend_users(
         "active_emergencies": active_emergencies,
         **pending_guardian_context(staff, db),
         **organization_context(staff, db),
+        **approved_context(staff, db),
         **volunteer_context(staff, db)
     }
     

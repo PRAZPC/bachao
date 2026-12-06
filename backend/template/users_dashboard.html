@@ -233,6 +233,35 @@
                 {% endif %}
 
                 {% if can_approve %}
+                <!-- Approved organizations -->
+                <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-8 p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Approved organizations ({{ approved_organizations|length }})</h2>
+                    {% for o in approved_organizations %}
+                    <div class="border-t border-gray-100 py-3">
+                        <div class="text-sm text-gray-900">{{ o.name }} - {{ o.organization_type }} <span class="text-gray-500">owner {{ o.owner or 'unknown' }}, {{ o.applied }}</span></div>
+                        {% if o.facts %}<p class="text-xs text-gray-600 mt-1">{{ o.facts|join(' | ') }}</p>{% endif %}
+                        {% if o.more %}<p class="text-xs text-gray-600 mt-1">Details: {{ o.more }}</p>{% endif %}
+                    </div>
+                    {% else %}
+                    <p class="text-sm text-gray-500">No approved organizations yet.</p>
+                    {% endfor %}
+                </div>
+
+                <!-- Approved guardians -->
+                <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-8 p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Approved guardians ({{ approved_guardians|length }})</h2>
+                    {% for g in approved_guardians %}
+                    <div class="border-t border-gray-100 py-3">
+                        <div class="text-sm text-gray-900">{{ g.name or 'No name' }} - {{ g.certificate_type }} <span class="text-gray-500">{{ g.applied }}</span></div>
+                        {% if g.facts %}<p class="text-xs text-gray-600 mt-1">{{ g.facts|join(' | ') }}</p>{% endif %}
+                    </div>
+                    {% else %}
+                    <p class="text-sm text-gray-500">No approved guardians yet.</p>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% if can_approve %}
                 <!-- Volunteer applications in progress -->
                 <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-8 p-6">
                     <h2 class="text-lg font-semibold text-gray-900 mb-4">Volunteer applications in progress ({{ volunteer_applications|length }})</h2>

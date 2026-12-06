@@ -703,6 +703,31 @@
 
         document.getElementById('autoRefresh').addEventListener('change', setupAutoRefresh);
         
+        // Live update: reload when an organization changes an incident's status.
+        // The timed reload stays as the fallback if this cannot connect.
+        (function liveStatusUpdates() {
+            var timer = null;
+            function connect() {
+                fetch('/api/backend-dashboard/ws-token', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+                    .then(function (r) { if (!r.ok) { throw new Error('token ' + r.status); } return r.json(); })
+                    .then(function (data) {
+                        var scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
+                        var ws = new WebSocket(scheme + location.host + '/ws/incidents');
+                        ws.onopen = function () { ws.send(JSON.stringify({ type: 'auth', token: data.token })); };
+                        ws.onmessage = function (e) {
+                            var msg;
+                            try { msg = JSON.parse(e.data); } catch (err) { return; }
+                            if (msg && msg.event === 'INCIDENT_STATUS_CHANGED' && !timer) {
+                                timer = setTimeout(function () { window.location.reload(); }, 500);
+                            }
+                        };
+                        ws.onclose = function () { setTimeout(connect, 15000); };
+                    })
+                    .catch(function () { setTimeout(connect, 30000); });
+            }
+            connect();
+        })();
+
         // Initialize auto-refresh
         setupAutoRefresh();
 
