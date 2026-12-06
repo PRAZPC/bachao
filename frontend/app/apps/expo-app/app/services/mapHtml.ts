@@ -74,6 +74,30 @@ export function viewUpdateScript(view: MapView | null | undefined): string {
   return 'if (window.__setView) { window.__setView(' + v.lat + ',' + v.lng + ',' + v.zoom + '); } true;';
 }
 
+/** A road path as [lat, lng] pairs: bad points are dropped and a long path is thinned to at most 300 points. */
+export function cleanRoute(points: unknown): [number, number][] {
+  if (!Array.isArray(points)) return [];
+  const out: [number, number][] = [];
+  for (const p of points) {
+    if (!Array.isArray(p) || p.length < 2) continue;
+    const lat = p[0];
+    const lng = p[1];
+    if (typeof lat !== 'number' || typeof lng !== 'number') continue;
+    if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+    out.push([lat, lng]);
+  }
+  if (out.length <= 300) return out;
+  const step = Math.ceil(out.length / 299);
+  const thin = out.filter((_, i) => i % step === 0);
+  if (thin[thin.length - 1] !== out[out.length - 1]) thin.push(out[out.length - 1]);
+  return thin;
+}
+
+/** Script to run inside the page to draw the road path (an empty path removes the line). */
+export function routeUpdateScript(points: unknown): string {
+  return 'if (window.__setRoute) { window.__setRoute(' + safeJson(cleanRoute(points)) + '); } true;';
+}
+
 const PAGE_SCRIPT = `// MAP-BEGIN
 var map = null;
 var markers = {};
@@ -113,6 +137,14 @@ window.__setPins = function (pins) {
 window.__setView = function (lat, lng, z) {
   if (!map) { return; }
   try { map.setView([lat, lng], z); } catch (e) { }
+};
+var routeLine = null;
+window.__setRoute = function (pts) {
+  if (!map) { return; }
+  try {
+    if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+    if (pts && pts.length > 1) { routeLine = L.polyline(pts, { color: '#2563eb', weight: 5, opacity: 0.8 }).addTo(map); }
+  } catch (e) { }
 };
 var box = document.getElementById('map');
 if (typeof L === 'undefined') {

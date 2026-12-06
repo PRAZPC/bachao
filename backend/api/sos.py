@@ -12,6 +12,7 @@ from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
 from services.guardian_tracking import position_summary, reporter_position
+from services.routing import road_route
 from core.location_confidence import assess_location, location_fields
 from services.organization_alerts import notify_organizations
 from services.severity import score_and_escalate, severity_fields
@@ -159,14 +160,17 @@ def _guardian_summary(incident, db, share_position=False):
     )
     accepted = next((r for r in responses if r.response_type == "ACCEPTED"), None)
     stage = responses[0].response_type if responses else None
+    # Only the incident's own reporter gets the guardian's position and the road route to the alert.
+    own = reporter_position(incident, guardian, stage) if share_position else {"latitude": None, "longitude": None, "minutes_away": None}
+    route = road_route(own["latitude"], own["longitude"], incident.latitude, incident.longitude) if own["latitude"] is not None else None
     return {
         "name": guardian.user.name if guardian.user else None,
         "certificate_type": guardian.certificate_type,
         "stage": responses[0].response_type if responses else None,
         "estimated_arrival_min": accepted.estimated_arrival if accepted else None,
         **position_summary(incident, guardian, stage),
-        # Only the incident's own reporter gets the guardian's position (see reporter_position).
-        **(reporter_position(incident, guardian, stage) if share_position else {"latitude": None, "longitude": None, "minutes_away": None}),
+        **own,
+        "route": route,
     }
 
 

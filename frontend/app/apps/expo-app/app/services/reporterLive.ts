@@ -1,6 +1,6 @@
 // Helpers for the reporter's live screen after an online SOS: which step the alert is at, the pins for
 // the map and the short text lines. Pure functions with no React Native imports, so they can be tested alone.
-import { cleanPins } from './mapHtml';
+import { cleanPins, cleanRoute } from './mapHtml';
 import type { MapPin } from './mapHtml';
 import type { SOSStatusResponse } from './api/types';
 
@@ -91,4 +91,31 @@ export function locationLine(status: StatusLike): string {
 export function severityLine(status: StatusLike): string {
   const level = status && typeof status.severity_level === 'string' ? status.severity_level.trim().toLowerCase() : '';
   return level ? `Severity: ${level}` : '';
+}
+
+/** The road path to draw, only while the guardian is on the way. */
+export function reporterRoute(status: StatusLike): [number, number][] {
+  if (reporterStep(status) !== 'on_the_way') return [];
+  const route = status && status.guardian ? status.guardian.route : null;
+  return route ? cleanRoute(route.points) : [];
+}
+
+/** "About 7 min by road, 4.8 km", or an empty string when there is no usable road route. */
+export function routeSummary(status: StatusLike): string {
+  if (reporterStep(status) !== 'on_the_way') return '';
+  const route = status && status.guardian ? status.guardian.route : null;
+  if (!route || !isNum(route.minutes) || !isNum(route.distance_m) || route.minutes < 0 || route.distance_m < 0) return '';
+  if (cleanRoute(route.points).length < 2) return '';
+  const minutes = Math.max(1, Math.round(route.minutes));
+  const distance =
+    route.distance_m < 1000 ? `${Math.round(route.distance_m / 10) * 10} m` : `${(route.distance_m / 1000).toFixed(1)} km`;
+  return `About ${minutes} min by road, ${distance}`;
+}
+
+/** The small note under the details: what the time means. */
+export function reporterNote(status: StatusLike): string {
+  const base = 'The guardian position updates about every 10 seconds.';
+  return routeSummary(status)
+    ? `The line follows roads on the map. The time is a driving estimate without traffic. ${base}`
+    : `Minutes away is a straight-line estimate, not a driving route. ${base}`;
 }
