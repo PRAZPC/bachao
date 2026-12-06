@@ -192,12 +192,8 @@
                         <div class="flex items-end justify-between">
                             <div>
                                 <p class="text-3xl font-bold text-gray-900">{{ system_stats.total_reports or 0 }}</p>
-                                <p class="text-sm text-gray-600 mt-1">+12.5% from last week</p>
+                                <p class="text-sm text-gray-600 mt-1">All reports so far</p>
                             </div>
-                            <span class="text-green-600 text-sm font-semibold">
-                                <i class="fas fa-arrow-up mr-1"></i>
-                                12.5%
-                            </span>
                         </div>
                     </div>
 
@@ -231,13 +227,9 @@
                         </div>
                         <div class="flex items-end justify-between">
                             <div>
-                                <p class="text-3xl font-bold text-gray-900">{{ "%.1f"|format(avg_response_time) }}<span class="text-lg">min</span></p>
-                                <p class="text-sm text-gray-600 mt-1">Across all emergency types</p>
+                                <p class="text-3xl font-bold text-gray-900">{% if avg_response_time is not none %}{{ "%.1f"|format(avg_response_time) }}<span class="text-lg">min</span>{% else %}<span class="text-lg">No accepted alerts yet</span>{% endif %}</p>
+                                <p class="text-sm text-gray-600 mt-1">Alert created to guardian accepted ({{ accepted_alert_count }} alerts)</p>
                             </div>
-                            <span class="text-green-600 text-sm font-semibold">
-                                <i class="fas fa-arrow-down mr-1"></i>
-                                8.3%
-                            </span>
                         </div>
                     </div>
 
@@ -473,24 +465,24 @@
                         </div>
 
                         <div class="mt-6 pt-5 border-t border-gray-200">
-                            <h4 class="text-sm font-semibold text-gray-900 mb-3">System Health</h4>
+                            <h4 class="text-sm font-semibold text-gray-900 mb-3">Report Sources</h4>
                             <div class="space-y-3">
                                 <div>
                                     <div class="flex justify-between text-sm text-gray-600 mb-1">
-                                        <span>SMS Processing</span>
-                                        <span>98%</span>
+                                        <span>SMS reports ({{ sms_reports }})</span>
+                                        <span>{{ sms_percent }}%</span>
                                     </div>
                                     <div class="w-full bg-gray-200 rounded-full h-2">
-                                        <div class="bg-green-600 h-2 rounded-full" style="width: 98%"></div>
+                                        <div class="bg-green-600 h-2 rounded-full" style="width: {{ sms_percent }}%"></div>
                                     </div>
                                 </div>
                                 <div>
                                     <div class="flex justify-between text-sm text-gray-600 mb-1">
-                                        <span>API Uptime</span>
-                                        <span>99.9%</span>
+                                        <span>App reports ({{ app_reports }})</span>
+                                        <span>{{ app_percent }}%</span>
                                     </div>
                                     <div class="w-full bg-gray-200 rounded-full h-2">
-                                        <div class="bg-green-600 h-2 rounded-full" style="width: 99.9%"></div>
+                                        <div class="bg-green-600 h-2 rounded-full" style="width: {{ app_percent }}%"></div>
                                     </div>
                                 </div>
                             </div>
@@ -500,66 +492,26 @@
 
                 <!-- Bottom Section -->
                 <div class="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <!-- Response Teams -->
+                    <!-- Guardians -->
                     <div class="bg-white rounded-xl border border-gray-200 p-5 card-shadow">
                         <div class="flex items-center justify-between mb-5">
-                            <h3 class="text-lg font-semibold text-gray-900">Response Teams</h3>
-                            <button class="text-sm font-medium text-red-600 hover:text-red-700">
-                                Manage
-                            </button>
+                            <h3 class="text-lg font-semibold text-gray-900">Guardians</h3>
                         </div>
-
                         <div class="space-y-4">
                             <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200">
-                                <div class="flex items-center">
-                                    <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center mr-3">
-                                        <i class="fas fa-ambulance text-blue-600"></i>
-                                    </div>
-                                    <div>
-                                        <p class="text-sm font-medium text-gray-900">Medical Team Alpha</p>
-                                        <p class="text-xs text-gray-600">{{ (system_stats.active_guardians * 0.3)|int }} members online</p>
-                                    </div>
-                                </div>
-                                <span class="text-green-600 text-sm font-semibold">
-                                    <i class="fas fa-circle text-xs mr-1"></i>
-                                    Available
-                                </span>
+                                <p class="text-sm font-medium text-gray-900">Approved</p>
+                                <p class="text-lg font-bold text-gray-900">{{ system_stats.approved_guardians or 0 }}</p>
                             </div>
-
                             <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200">
-                                <div class="flex items-center">
-                                    <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center mr-3">
-                                        <i class="fas fa-shield-alt text-red-600"></i>
-                                    </div>
-                                    <div>
-                                        <p class="text-sm font-medium text-gray-900">Police Unit Bravo</p>
-                                        <p class="text-xs text-gray-600">{{ (system_stats.active_guardians * 0.4)|int }} members online</p>
-                                    </div>
-                                </div>
-                                <span class="text-yellow-600 text-sm font-semibold">
-                                    <i class="fas fa-circle text-xs mr-1"></i>
-                                    On Call
-                                </span>
+                                <p class="text-sm font-medium text-gray-900">Available now</p>
+                                <p class="text-lg font-bold text-gray-900">{{ system_stats.active_guardians or 0 }}</p>
                             </div>
-
                             <div class="flex items-center justify-between p-3 rounded-lg border border-gray-200">
-                                <div class="flex items-center">
-                                    <div class="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center mr-3">
-                                        <i class="fas fa-fire text-orange-600"></i>
-                                    </div>
-                                    <div>
-                                        <p class="text-sm font-medium text-gray-900">Fire Rescue Charlie</p>
-                                        <p class="text-xs text-gray-600">{{ (system_stats.active_guardians * 0.3)|int }} members online</p>
-                                    </div>
-                                </div>
-                                <span class="text-green-600 text-sm font-semibold">
-                                    <i class="fas fa-circle text-xs mr-1"></i>
-                                    Available
-                                </span>
+                                <p class="text-sm font-medium text-gray-900">Waiting for approval</p>
+                                <p class="text-lg font-bold text-gray-900">{{ (system_stats.total_guardians or 0) - (system_stats.approved_guardians or 0) }}</p>
                             </div>
                         </div>
                     </div>
-
                     <!-- Quick Actions -->
                     <div class="bg-white rounded-xl border border-gray-200 p-5 card-shadow">
                         <h3 class="text-lg font-semibold text-gray-900 mb-5">Quick Actions</h3>
@@ -609,12 +561,12 @@
                             {% for incident in recent_incidents[:4] %}
                             <div class="flex items-start">
                                 <div class="w-8 h-8 rounded-full 
-                                    {% if incident.status.value == 'RESOLVED' %}bg-green-100
-                                    {% elif incident.status.value == 'IN_PROGRESS' %}bg-yellow-100
+                                    {% if incident.status.value == 'resolved' %}bg-green-100
+                                    {% elif incident.status.value == 'in_progress' %}bg-yellow-100
                                     {% else %}bg-red-100{% endif %} flex items-center justify-center mr-3 mt-0.5">
                                     <i class="
-                                        {% if incident.status.value == 'RESOLVED' %}fas fa-check text-green-600
-                                        {% elif incident.status.value == 'IN_PROGRESS' %}fas fa-clock text-yellow-600
+                                        {% if incident.status.value == 'resolved' %}fas fa-check text-green-600
+                                        {% elif incident.status.value == 'in_progress' %}fas fa-clock text-yellow-600
                                         {% else %}fas fa-exclamation text-red-600{% endif %} text-xs"></i>
                                 </div>
                                 <div>
