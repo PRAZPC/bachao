@@ -435,6 +435,7 @@ Not fixed, or only a note, a plan or a limit that is known.
 - **Severity:** low | **Recorded state:** low, open | **Area:** Repository | **Original section:** Found while preparing the deployment (2026-12-03)
 - Repository hygiene found while rewriting the README (read from the files, nothing run).
 - There is no LICENSE file, so the README states no license (the old README claimed MIT; the owner must choose one).
+- Update 2026-12-06 (GitHub issue #63): the owner chose MIT and a root `LICENSE` file was added, with the copyright line `Copyright (c) 2026 PRAZPC`. The README and CONTRIBUTING now state the licence. The other points in this issue are unchanged.
 - Three Turbo daemon log files under `frontend/app/.turbo/daemon/` are tracked by git although `.turbo/` is not in `.gitignore`.
 - `backend/Dockerfile` has `COPY ../packages ./packages` while the compose build context is `./backend`, so the copy points outside the context; the image was not built, so the Docker path is untested, and it uses Python 3.11 while development runs 3.14.
 - The root `package.json` scripts `frontend:dev`, `frontend:build` and `frontend:test` use `cd frontend`, but the app is under `frontend/app/apps/expo-app`; `backend:test` runs `pytest` but no test files are committed, and there is no CI.
