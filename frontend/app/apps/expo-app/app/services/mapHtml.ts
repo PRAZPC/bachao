@@ -1,0 +1,124 @@
+// Builds the page that draws the incident map (Leaflet) and the small helpers around it.
+// No React Native imports, so it can be tested on its own.
+
+export type MapPinKind = 'incident' | 'me' | 'guardian';
+
+export interface MapPin {
+  id: string;
+  lat: number;
+  lng: number;
+  kind: MapPinKind;
+  title?: string;
+}
+
+const KINDS: readonly string[] = ['incident', 'me', 'guardian'];
+const LEAFLET_CSS_HASH = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+const LEAFLET_JS_HASH = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+
+/** Keeps only pins with a usable id, kind and position, so a bad value never reaches the page. */
+export function cleanPins(pins: readonly MapPin[] | null | undefined): MapPin[] {
+  const out: MapPin[] = [];
+  for (const p of pins ?? []) {
+    if (!p || typeof p.id !== 'string' || p.id === '') continue;
+    if (!KINDS.includes(p.kind)) continue;
+    if (typeof p.lat !== 'number' || typeof p.lng !== 'number') continue;
+    if (!isFinite(p.lat) || !isFinite(p.lng) || Math.abs(p.lat) > 90 || Math.abs(p.lng) > 180) continue;
+    out.push({ id: p.id, lat: p.lat, lng: p.lng, kind: p.kind, title: typeof p.title === 'string' ? p.title.slice(0, 80) : '' });
+  }
+  return out;
+}
+
+/** The incident pin, plus the viewer's own pin when their position is known. */
+export function incidentPins(
+  latitude: number,
+  longitude: number,
+  title: string,
+  me: { lat: number; lng: number } | null,
+): MapPin[] {
+  const pins: MapPin[] = [{ id: 'incident', kind: 'incident', lat: latitude, lng: longitude, title }];
+  if (me) pins.push({ id: 'me', kind: 'me', lat: me.lat, lng: me.lng, title: 'You' });
+  return pins;
+}
+
+function safeJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+/** Script to run inside the page to move the pins (the page already holds the first set). */
+export function pinsUpdateScript(pins: readonly MapPin[] | null | undefined): string {
+  return 'if (window.__setPins) { window.__setPins(' + safeJson(cleanPins(pins)) + '); } true;';
+}
+
+const PAGE_SCRIPT = `// MAP-BEGIN
+var map = null;
+var markers = {};
+var COLORS = { incident: '#dc2626', me: '#2563eb', guardian: '#16a34a' };
+function pinIcon(kind) {
+  var c = COLORS[kind] || '#dc2626';
+  return L.divIcon({ className: '', html: '<div style="width:18px;height:18px;border-radius:50%;background:' + c + ';border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,0.5)"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
+}
+window.__setPins = function (pins) {
+  if (!map) { return; }
+  try {
+    var seen = {};
+    var pts = [];
+    var changed = false;
+    pins.forEach(function (p) {
+      seen[p.id] = true;
+      pts.push([p.lat, p.lng]);
+      var m = markers[p.id];
+      if (m) {
+        m.setLatLng([p.lat, p.lng]);
+      } else {
+        markers[p.id] = L.marker([p.lat, p.lng], { icon: pinIcon(p.kind), title: p.title || '' }).addTo(map);
+        changed = true;
+      }
+    });
+    Object.keys(markers).forEach(function (id) {
+      if (!seen[id]) { map.removeLayer(markers[id]); delete markers[id]; changed = true; }
+    });
+    if (pts.length === 1) {
+      if (changed) { map.setView(pts[0], 15); }
+    } else if (pts.length > 1) {
+      var b = L.latLngBounds(pts);
+      if (changed || !map.getBounds().contains(b)) { map.fitBounds(b, { padding: [40, 40], maxZoom: 16 }); }
+    }
+  } catch (e) { }
+};
+var box = document.getElementById('map');
+if (typeof L === 'undefined') {
+  if (box) { box.textContent = 'The map could not load (no internet?).'; }
+} else {
+  try {
+    map = L.map('map');
+    map.setView(INITIAL.length ? [INITIAL[0].lat, INITIAL[0].lng] : [27.7172, 85.324], 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    window.__setPins(INITIAL);
+    setTimeout(function () { try { map.invalidateSize(); } catch (e) { } }, 50);
+  } catch (e) {
+    map = null;
+    if (box) { box.textContent = 'The map could not be shown.'; }
+  }
+}
+// MAP-END`;
+
+/** The whole page. Built once from the first pins; later changes go in through pinsUpdateScript. */
+export function buildMapHtml(pins: readonly MapPin[] | null | undefined): string {
+  return [
+    '<!DOCTYPE html>',
+    '<html><head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
+    '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="' + LEAFLET_CSS_HASH + '" crossorigin=""/>',
+    '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="' + LEAFLET_JS_HASH + '" crossorigin=""></script>',
+    '<style>html,body,#map{margin:0;padding:0;width:100%;height:100%}body{font:13px sans-serif;color:#555}#map{background:#eef0f2}.leaflet-control-attribution{font-size:10px}</style>',
+    '</head><body><div id="map"></div>',
+    '<script>',
+    'var INITIAL = ' + safeJson(cleanPins(pins)) + ';',
+    PAGE_SCRIPT,
+    '</script></body></html>',
+  ].join('\n');
+}

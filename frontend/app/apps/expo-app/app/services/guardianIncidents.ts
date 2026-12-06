@@ -69,13 +69,13 @@ export function startPositionSharing(opts: PositionSharingOptions): () => void {
   };
 }
 
-export type MyAlert = { id: number; type: string; stage: 'ACCEPTED' | 'ARRIVED' };
+export type MyAlert = { id: number; type: string; latitude: number; longitude: number; stage: 'ACCEPTED' | 'ARRIVED' };
 
 /** The server's answer about the current alert, in the shape the screen keeps. */
 export function toMyAlert(result: GuardianMyAlertResult | null | undefined): MyAlert | null {
   const a = result?.alert;
   if (!a) return null;
-  return { id: a.id, type: a.type, stage: a.stage === 'ARRIVED' ? 'ARRIVED' : 'ACCEPTED' };
+  return { id: a.id, type: a.type, latitude: a.latitude, longitude: a.longitude, stage: a.stage === 'ARRIVED' ? 'ARRIVED' : 'ACCEPTED' };
 }
 
 /**
