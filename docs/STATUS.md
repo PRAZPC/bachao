@@ -313,7 +313,6 @@ Only backend files changed, so `tsc` was not run. No guardian socket has been wa
 
 `tsc` exit 0 on this branch when these docs were written. The first backend test run failed 6 checks because the copy of the real database also holds incident 4 (IN_PROGRESS, assigned to guardian 1), and `get_current_alert` returns the newest such incident; the test was fixed to clear it on the throwaway copy only, the route code was not the cause. The real database may still hold that state, so inspect it before any browser retest. The line has not been seen in a browser or on a phone. The test scripts are throwaway and not committed.
 
-
 ## Road route on the staff incident map
 
 | Change | Status | Checked how |
@@ -342,7 +341,7 @@ The older STATUS lines above that mention the old component are history and were
 | Dashboard route `change_volunteer_stage` called directly: unknown action 400, reject gives a 303 redirect, the reason is stored, the photos are deleted from the configured folder, rejecting again gives 409, an approved application is refused | done | function-tested (route function called directly, not over HTTP) |
 | Re-apply: after a rejection the user can submit a new application (a new row; `get_for_user` returns the newest); a second application while one is open gives 409; the same for organizations | done | function-tested |
 | Organization reschedule (`schedule_meeting` again while the stage is meeting_scheduled): the stage stays, the new time and details replace the old ones, a second event is logged; a non-date or empty details is refused and leaves the meeting unchanged; refused with 409 on submitted, after terms are agreed and after rejection | done | function-tested |
-| Organization reject: works from submitted-after-verify stages (meeting_scheduled and terms_agreed were tested), reason and event stored, again gives 409, empty reason 400, unknown id 404 | done | function-tested |
+| Organization reject: works from the meeting_scheduled and terms_agreed stages (the only two stages tested), reason and event stored, again gives 409, empty reason 400, unknown id 404 | done | function-tested |
 | Not in this change: a volunteer reschedule (it does not exist: volunteers have only submitted, verified, approved and rejected), HTTP-level calls of the routes, any code change (no bug was found) | open | see I-97 |
 
 No code changed, so `tsc` was not run. The real `uploads/volunteer_documents` folder and the real database were not touched (the file count stayed equal). The test script is throwaway and not committed.
