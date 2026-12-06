@@ -23,8 +23,6 @@ export interface PaginatedResponse<T> {
 // User Types
 export interface User {
     id: number;
-    phone: string;
-    full_name?: string;
     // Fields the backend actually returns from /users/profile
     name?: string;
     phone_number?: string;

@@ -212,64 +212,6 @@ export const getOfflineEmergencyTypes = () => {
   ];
 };
 
-/**
- * Get all sub-emergency types for offline use
- */
-export const getOfflineSubEmergencyTypes = (emergencyType: string) => {
-  const allSubTypes = {
-    medical: [
-      { id: 'accident', title: 'Vehicle Accident', backendCode: 'A' },
-      { id: 'heart', title: 'Heart Attack', backendCode: 'M' },
-      { id: 'injury', title: 'Severe Injury', backendCode: 'M' },
-      { id: 'maternity', title: 'Maternity', backendCode: 'M' },
-      { id: 'breathing', title: 'Breathing Difficulty', backendCode: 'M' },
-      { id: 'other', title: 'Other Medical', backendCode: 'M' },
-    ],
-    police: [
-      { id: 'assault', title: 'Assault', backendCode: 'P' },
-      { id: 'robbery', title: 'Robbery', backendCode: 'P' },
-      { id: 'threat', title: 'Threat', backendCode: 'P' },
-      { id: 'missing', title: 'Missing Person', backendCode: 'P' },
-      { id: 'traffic', title: 'Traffic Accident', backendCode: 'P' },
-      { id: 'other', title: 'Other Police', backendCode: 'P' },
-    ],
-    fire: [
-      { id: 'fire', title: 'Fire Outbreak', backendCode: 'F' },
-      { id: 'rescue', title: 'Rescue', backendCode: 'F' },
-      { id: 'explosion', title: 'Explosion', backendCode: 'F' },
-      { id: 'gas', title: 'Gas Leak', backendCode: 'F' },
-      { id: 'electrical', title: 'Electrical Fire', backendCode: 'F' },
-      { id: 'other', title: 'Other Fire', backendCode: 'F' },
-    ],
-    guardian: [
-      { id: 'community', title: 'Community Help', backendCode: 'G' },
-      { id: 'elderly', title: 'Elderly Assistance', backendCode: 'G' },
-      { id: 'child', title: 'Child Safety', backendCode: 'G' },
-      { id: 'animal', title: 'Animal Rescue', backendCode: 'G' },
-      { id: 'other', title: 'Other Guardian', backendCode: 'G' },
-    ],
-    disaster: [
-      { id: 'earthquake', title: 'Earthquake', backendCode: 'N' },
-      { id: 'flood', title: 'Flood', backendCode: 'N' },
-      { id: 'landslide', title: 'Landslide', backendCode: 'N' },
-      { id: 'storm', title: 'Storm', backendCode: 'N' },
-      { id: 'other', title: 'Other Disaster', backendCode: 'N' },
-    ],
-    safety: [
-      { id: 'harassment', title: 'Harassment', backendCode: 'G' },
-      { id: 'stalking', title: 'Stalking', backendCode: 'G' },
-      { id: 'domestic', title: 'Domestic Violence', backendCode: 'G' },
-      { id: 'theft', title: 'Theft', backendCode: 'G' },
-      { id: 'other', title: 'Other Safety', backendCode: 'G' },
-    ],
-  };
-
-  return (
-    allSubTypes[emergencyType as keyof typeof allSubTypes] ||
-    allSubTypes.medical
-  );
-};
-
 export function getEmergencyNumber(type: string): string {
   // Fallback to your emergency data or create mapping
   const emergencyNumbers = {
