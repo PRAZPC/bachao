@@ -176,3 +176,14 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Not in this change: photos of applications rejected earlier stay on disk (I-73); keeping `api.json` in step with the routes (I-83) | open | see I-73 and I-83 |
 
 `tsc --noEmit` exits 0 (baseline 0); no TypeScript was changed. The test scripts are not committed because the repository has no test folder.
+
+## Dead API middleware and debug logs removed
+
+| Change | Status | Checked how |
+|---|---|---|
+| Deleted `interceptors.ts`, `retry.middleware.ts`, `offline-queue.ts` and `cache.middleware.ts` in `services/api` and their four re-export lines in `services/api/index.ts` (I-12). Nothing used them: a search for their module paths and for their 16 exported names outside those files and `index.ts` found nothing | done | type-checked only (`tsc --noEmit` exit 0); the app was not run; see I-84 for the config file left behind |
+| Removed `UserService.logout` (no callers; `Session.logout` does the same) and the leftover `full_name` field in `RegisterRequest` (I-28, I-44) | done | type-checked only |
+| Removed the logs that printed the session id and route params (civilian profile screen), the SMS number and text (`sos-preview.tsx`), and map click and found-location positions (`home.tsx`, `sub-emergency.tsx`, `OpenStreetMap.tsx`); plain error logs stay (I-12) | done | type-checked only; each file's line endings were kept (CRLF files stay CRLF) |
+| Not in this change: showing the owner's own photos in the app, which needs an authenticated image fetch because `ApiClient` only reads JSON responses (I-70); an own not-found screen (I-74, UI pass); the rest of the console calls (I-12); `middleware.config.ts` (I-84) | open | see I-70, I-74, I-12 and I-84 |
+
+`tsc --noEmit` exits 0 (baseline 0). Files that start with `// @ts-nocheck` are not checked by it. No backend code changed and no test script was run: there is no logic here to test.
