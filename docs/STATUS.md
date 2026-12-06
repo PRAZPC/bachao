@@ -15,7 +15,7 @@
 | SMS gateway to /api/sms/ingress | partly verified | the route, secret check, duplicate rule and size limits are function-tested; one real text from an Android gateway phone was stored as an incident; the in-app SMS fallback is not tested on a device (I-60) |
 | Guardian network | partial | guardian alerts screen: accept, arrived, completed and keeping the alert after a reload verified in the browser; decline and location sharing not verified (I-56, I-58); a guardian cannot accept their own alert and the alert lists need an approved guardian record (function-tested on a database copy, not browser-tested); the rest is unverified |
 | Live tracking | partial | |
-| Backend dashboard staff sign-in | verified | operator-confirmed on merged master; the log shows an unauthenticated request answered 303 to /api/staff/login and 200 after sign-in with the dev OTP (d80563b). Figures on the page are hard-coded (I-37) |
+| Backend dashboard staff sign-in | verified | operator-confirmed on merged master; the log shows an unauthenticated request answered 303 to /api/staff/login and 200 after sign-in with the dev OTP (d80563b). Figures on the page are real since PR D (I-37, I-75) |
 | Backend dashboard sign-out | verified | operator-confirmed (2026-12-03): the Sign out button on the dashboard pages clears the cookie and returns to the sign-in form; the dashboard then asks for sign-in again (I-39) |
 | CORS allow-list | verified | login and online SOS work from localhost:8081 after the change (OPTIONS 200, POST 200) |
 | WebSocket auth, SMS ingress secret, role check on active incidents, fixed 500 messages | implemented, not tested | merged in PR #6; the organization alerts screen is the first app client of a WebSocket channel (/ws/organizations, browser-checked; the other two channels have no app client); see I-31, I-32 |
@@ -60,7 +60,7 @@ SMS gateway: one real text forwarded by an Android phone over the local network 
 | `(online)/organization-status` | the stage of the user's organization application, with rejection reason, meeting and terms where the server sends them; refreshes about every 10 s; Home shows a "Status" item to anyone with an organization | mock-tested (logic) and type-checked; not browser-checked | browser check; nothing on Android (I-61) Update: followed the staff stages live in the browser (operator-confirmed, backend log). |
 | `(online)/volunteer-status` | the stage of the user's volunteer application (submitted, verified, approved, rejected) with the rejection reason; refreshes about every 10 s; Home shows a 'Volunteer' item to anyone with a volunteer application | mock-tested (logic) and type-checked; not browser-checked | browser check; an approved volunteer gets a status only (I-71) |
 | `(online)/profile` | loads the signed-in user from `GET /users/profile` (name, phone, email, age, role, phone verified, join date) and, for guardians, `GET /guardians/profile` (certificate, status, response counts); Log out clears the cached profile; no editing | browser-checked (operator-confirmed); display helpers function-tested | profile editing needs backend update routes; the backend has no address, emergency contact, blood type or medical fields Emergency contact and blood group rows added (type-checked only); the owner's own photos are not shown (I-70). |
-| Backend dashboard (HTML) | staff sign-in and sign-out | real, verified | hard-coded figures (I-37); assign-guardian routes untested |
+| Backend dashboard (HTML) | staff sign-in and sign-out | real, verified | figures real since PR D, function-tested, not browser-checked (I-37, I-75); assign-guardian routes untested |
 
 Frontend endpoints in `config/api.config.ts` with no matching backend route (compared by name only):
 - SOS: only `POST /sos` exists on the backend; get, location and cancel do not.
@@ -97,3 +97,13 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Text of `application-submitted`, `v-application-submitted` and `contact-soon` made true; Medical ID star removed from the volunteer form (I-72) | done | type-checked only; not browser-checked |
 | Removed `getOfflineSubEmergencyTypes`, the stale `User` fields, the token and retry logs in `client.ts` and the base URL log in `api.config.ts` (I-44, I-12) | done | type-checked only; `SubEmergencyTypeMap` stays because the SMS encoder uses it |
 | Unmatched routes now use Expo Router's default screen (I-74) | known side effect | not looked at |
+
+## Dashboard figures, Offline Ready and SMS rate limit (PR D)
+
+| Change | Status | Checked how |
+|---|---|---|
+| Offline Ready chip on `(auth)/sign-up` checks the connection and opens on press (I-07) | implemented | not type-checked (`// @ts-nocheck` in the file); not browser-checked |
+| Staff dashboard: real average response time (created to accepted), guardian counts, SMS versus app shares; fake teams, health bars and trend badges removed; Recent Activity icons fixed (I-37) | implemented | 47 backend checks on a throwaway copy of the database, rendering the page through its route function; not looked at in a browser |
+| SMS route `/sms/ingress` has its own rate limit, 600/min and 10000/hour, other routes unchanged (I-36) | implemented | the same 47 checks, calling the middleware directly; not tried with a real gateway phone; counters are per process |
+| README SMS examples send the `X-SMS-Secret` header (I-35) | done | read only |
+| Incidents-by-type list and Quick Actions on the dashboard are still fake (I-75) | open | read from the code |

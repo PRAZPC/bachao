@@ -437,7 +437,7 @@ Configured in `backend/app/main.py`, in order:
 | `RequestIDMiddleware` | Adds/preserves `X-Request-ID` |
 | `TimingMiddleware` | Request timing; logs slow requests |
 | `LoggingMiddleware` | Logs method, path, status, IP, request ID, duration |
-| `RateLimiterMiddleware` | In-memory per-IP limits (60/min, 1000/hr) |
+| `RateLimiterMiddleware` | In-memory per-IP limits (60/min, 1000/hr; the SMS gateway route has its own, 600/min and 10000/hr) |
 | `APIMetricsMiddleware` | Request totals, status counts, response times, error rates |
 | `APIVersioningMiddleware` | Defaults to API version `1` |
 | `RequestValidationMiddleware` | Content type, size, JSON syntax, SQLi/XSS patterns |
@@ -558,6 +558,7 @@ Manual SMS ingress check:
 ```bash
 curl -X POST http://localhost:8000/api/sms/ingress ^
   -H "Content-Type: application/json" ^
+  -H "X-SMS-Secret: <your SMS_INGRESS_SECRET>" ^
   -d "{\"sender\":\"+9779812345678\",\"body\":\"SMS-M-tudr4et3f9-X9K2Q1\"}"
 ```
 
@@ -568,6 +569,7 @@ Invoke-RestMethod `
   -Method Post `
   -Uri http://localhost:8000/api/sms/ingress `
   -ContentType "application/json" `
+  -Headers @{ "X-SMS-Secret" = "<your SMS_INGRESS_SECRET>" } `
   -Body '{"sender":"+9779812345678","body":"SMS-M-tudr4et3f9-X9K2Q1"}'
 ```
 

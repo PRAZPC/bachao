@@ -20,9 +20,11 @@ import {
 import { useRouter } from 'expo-router';
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useNetworkStatus } from '../hooks/useNetworkStatus';
 
 const SignInScreen = () => {
   const router = useRouter();
+  const { canReachInternet } = useNetworkStatus();
   const [phoneNumber, setPhoneNumber] = useState('');
 
   const handlePhoneChange = (text) => {
@@ -90,17 +92,20 @@ const SignInScreen = () => {
             {/* Top Section */}
             <View style={styles.topSection}>
               {/* Offline Mode Indicator */}
-              <View
+              <TouchableOpacity
                 style={styles.offlineIndicator}
-                onTouchEnd={() => router.push('/(offline)/emergency-type')}
+                onPress={() => router.push('/(offline)/emergency-type')}
+                activeOpacity={0.7}
               >
                 <MaterialIcons
-                  name="wifi-off"
+                  name={canReachInternet ? 'wifi' : 'wifi-off'}
                   size={wp('4.5%')}
                   color="#16a34a"
                 />
-                <Text style={styles.offlineText}>Offline Ready</Text>
-              </View>
+                <Text style={styles.offlineText}>
+                  {canReachInternet ? 'Online' : 'Offline Ready'}
+                </Text>
+              </TouchableOpacity>
 
               {/* Logo */}
               <View style={styles.logoContainer}>

@@ -60,6 +60,29 @@ async def get_backend_dashboard_data(db: Session):
     # All registered users (for full user list)
     all_users = db.query(User).order_by(desc(User.created_at)).all()
     
+    # Average time from an alert being created to a guardian accepting it (real rows only)
+    from model.database_models import GuardianResponse
+    accepted_pairs = (
+        db.query(GuardianResponse.response_time, Incident.created_at)
+        .join(Incident, Incident.id == GuardianResponse.incident_id)
+        .filter(GuardianResponse.response_type == "ACCEPTED")
+        .all()
+    )
+    wait_minutes = []
+    for accepted_at, created_at in accepted_pairs:
+        if accepted_at is None or created_at is None:
+            continue
+        minutes = (accepted_at.replace(tzinfo=None) - created_at.replace(tzinfo=None)).total_seconds() / 60
+        if minutes >= 0:
+            wait_minutes.append(minutes)
+    avg_response_time = round(sum(wait_minutes) / len(wait_minutes), 1) if wait_minutes else None
+
+    # Where reports come from
+    sms_reports = db.query(Incident).filter(func.upper(Incident.source) == "SMS").count()
+    app_reports = total_reports - sms_reports
+    sms_percent = round(100 * sms_reports / total_reports) if total_reports else 0
+    app_percent = (100 - sms_percent) if total_reports else 0
+
     # User role distribution
     role_stats = {}
     for role in UserRole:
@@ -79,7 +102,12 @@ async def get_backend_dashboard_data(db: Session):
         "recent_incidents": recent_incidents,
         "recent_users": recent_users,
         "all_users": all_users,
-        "avg_response_time": 4.2  # Mock data
+        "avg_response_time": avg_response_time,
+        "accepted_alert_count": len(wait_minutes),
+        "sms_reports": sms_reports,
+        "app_reports": app_reports,
+        "sms_percent": sms_percent,
+        "app_percent": app_percent
     }
 
 @router.get("/backend-dashboard/stats")
