@@ -115,7 +115,7 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Primary contact phone of an organization application is saved (`organizations.contact_phone`, added at start-up) and sent by the form (I-67) | implemented | 19 backend checks on a throwaway copy of the database, including the migration on a table without the column; app type-checked; not browser-checked |
 | Staff All Users page lists approved organizations and approved guardians with the details they gave, admins only (I-67) | implemented | the same 19 checks, rendering the page through its route function; not looked at in a browser |
 | Staff pages (incoming reports, dashboard overview) reload live on INCIDENT_STATUS_CHANGED through a 5-minute staff token at `/api/backend-dashboard/ws-token` (I-65) | implemented | 10 backend checks (route, token lifetime, real websocket auth with a fake socket, refusals) and a syntax check of the page script; no real websocket connected from a browser; the timed reload stays as the fallback |
-| Not in this PR: I-70 (the app showing the owner's own photos), I-73 (photo cleanup for rejected volunteers), I-75 (made-up type shares on the dashboard, since fixed) | open | read from the code |
+| Not in this PR: I-70 (the app showing the owner's own photos), I-73 (photo cleanup for rejected volunteers, since fixed), I-75 (made-up type shares on the dashboard, since fixed) | open | read from the code |
 
 ## Incident severity scoring and the SMS emergency kind (PR F)
 
@@ -165,3 +165,14 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Not in this change: the Recent Activity block was not re-read; the arrival time is not live-updated; the Report Sources part is unchanged | open | see I-81 and I-82 |
 
 `tsc --noEmit` exits 0 (baseline 0); no TypeScript was changed. The test script is not committed because the repository has no test folder.
+
+## Rejected volunteer photos and the API spec file
+
+| Change | Status | Checked how |
+|---|---|---|
+| Rejecting a volunteer application in the staff panel deletes its photos from `uploads/volunteer_documents`; the document rows and the audit trail stay, and the staff document route then answers 404 for a deleted photo. Approved applications keep their photos and a reject of one is refused with 409. A missing file or a delete error does not undo the rejection; a stored name cannot point outside the folder (I-73) | implemented for new rejections | 22 backend checks on a throwaway copy of the database, calling the staff stage route and the document route directly (other applications untouched, verified then rejected, empty reason refused with nothing deleted, missing file, name pointing outside the folder, service without a folder keeps the files); not browser-checked |
+| `backend/api/api.json` regenerated from the running app: 55 paths instead of 30, with the current volunteer, organization, SOS status, staff sign-in and dashboard routes (I-35) | implemented | 13 checks on a throwaway copy of the database (its paths equal the app's route list, ten named paths present, the written file reads back equal to the spec); nothing in the repository reads the file; see I-83 |
+| The ten plain 400 `str(e)` answers in the user and guardian APIs were reviewed and kept (I-33) | reviewed, no code change | all 29 `raise ValueError` sites read; not every path to the ten routes was traced |
+| Not in this change: photos of applications rejected earlier stay on disk (I-73); keeping `api.json` in step with the routes (I-83) | open | see I-73 and I-83 |
+
+`tsc --noEmit` exits 0 (baseline 0); no TypeScript was changed. The test scripts are not committed because the repository has no test folder.

@@ -209,13 +209,99 @@
         ]
       }
     },
+    "/api/users/profile/photo/{kind}": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Get Own Photo",
+        "description": "The signed-in user's own profile photo or citizenship image (owner only)",
+        "operationId": "get_own_photo_api_users_profile_photo__kind__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/verify-phone": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Verify Phone",
+        "description": "Unified phone verification for both login and registration",
+        "operationId": "verify_phone_api_users_verify_phone_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneVerification"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/guardians/register": {
       "post": {
         "tags": [
           "Guardians"
         ],
         "summary": "Register Guardian",
-        "description": "Register user as a guardian (requires completed user registration)",
+        "description": "Apply to become a guardian (requires completed user registration)",
         "operationId": "register_guardian_api_guardians_register_post",
         "requestBody": {
           "content": {
@@ -262,6 +348,31 @@
         "summary": "Get Guardian Profile",
         "description": "Get current user's guardian profile",
         "operationId": "get_guardian_profile_api_guardians_profile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/guardians/my-alert": {
+      "get": {
+        "tags": [
+          "Guardians"
+        ],
+        "summary": "Get My Alert",
+        "description": "The alert the signed-in guardian is working on, or null",
+        "operationId": "get_my_alert_api_guardians_my_alert_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -496,19 +607,19 @@
         }
       }
     },
-    "/api/sms/ingress": {
+    "/api/organizations/register": {
       "post": {
         "tags": [
-          "SMS"
+          "Organizations"
         ],
-        "summary": "Sms Ingress",
-        "description": "SMS ingress from Android gateway",
-        "operationId": "sms_ingress_api_sms_ingress_post",
+        "summary": "Register Organization",
+        "description": "Apply to register an organization; the signed-in user becomes its owner once Bachao approves it",
+        "operationId": "register_organization_api_organizations_register_post",
         "requestBody": {
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/SMSPayload"
+                "$ref": "#/components/schemas/Body_register_organization_api_organizations_register_post"
               }
             }
           },
@@ -533,17 +644,457 @@
               }
             }
           }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/organizations/mine": {
+      "get": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Get My Organization",
+        "description": "The signed-in user's organization (as owner or active member), or null",
+        "operationId": "get_my_organization_api_organizations_mine_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/organizations/{organization_id}/members": {
+      "post": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Add Organization Member",
+        "description": "Add a registered user to an approved organization by phone number (the owner, or a member whose role and organization have manage_members)",
+        "operationId": "add_organization_member_api_organizations__organization_id__members_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Organization Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_organization_member_api_organizations__organization_id__members_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
         }
       }
     },
-    "/api/sos/": {
+    "/api/organizations/{organization_id}/members/{user_id}": {
+      "delete": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Remove Organization Member",
+        "description": "Remove a member (the owner, or a member whose role and organization have manage_members; the owner cannot be removed)",
+        "operationId": "remove_organization_member_api_organizations__organization_id__members__user_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Organization Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/organizations/{organization_id}/members/{user_id}/role": {
+      "post": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Set Organization Member Role",
+        "description": "Change a member's role (whoever may manage members; never to or from owner)",
+        "operationId": "set_organization_member_role_api_organizations__organization_id__members__user_id__role_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Organization Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_set_organization_member_role_api_organizations__organization_id__members__user_id__role_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/volunteers/register": {
+      "post": {
+        "tags": [
+          "Volunteers"
+        ],
+        "summary": "Register Volunteer",
+        "description": "Apply to be a volunteer; staff verify and approve it. The profile photo is required, the other photos are optional",
+        "operationId": "register_volunteer_api_volunteers_register_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_register_volunteer_api_volunteers_register_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/volunteers/mine": {
+      "get": {
+        "tags": [
+          "Volunteers"
+        ],
+        "summary": "Get My Volunteer",
+        "description": "The signed-in user's latest volunteer application, or null",
+        "operationId": "get_my_volunteer_api_volunteers_mine_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/organizations/mine/abilities": {
+      "get": {
+        "tags": [
+          "Organization incidents"
+        ],
+        "summary": "My Abilities",
+        "description": "What the signed-in member may do in an emergency (the app uses it to choose its screen and actions)",
+        "operationId": "my_abilities_api_organizations_mine_abilities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/organizations/mine/incidents": {
+      "get": {
+        "tags": [
+          "Organization incidents"
+        ],
+        "summary": "List My Incidents",
+        "description": "Active incidents the member's organization may see (needs the receive-alerts ability)",
+        "operationId": "list_my_incidents_api_organizations_mine_incidents_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/organizations/incidents/{incident_id}/status": {
+      "post": {
+        "tags": [
+          "Organization incidents"
+        ],
+        "summary": "Change Incident Status",
+        "description": "Set an incident's status (needs the update-status and receive-alerts abilities)",
+        "operationId": "change_incident_status_api_organizations_incidents__incident_id__status_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_change_incident_status_api_organizations_incidents__incident_id__status_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sms/ingress": {
+      "post": {
+        "tags": [
+          "SMS"
+        ],
+        "summary": "Sms Ingress",
+        "description": "SMS ingress from Android gateway",
+        "operationId": "sms_ingress_api_sms_ingress_post",
+        "parameters": [
+          {
+            "name": "X-SMS-Secret",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sms-Secret"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SMSPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sos": {
       "post": {
         "tags": [
           "SOS"
         ],
         "summary": "Create Sos",
         "description": "Create SOS incident from mobile app",
-        "operationId": "create_sos_api_sos__post",
+        "operationId": "create_sos_api_sos_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -581,6 +1132,52 @@
         ]
       }
     },
+    "/api/sos/{external_id}/status": {
+      "get": {
+        "tags": [
+          "SOS"
+        ],
+        "summary": "Get Sos Status",
+        "description": "What happened to an alert. Only its creator, a dispatcher or an admin can read it.",
+        "operationId": "get_sos_status_api_sos__external_id__status_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "external_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "External Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/dispatch/incidents": {
       "get": {
         "tags": [
@@ -612,7 +1209,7 @@
           "Dispatcher"
         ],
         "summary": "List Active Incidents",
-        "description": "Get active incidents",
+        "description": "Get active incidents (requires authentication)",
         "operationId": "list_active_incidents_api_dispatch_incidents_active_get",
         "responses": {
           "200": {
@@ -637,7 +1234,7 @@
           "Dashboard"
         ],
         "summary": "Get Backend Dashboard",
-        "description": "Backend administrative dashboard - no authentication required\nShows system overview, statistics, and administrative functions",
+        "description": "Backend administrative dashboard (staff only)\nShows system overview, statistics, and administrative functions",
         "operationId": "get_backend_dashboard_api_backend_dashboard_get",
         "responses": {
           "200": {
@@ -659,7 +1256,7 @@
           "Dashboard"
         ],
         "summary": "Get Backend Stats",
-        "description": "API endpoint to get backend dashboard statistics - no auth required",
+        "description": "API endpoint to get backend dashboard statistics (staff only)",
         "operationId": "get_backend_stats_api_backend_dashboard_stats_get",
         "responses": {
           "200": {
@@ -679,7 +1276,7 @@
           "Dashboard"
         ],
         "summary": "Get Backend Incidents",
-        "description": "Get all incidents for backend monitoring - no auth required",
+        "description": "Get all incidents for backend monitoring (staff only)",
         "operationId": "get_backend_incidents_api_backend_dashboard_incidents_get",
         "parameters": [
           {
@@ -715,23 +1312,42 @@
         }
       }
     },
-    "/api/backend-dashboard/users": {
+    "/api/backend-dashboard/ws-token": {
       "get": {
         "tags": [
           "Dashboard"
         ],
-        "summary": "Get Backend Users",
-        "description": "Get recent users for backend monitoring - no auth required",
-        "operationId": "get_backend_users_api_backend_dashboard_users_get",
+        "summary": "Get Staff Ws Token",
+        "description": "A short-lived token for the staff pages to open the live WebSocket (the session cookie is not sent to /ws)",
+        "operationId": "get_staff_ws_token_api_backend_dashboard_ws_token_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/organization-document/{organization_id}": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get Organization Document",
+        "description": "The registration document of an organization application (admin only)",
+        "operationId": "get_organization_document_api_backend_dashboard_organization_document__organization_id__get",
         "parameters": [
           {
-            "name": "limit",
-            "in": "query",
-            "required": false,
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
             "schema": {
               "type": "integer",
-              "default": 20,
-              "title": "Limit"
+              "title": "Organization Id"
             }
           }
         ],
@@ -757,13 +1373,287 @@
         }
       }
     },
+    "/api/backend-dashboard/organization-stage": {
+      "post": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Change Organization Stage",
+        "description": "Move an organization to its next onboarding stage (admin only)",
+        "operationId": "change_organization_stage_api_backend_dashboard_organization_stage_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_change_organization_stage_api_backend_dashboard_organization_stage_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/volunteer-document/{document_id}": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get Volunteer Document",
+        "description": "One photo of a volunteer application (admin only)",
+        "operationId": "get_volunteer_document_api_backend_dashboard_volunteer_document__document_id__get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/volunteer-stage": {
+      "post": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Change Volunteer Stage",
+        "description": "Move a volunteer application to its next stage (admin only)",
+        "operationId": "change_volunteer_stage_api_backend_dashboard_volunteer_stage_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_change_volunteer_stage_api_backend_dashboard_volunteer_stage_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/guardian-certificate/{guardian_id}": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get Guardian Certificate",
+        "description": "The certificate photo of a guardian application (admin only)",
+        "operationId": "get_guardian_certificate_api_backend_dashboard_guardian_certificate__guardian_id__get",
+        "parameters": [
+          {
+            "name": "guardian_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Guardian Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/approve-guardian": {
+      "post": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Approve Guardian From Dashboard",
+        "description": "Approve a guardian application (admin only)",
+        "operationId": "approve_guardian_from_dashboard_api_backend_dashboard_approve_guardian_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_approve_guardian_from_dashboard_api_backend_dashboard_approve_guardian_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/user-photo/{user_id}/{kind}": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get User Photo",
+        "description": "A citizen's profile photo or citizenship image (admin only)",
+        "operationId": "get_user_photo_api_backend_dashboard_user_photo__user_id___kind__get",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backend-dashboard/users": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get Backend Users",
+        "description": "Get all users for backend dashboard with HTML interface",
+        "operationId": "get_backend_users_api_backend_dashboard_users_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/backend-dashboard/guardians": {
       "get": {
         "tags": [
           "Dashboard"
         ],
         "summary": "Get Backend Guardians",
-        "description": "Get all guardians for backend monitoring - no auth required",
+        "description": "Get all guardians for backend monitoring (staff only)",
         "operationId": "get_backend_guardians_api_backend_dashboard_guardians_get",
         "responses": {
           "200": {
@@ -920,6 +1810,122 @@
         }
       }
     },
+    "/api/backend-dashboard/abilities": {
+      "get": {
+        "tags": [
+          "Dashboard abilities"
+        ],
+        "summary": "Abilities Page",
+        "description": "Emergency abilities of organization types, roles and single organizations (admin only)",
+        "operationId": "abilities_page_api_backend_dashboard_abilities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Dashboard abilities"
+        ],
+        "summary": "Abilities Action",
+        "operationId": "abilities_action_api_backend_dashboard_abilities_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/login": {
+      "get": {
+        "tags": [
+          "Staff sign-in"
+        ],
+        "summary": "Staff Login Page",
+        "operationId": "staff_login_page_api_staff_login_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Staff sign-in"
+        ],
+        "summary": "Staff Login",
+        "operationId": "staff_login_api_staff_login_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_staff_login_api_staff_login_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/logout": {
+      "post": {
+        "tags": [
+          "Staff sign-in"
+        ],
+        "summary": "Staff Logout",
+        "operationId": "staff_logout_api_staff_logout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/metrics": {
       "get": {
         "tags": [
@@ -1020,6 +2026,32 @@
   },
   "components": {
     "schemas": {
+      "Body_add_organization_member_api_organizations__organization_id__members_post": {
+        "properties": {
+          "phone_number": {
+            "type": "string",
+            "title": "Phone Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone_number"
+        ],
+        "title": "Body_add_organization_member_api_organizations__organization_id__members_post"
+      },
+      "Body_approve_guardian_from_dashboard_api_backend_dashboard_approve_guardian_post": {
+        "properties": {
+          "guardian_id": {
+            "type": "integer",
+            "title": "Guardian Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guardian_id"
+        ],
+        "title": "Body_approve_guardian_from_dashboard_api_backend_dashboard_approve_guardian_post"
+      },
       "Body_assign_guardian_to_incident_api_backend_dashboard_assign_guardian_post": {
         "properties": {
           "incident_id": {
@@ -1037,6 +2069,85 @@
           "guardian_id"
         ],
         "title": "Body_assign_guardian_to_incident_api_backend_dashboard_assign_guardian_post"
+      },
+      "Body_change_incident_status_api_organizations_incidents__incident_id__status_post": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "Body_change_incident_status_api_organizations_incidents__incident_id__status_post"
+      },
+      "Body_change_organization_stage_api_backend_dashboard_organization_stage_post": {
+        "properties": {
+          "organization_id": {
+            "type": "integer",
+            "title": "Organization Id"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          },
+          "meeting_at": {
+            "type": "string",
+            "title": "Meeting At",
+            "default": ""
+          },
+          "meeting_details": {
+            "type": "string",
+            "title": "Meeting Details",
+            "default": ""
+          },
+          "needs": {
+            "type": "string",
+            "title": "Needs",
+            "default": ""
+          },
+          "terms": {
+            "type": "string",
+            "title": "Terms",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "action"
+        ],
+        "title": "Body_change_organization_stage_api_backend_dashboard_organization_stage_post"
+      },
+      "Body_change_volunteer_stage_api_backend_dashboard_volunteer_stage_post": {
+        "properties": {
+          "volunteer_id": {
+            "type": "integer",
+            "title": "Volunteer Id"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "volunteer_id",
+          "action"
+        ],
+        "title": "Body_change_volunteer_stage_api_backend_dashboard_volunteer_stage_post"
       },
       "Body_login_api_users_login_post": {
         "properties": {
@@ -1066,6 +2177,50 @@
             "type": "string",
             "format": "binary",
             "title": "Certificate Photo"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          },
+          "zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone"
+          },
+          "shift_preference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift Preference"
+          },
+          "specialization": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialization"
           }
         },
         "type": "object",
@@ -1074,6 +2229,118 @@
           "certificate_photo"
         ],
         "title": "Body_register_guardian_api_guardians_register_post"
+      },
+      "Body_register_organization_api_organizations_register_post": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "organization_type": {
+            "type": "string",
+            "title": "Organization Type"
+          },
+          "document": {
+            "type": "string",
+            "format": "binary",
+            "title": "Document"
+          },
+          "zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone"
+          },
+          "is_public": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Public"
+          },
+          "staff_count": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Count"
+          },
+          "shift_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift Hours"
+          },
+          "specialization": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialization"
+          },
+          "emergency_vehicles": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emergency Vehicles"
+          },
+          "additional_details": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additional Details"
+          },
+          "contact_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "organization_type",
+          "document"
+        ],
+        "title": "Body_register_organization_api_organizations_register_post"
       },
       "Body_register_step2_api_users_register_step2_post": {
         "properties": {
@@ -1134,6 +2401,39 @@
             "type": "string",
             "format": "binary",
             "title": "Citizenship Photo Back"
+          },
+          "emergency_contact_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emergency Contact Name"
+          },
+          "emergency_contact_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emergency Contact Phone"
+          },
+          "blood_group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blood Group"
           }
         },
         "type": "object",
@@ -1144,6 +2444,129 @@
           "citizenship_photo_back"
         ],
         "title": "Body_register_step3_api_users_register_step3_post"
+      },
+      "Body_register_volunteer_api_volunteers_register_post": {
+        "properties": {
+          "license_number": {
+            "type": "string",
+            "title": "License Number"
+          },
+          "specialization": {
+            "type": "string",
+            "title": "Specialization"
+          },
+          "years_of_experience": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Years Of Experience"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          },
+          "contact_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Phone"
+          },
+          "profile_photo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Photo"
+          },
+          "medical_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medical Id"
+          },
+          "police_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Police Id"
+          },
+          "certifications": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certifications"
+          },
+          "additional_cert_1": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additional Cert 1"
+          },
+          "additional_cert_2": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additional Cert 2"
+          }
+        },
+        "type": "object",
+        "required": [
+          "license_number",
+          "specialization"
+        ],
+        "title": "Body_register_volunteer_api_volunteers_register_post"
       },
       "Body_respond_to_incident_api_guardians_respond__incident_id__post": {
         "properties": {
@@ -1193,6 +2616,37 @@
         ],
         "title": "Body_set_availability_api_guardians_availability_post"
       },
+      "Body_set_organization_member_role_api_organizations__organization_id__members__user_id__role_post": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "title": "Body_set_organization_member_role_api_organizations__organization_id__members__user_id__role_post"
+      },
+      "Body_staff_login_api_staff_login_post": {
+        "properties": {
+          "phone_number": {
+            "type": "string",
+            "title": "Phone Number"
+          },
+          "otp": {
+            "type": "integer",
+            "title": "Otp"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone_number",
+          "otp"
+        ],
+        "title": "Body_staff_login_api_staff_login_post"
+      },
       "Body_unassign_guardian_from_incident_api_backend_dashboard_unassign_guardian_post": {
         "properties": {
           "incident_id": {
@@ -1241,20 +2695,14 @@
         "properties": {
           "phone_number": {
             "type": "string",
-            "maxLength": 13,
+            "maxLength": 20,
             "minLength": 10,
             "title": "Phone Number"
           },
           "otp": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Otp"
+            "type": "integer",
+            "title": "Otp",
+            "description": "OTP code for verification"
           }
         },
         "type": "object",
@@ -1269,7 +2717,8 @@
           "sender": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 32
               },
               {
                 "type": "null"
@@ -1279,6 +2728,7 @@
           },
           "body": {
             "type": "string",
+            "maxLength": 1000,
             "title": "Body"
           }
         },
@@ -1296,15 +2746,72 @@
           },
           "lat": {
             "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
             "title": "Lat"
           },
           "lng": {
             "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
             "title": "Lng"
           },
           "device_id": {
             "type": "string",
             "title": "Device Id"
+          },
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 2592000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 8,
+                "pattern": "^[A-Za-z0-9-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "sub_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Type"
           }
         },
         "type": "object",
