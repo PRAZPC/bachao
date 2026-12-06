@@ -219,7 +219,7 @@ bachao/
 │   └── apps/expo-app/       the mobile and web app (Expo Router: (auth), (offline), (online))
 ├── packages/sms-core/       SMS spec, TypeScript encoder, Python decoder
 ├── assets/                  README images and the offline demo
-├── docs/                    STATUS.md and ISSUES.md
+├── docs/                    STATUS.md, ISSUES.md and architecture.md
 └── docker-compose.yml       backend service
 ```
 
@@ -253,10 +253,11 @@ Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to kn
 |---|---|
 | [`docs/STATUS.md`](docs/STATUS.md) | Feature status and how each change was checked |
 | [`docs/ISSUES.md`](docs/ISSUES.md) | Known issues with severity |
+| [`docs/architecture.md`](docs/architecture.md) | How the backend is put together: layers, middleware, incident life cycle, WebSocket channels, data model |
 | [`packages/sms-core/spec.md`](packages/sms-core/spec.md) | SMS message format |
 | [`backend/middleware/README.md`](backend/middleware/README.md) | The middleware stack |
 
-More documents (architecture, API reference, setup and deployment, testing, contributing) are planned as separate changes.
+More documents (API reference, setup and deployment, testing, contributing) are planned as separate changes.
 
 ---
 

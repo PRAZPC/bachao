@@ -380,7 +380,7 @@ Not fixed, or only a note, a plan or a limit that is known.
 
 - **Severity:** low | **Recorded state:** low, open | **Area:** Security | **Original section:** Found while preparing the deployment (2026-12-03)
 - Role gating: `GET /dispatch/incidents/active` shows all active incidents only to users whose `users.role` is GUARDIAN, DISPATCHER or ADMIN; a guardian row alone (role USER) sees only their own incidents.
-- The guardian approve route (`backend/api/guardians.py` from line 296) was not read, so whether approving sets the role GUARDIAN is unchecked.
+- Update 2026-12-06 (GitHub issue #53): the approve route was read. `POST /api/guardians/approve/{guardian_id}` is admin-only and calls `GuardianService.approve_guardian`, which sets `users.role` to GUARDIAN when it was USER and leaves staff roles alone (read from code, not run). So approving does set the role; only the hand-set role in the real database remains.
 - In the operator's real database the seed changed user 2's role to GUARDIAN by hand for map testing, and removing the seed did not set it back to USER.
 
 ### I-95 Home map and place name limits
