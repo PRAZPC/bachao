@@ -95,13 +95,13 @@ stateDiagram-v2
   IN_PROGRESS --> RESOLVED: guardian completes
 ```
 
-- `IncidentStatus` also has `CANCELLED`; no code that was read sets it.
+- `IncidentStatus` also has `CANCELLED`. The only code that sets it is the organization status route (`POST /api/organizations/incidents/{id}/status`), which lets a member with the right ability set IN_PROGRESS, RESOLVED or CANCELLED (see api.md); no other code that was read does.
 - **Accept** (`GuardianResponseService.create_response`) is one conditional update that only succeeds while the incident is ACTIVE and has no guardian, so two guardians cannot both take it. It sets the guardian, the status IN_PROGRESS and the arrival estimate, marks the guardian busy and adds 1 to `total_responses`. A guardian cannot accept an alert created by their own user (403).
 - **Declined** is allowed only on an open alert (409 otherwise).
 - **Arrived** and **Completed** are allowed only for the assigned guardian (403) while the alert is IN_PROGRESS (409). Completed sets RESOLVED and `resolved_at`, frees the guardian and adds 1 to `successful_responses`.
 - Every response is a row in `guardian_responses` (`ACCEPTED`, `DECLINED`, `ARRIVED`, `COMPLETED`), and the route publishes `GUARDIAN_RESPONDED` to the incident and guardian channels.
 - `GET /api/guardians/my-alert` returns the newest IN_PROGRESS incident assigned to the guardian that they have not completed, with the stage and, while ACCEPTED and with a stored position, the road route.
-- The dashboard has assign and unassign routes (`/backend-dashboard/assign-guardian`, `/unassign-guardian`). `IncidentService.assign_guardian_to_incident` sets IN_PROGRESS with no check of the current status or of the guardian's availability (see I-93). Those routes and `update_incident_status`, which has no transition rules, were read only as far as their service code.
+- The dashboard has assign and unassign routes (`/backend-dashboard/assign-guardian`, `/unassign-guardian`, staff only). Assign refuses a guardian who is not available or not approved, then sets the guardian, the status IN_PROGRESS and marks the guardian busy; it does not check the incident's current status, writes no `guardian_responses` row and publishes no WebSocket event. Unassign sets the status back to ACTIVE whatever it was and frees the assigned guardian (see I-100). `IncidentService.assign_guardian_to_incident`, which has no checks at all, is a separate service function that these routes do not call; `update_incident_status` has no transition rules.
 
 ## Live guardian tracking
 
@@ -115,7 +115,7 @@ The phone sends its position to `POST /api/guardians/location`. While the guardi
 
 | Path | Who may connect | What it sends |
 |---|---|---|
-| `/ws/incidents` | Admin and dispatcher | `INCIDENT_CREATED`, `GUARDIAN_RESPONDED`, `GUARDIAN_LOCATION`; per ISSUES also `INCIDENT_STATUS_CHANGED` (not re-read in code). |
+| `/ws/incidents` | Admin and dispatcher | `INCIDENT_CREATED`, `GUARDIAN_RESPONDED`, `GUARDIAN_LOCATION`; `INCIDENT_STATUS_CHANGED` is sent by the organization status route. |
 | `/ws/guardians` | Admin, dispatcher and guardian roles | `GUARDIANS_PINGED` and `INCIDENT_ESCALATED` only to staff and to the guardians listed in the event (they carry the incident position); every other event, such as `GUARDIAN_RESPONDED`, to every connection. |
 | `/ws/organizations` | Any signed-in user | `ORGANIZATION_ALERT` only to the user ids named in the message (that key is removed before sending). |
 
@@ -151,7 +151,7 @@ Uploads live on local disk under `uploads/`: `user_photos`, `citizenship` and `c
 - One process: WebSocket connections, the rate limiter, metrics and the SMS repeat lock are in memory. Several server processes would not share them.
 - SQLite and local file storage; a move to PostgreSQL and object storage is planned and not started (I-53).
 - No migration tool (see above).
-- The `/api/metrics` router has no router-level sign-in; whether each route checks access itself was not read.
-- The health response and the root route still say "SQLite with SQLAlchemy" whatever the database is (I-50).
-- Incident status changes have no transition rules outside the guardian response route (I-93).
+- The three `/api/metrics` routes have no sign-in at all, so anyone who can reach the server can read the request counts (I-99).
+- The root route (`GET /`) still says "SQLite with SQLAlchemy" whatever the database is; `/api/health` only returns `{"status": "ok"}` (I-50).
+- Incident status changes have no transition rules outside the guardian response route (I-93, I-100).
 - Role membership in an organization is a name (`organization_members.role`), not a foreign key to `organization_roles`, and `ability_audit_log` has no foreign keys.
