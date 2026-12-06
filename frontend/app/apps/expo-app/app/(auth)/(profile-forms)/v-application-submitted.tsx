@@ -80,19 +80,6 @@ const ApplicationSubmittedScreen = () => {
               </View>
             </View>
 
-            <View style={styles.separator} />
-
-            <View style={styles.detailItem}>
-              <MaterialIcons
-                name="support-agent"
-                size={wp('6%')}
-                color={Colors.textSecondary}
-              />
-              <View style={styles.detailText}>
-                <Text style={styles.detailLabel}>Support</Text>
-                <Text style={styles.detailValue}>help@bachau.org</Text>
-              </View>
-            </View>
           </View>
 
           {/* Next Steps */}

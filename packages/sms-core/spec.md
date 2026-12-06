@@ -8,8 +8,10 @@ The Bachau emergency SMS protocol enables emergency reporting through SMS messag
 
 ### Standard Format
 ```
-SOS-{TYPE}-{GEOHASH}-{ID}
+SOS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]
 ```
+
+The last field `{KIND}` is optional (see component 5). It always comes after the ID, so a message with a kind code always has an ID.
 
 ### Components
 
@@ -42,6 +44,13 @@ Single character codes for different emergency types:
 - **Generation**: Auto-generated if not provided
 - **Case**: Uppercase
 
+#### 5. Kind Code (Optional)
+- **Format**: Exactly 2 characters, `0-9` or `A-Z`
+- **Purpose**: Names the specific emergency kind inside the type (for example `03` is `medical.cardiac_arrest`) so a receiver can rank the report
+- **Position**: Always last, after the ID
+- **Table**: Kept in `backend/services/sub_types.py` (the app keeps a copy in `app/data/subTypeCodes.ts`). A code is never changed or reused and new kinds get the next free code. This package only carries the code and does not know its meaning
+- **Unknown or missing**: Accepted; the receiver treats the message as having no kind
+
 ## Example Messages
 
 ### Valid Examples
@@ -49,6 +58,7 @@ Single character codes for different emergency types:
 SOS-M-v7mz3-X9          # Medical emergency at location v7mz3, ID X9
 SOS-F-abc123-DEF456     # Fire emergency with detailed geohash and ID
 SOS-P-xyz789            # Police emergency (auto-generated ID)
+SOS-M-v7mz3-X9-03       # Medical emergency, kind code 03 (cardiac arrest)
 SOS-N-quick-FLOOD       # Natural disaster with descriptive ID
 ```
 
@@ -62,26 +72,28 @@ SOS                     # Incomplete format
 
 ## Character Limits
 - **Maximum SMS Length**: 160 characters
-- **Typical Message Length**: 15-25 characters
+- **Typical Message Length**: 15-26 characters (26 with a 10-character geohash, a 6-character ID and a kind code)
 - **Component Limits**:
   - SOS: Fixed 3 characters
   - Type: Fixed 1 character
   - Geohash: 3-12 characters (recommended 6-8)
   - ID: 2-8 characters
-  - Separators: 3 dashes
+  - Kind code: 2 characters (optional)
+  - Separators: 3 dashes (4 with a kind code)
 
 ## Implementation Notes
 
 ### Backend (Python)
 - **Module**: `packages/sms-core/decode.py`
 - **Main Function**: `decode_sms(body, source="SMS")`
-- **Returns**: `DecodedIncident` object
+- **Returns**: `DecodedIncident` object (with `kind_code`: the raw two-character code, or `None`)
 - **Error Handling**: Raises `SMSDecodeError` for invalid formats
+- **Note**: The running backend does not import this module. It uses its own decoder, `backend/sms_decoder_local.py`, which also accepts the `SMS` prefix and turns the kind code into a kind name (`sub_type`)
 
 ### Frontend (TypeScript)
 - **Module**: `packages/sms-core/encode.ts`
 - **Main Function**: `encodeSMS(incident: IncidentData)`
-- **Returns**: Formatted SMS string
+- **Returns**: Formatted SMS string; set `kindCode` on the incident data to add the optional kind code
 - **Error Handling**: Throws `SMSEncodeError` for invalid data
 
 ### Validation
@@ -117,6 +129,7 @@ Both implementations include validation for:
 
 ### Backward Compatibility
 - Current format will remain supported
+- Messages without a kind code stay valid
 - New features will be additive
 - Version indicators may be added for future protocol versions
 

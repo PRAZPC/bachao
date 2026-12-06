@@ -15,13 +15,14 @@ class SMSDecodeError(Exception):
 
 class DecodedIncident:
     """Data class for decoded incident information"""
-    def __init__(self, type: str, lat: float, lng: float, source: str = "SMS", geohash: str = None, incident_id: str = None):
+    def __init__(self, type: str, lat: float, lng: float, source: str = "SMS", geohash: str = None, incident_id: str = None, kind_code: str = None):
         self.type = type
         self.lat = lat
         self.lng = lng
         self.source = source
         self.geohash = geohash
         self.incident_id = incident_id
+        self.kind_code = kind_code
 
 def decode_geohash(geohash: str) -> tuple[float, float]:
     """
@@ -72,7 +73,7 @@ def decode_geohash(geohash: str) -> tuple[float, float]:
 
 def decode_sms(body: str, source: str = "SMS") -> DecodedIncident:
     """
-    Decode emergency SMS message in format: SOS-{TYPE}-{GEOHASH}-{ID}
+    Decode emergency SMS message in format: SOS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]
     
     Args:
         body: SMS message body
@@ -99,6 +100,9 @@ def decode_sms(body: str, source: str = "SMS") -> DecodedIncident:
         emergency_code = parts[1]
         geohash = parts[2]
         incident_id = parts[3] if len(parts) > 3 else None
+        # Optional kind code: exactly two letters or digits, always after the ID.
+        # What a code means is in backend/services/sub_types.py; this package returns the raw code.
+        kind_code = parts[4] if len(parts) > 4 and len(parts[4]) == 2 and parts[4].isascii() and parts[4].isalnum() else None
         
         # Validate emergency type
         if emergency_code not in TYPE_MAP:
@@ -117,7 +121,8 @@ def decode_sms(body: str, source: str = "SMS") -> DecodedIncident:
             lng=lng,
             source=source,
             geohash=geohash,
-            incident_id=incident_id
+            incident_id=incident_id,
+            kind_code=kind_code
         )
         
     except SMSDecodeError:

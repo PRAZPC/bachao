@@ -57,7 +57,7 @@ Emergencies don't wait for good signal. Bachao is built around a simple idea: **
 - Guardian registration with certificate upload and admin approval
 - Guardian availability, location updates, and incident-response tracking
 - App-created SOS incidents with live location
-- SMS-created incidents from compact messages such as `SMS-M-dr5ru7b2n0-X9K2Q1`
+- SMS-created incidents from compact messages such as `SMS-M-dr5ru7b2n0-X9K2Q1-03` (type, location, ID and an optional emergency-kind code)
 - Nearest-guardian lookup using Haversine distance
 - Dispatcher/admin incident visibility and manual guardian assignment
 - HTML backend dashboards for overview, users, incoming reports, and assignments
@@ -81,7 +81,7 @@ Emergencies don't wait for good signal. Bachao is built around a simple idea: **
 ```
 
 - **Online path:** app → `POST /api/sos/` → incident created → nearby guardians found → real-time broadcast.
-- **Offline path:** app encodes `SMS-{TYPE}-{GEOHASH}-{ID}` → SMS gateway → `POST /api/sms/ingress` → incident created → real-time broadcast.
+- **Offline path:** app encodes `SMS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]` → SMS gateway → `POST /api/sms/ingress` → incident created → real-time broadcast.
 
 ---
 
@@ -256,7 +256,7 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=
 The emergency SMS format packs everything into one short string:
 
 ```text
-SMS-{TYPE}-{GEOHASH}-{ID}
+SMS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]
 ```
 
 The shared package spec also documents a legacy `SOS-{TYPE}-{GEOHASH}-{ID}` form. The backend local decoder accepts **both** `SMS` and `SOS`; the current mobile app uses `SMS`.
@@ -273,10 +273,12 @@ The shared package spec also documents a legacy `SOS-{TYPE}-{GEOHASH}-{ID}` form
 **Example**
 
 ```text
-SMS-M-tudr4et3f9-X9K2Q1
+SMS-M-tudr4et3f9-X9K2Q1-03
 ```
 
 `app/utils/smsEncoder.ts` encodes the emergency type and current/cached coordinates into a 10-character geohash. The backend decoder turns that geohash back into coordinates before creating the incident.
+
+The last field is an optional **kind code**: two characters (`0-9`, `A-Z`) that name the specific emergency kind inside the type. In the example, `03` is `medical.cardiac_arrest`. The app adds it only when it knows the kind. Older messages without it, and codes the backend does not know, are still accepted; the incident then has no kind and is scored by emergency type only (for example `SMS-M-tudr4et3f9-X9K2Q1` is still valid). The code table is `backend/services/sub_types.py`, mirrored in `app/data/subTypeCodes.ts`; the two must stay equal, a code is never changed or reused, and new kinds get the next free code. The kind comes after the ID, so a message with a kind code always has an ID.
 
 ---
 
@@ -347,7 +349,7 @@ POST /api/sms/ingress
 { "sender": "+9779812345678", "body": "SMS-M-tudr4et3f9-X9K2Q1" }
 ```
 
-Decodes the body → maps code to incident type → decodes geohash to lat/lng → links to a registered user if the sender exists → creates an `SMS` incident → broadcasts events.
+Decodes the body → maps code to incident type → decodes geohash to lat/lng → reads the optional kind code → links to a registered user if the sender exists → creates an `SMS` incident → broadcasts events.
 </details>
 
 <details>
@@ -376,7 +378,15 @@ POST /api/backend-dashboard/unassign-guardian
 GET  /api/backend-dashboard/incident/{incident_id}
 ```
 
-> These routes do **not** enforce authentication in code. Put them behind auth or network controls before production.
+**Staff sign-in.** Every route above needs a signed-in staff user (an active `ADMIN` or `DISPATCHER`). Opening `/api/backend-dashboard` in a browser redirects to the sign-in form:
+
+```text
+GET  /api/staff/login      # sign-in form
+POST /api/staff/login      # form: phone_number, otp (the same login OTP as the app, dev OTP: 1234)
+POST /api/staff/logout     # clears the session cookie
+```
+
+A successful sign-in sets an HttpOnly, SameSite=Strict cookie that lasts 8 hours (`Secure` over HTTPS). API calls may instead send `Authorization: Bearer <token>` of a staff user. Without a session a browser is redirected to the form and API or fetch calls get `401`; a signed-in user who is not staff gets `403`. Approvals, uploaded documents and photos, and the abilities page additionally need an `ADMIN`. The sign-in still uses the hardcoded dev OTP, so it is not production-ready (see the checklist below).
 </details>
 
 <details>
@@ -457,7 +467,7 @@ The Expo app lives in `frontend/app/apps/expo-app`. Entry route redirects to `/(
 
 **Online flow:** map centered on the user (Kathmandu fallback) via `LocationService` → emergency categories in a draggable bottom sheet → selecting one routes into the emergency-selection flow.
 
-**Offline / SMS flow:** select emergency type → sub-type → SOS preview loads fresh/cached location → encode `SMS-{TYPE}-{GEOHASH}-{ID}` → open SMS composer to the configured receiver → copy manually if the composer can't open.
+**Offline / SMS flow:** select emergency type → sub-type → SOS preview loads fresh/cached location → encode `SMS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]` → open SMS composer to the configured receiver → copy manually if the composer can't open.
 
 **Location behavior:** Expo Location (foreground permission) · caches last location in AsyncStorage (max age 30 min) · prefers fresh, falls back to cached, then to Kathmandu coordinates.
 
@@ -486,7 +496,7 @@ The Expo app lives in `frontend/app/apps/expo-app`. Entry route redirects to `/(
 
 1. User selects emergency type and sub-type in the offline UI.
 2. App loads fresh, cached, or fallback location.
-3. App encodes `SMS-{TYPE}-{GEOHASH}-{ID}`.
+3. App encodes `SMS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]`.
 4. App opens the SMS composer to the configured forwarding receiver.
 5. SMS gateway posts the received message to `/api/sms/ingress`.
 6. Backend decodes the message and creates an `SMS` incident.
@@ -583,7 +593,7 @@ Invoke-RestMethod `
 - Root npm frontend scripts don't match the current frontend folder layout.
 - `docker-compose.yml` references a missing `frontend/Dockerfile.dev`.
 - The backend database URL is hardcoded in `backend/core/database.py`.
-- Dashboard routes are currently unauthenticated.
+- Dashboard routes need a staff sign-in (active `ADMIN` or `DISPATCHER`; see the Backend Dashboard section), but that sign-in still uses the hardcoded dev OTP.
 - Dev OTPs are hardcoded: `123456` (registration step 1) and `1234` (login).
 - Some frontend API constants reference endpoints not yet implemented (`/sms/decode`, `/sms/emergency`, `/sos/{id}`, `/guardians/{id}`).
 - `packages/sms-core/spec.md` says only `SOS` is required, while the app uses `SMS` and the decoder accepts both.
@@ -598,7 +608,7 @@ Invoke-RestMethod `
 - [ ] Use a strong `SECRET_KEY` and rotate it safely
 - [ ] Move database configuration fully into environment-driven settings
 - [ ] Add migrations (Alembic or similar)
-- [ ] Protect dashboard routes with proper admin authentication
+- [ ] Re-check the dashboard sign-in once a real OTP provider replaces the dev code (staff sign-in is already required)
 - [ ] Replace in-memory rate limiting and metrics with shared infrastructure
 - [ ] Restrict CORS origins
 - [ ] Store uploads in durable object storage or a managed volume

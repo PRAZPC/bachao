@@ -1,6 +1,6 @@
 /**
  * SMS Encoding Module for Bachau Emergency System
- * Handles encoding of emergency data into SMS format: SOS-{TYPE}-{GEOHASH}-{ID}
+ * Handles encoding of emergency data into SMS format: SOS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]
  */
 
 export const EmergencyTypes = {
@@ -19,6 +19,7 @@ export interface IncidentData {
   latitude: number;
   longitude: number;
   incidentId?: string;
+  kindCode?: string;
 }
 
 export class SMSEncodeError extends Error {
@@ -85,10 +86,23 @@ function generateIncidentId(): string {
 }
 
 /**
+ * Check the optional kind code: exactly two characters, 0-9 or A-Z.
+ * What a code means is in backend/services/sub_types.py (the app keeps a copy in app/data/subTypeCodes.ts);
+ * this package only carries the code.
+ */
+function normalizeKindCode(code: string): string {
+  const upper = code.toUpperCase();
+  if (!/^[0-9A-Z]{2}$/.test(upper)) {
+    throw new SMSEncodeError(`Invalid kind code: ${code}. Must be two characters, 0-9 or A-Z`);
+  }
+  return upper;
+}
+
+/**
  * Encode incident data into emergency SMS format
  * 
  * @param incident - Incident data to encode
- * @returns Encoded SMS string in format: SOS-{TYPE}-{GEOHASH}-{ID}
+ * @returns Encoded SMS string in format: SOS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]
  * @throws SMSEncodeError if encoding fails or data is invalid
  */
 export function encodeSMS(incident: IncidentData): string {
@@ -117,7 +131,9 @@ export function encodeSMS(incident: IncidentData): string {
     const incidentId = incident.incidentId || generateIncidentId();
     
     // Construct SMS message
-    const smsMessage = `SOS-${emergencyCode}-${geohash}-${incidentId}`;
+    // Optional kind code goes last, after the ID
+    const kind = incident.kindCode ? `-${normalizeKindCode(incident.kindCode)}` : '';
+    const smsMessage = `SOS-${emergencyCode}-${geohash}-${incidentId}${kind}`;
     
     // Validate message length (increased for better accuracy - concatenated SMS up to 320 chars)
     if (smsMessage.length > 320) {
