@@ -1,30 +1,114 @@
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  StatusBar,
+  FlatList,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
   SafeAreaView,
   ScrollView,
-  Platform,
-  KeyboardAvoidingView,
-  Image,
-  TextInput,
-  Modal,
-  FlatList,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from 'react-native-responsive-screen';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Colors } from '../../config/colors';
+import {
+  ArrowRight,
+  Award,
+  BadgeCheck,
+  Briefcase,
+  Check,
+  ChevronDown,
+  FileText,
+  Folder,
+  Plus,
+  ShieldCheck,
+  Stethoscope,
+  User,
+  X,
+} from 'lucide-react-native';
+import { Button, Card, Field, IconButton, ProgressBars, StatusChip } from '../../../components/ui';
+import type { IconComponent } from '../../../components/ui';
+import { colors, fonts, radius, typography } from '../../config/theme';
 import { submitVolunteerApplication } from '../../services/volunteerApplication';
 import { photoSizeError } from '../../services/photoLimits';
 import RegistrationDraft from '../../services/registrationDraft';
+
+function SelectBox({
+  label,
+  value,
+  placeholder,
+  onPress,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  onPress: () => void;
+}) {
+  return (
+    <View>
+      <Text style={styles.label}>{label}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value || 'not selected'}`}
+        onPress={onPress}
+        style={({ pressed }) => [styles.select, pressed && styles.pressed]}
+      >
+        <Text style={[styles.selectText, !value && styles.selectPlaceholder]} numberOfLines={1}>
+          {value || placeholder}
+        </Text>
+        <ChevronDown size={16} color={colors.text3} strokeWidth={1.75} />
+      </Pressable>
+    </View>
+  );
+}
+
+function DocRow({
+  title,
+  subtitle,
+  emptyText,
+  icon: Icon,
+  uri,
+  required,
+  onPress,
+}: {
+  title: string;
+  subtitle: string;
+  emptyText: string;
+  icon: IconComponent;
+  uri: string | null;
+  required?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}: ${uri ? 'added, tap to change' : 'not added, tap to upload'}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.docRow, pressed && styles.pressed]}
+    >
+      {uri ? (
+        <Image source={{ uri }} style={styles.thumb} />
+      ) : (
+        <View style={[styles.thumb, styles.thumbEmpty]}>
+          <Icon size={20} color={colors.text2} strokeWidth={1.75} />
+        </View>
+      )}
+      <View style={styles.flex}>
+        <Text style={styles.docTitle}>
+          {title}
+          {required ? <Text style={styles.star}> *</Text> : null}
+        </Text>
+        <Text style={styles.caption}>{subtitle}</Text>
+        <Text style={styles.caption}>{uri ? 'Tap to change' : emptyText}</Text>
+      </View>
+      {uri ? <StatusChip label="Added" tone="ok" icon={Check} /> : null}
+    </Pressable>
+  );
+}
 
 const VolunteerKYCScreen = () => {
   const router = useRouter();
@@ -70,13 +154,7 @@ const VolunteerKYCScreen = () => {
     'Emergency Management',
   ];
 
-  const experienceYears = [
-    'Less than 1 year',
-    '1-2 years',
-    '3-5 years',
-    '5-10 years',
-    '10+ years',
-  ];
+  const experienceYears = ['Less than 1 year', '1-2 years', '3-5 years', '5-10 years', '10+ years'];
 
   const pickDocument = async (type: keyof typeof documents) => {
     try {
@@ -94,20 +172,20 @@ const VolunteerKYCScreen = () => {
           return;
         }
         setError('');
-        setDocuments(prev => ({
+        setDocuments((prev) => ({
           ...prev,
           [type]: result.assets[0].uri,
         }));
       }
-    } catch (error) {
+    } catch {
       alert('Failed to pick image');
     }
   };
 
   const handleInputChange = (field: string, value: string) => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [field]: value
+      [field]: value,
     }));
   };
 
@@ -115,6 +193,8 @@ const VolunteerKYCScreen = () => {
     setCurrentDropdown(type);
     setDropdownVisible(true);
   };
+
+  const closeDropdown = () => setDropdownVisible(false);
 
   const selectOption = (value: string) => {
     if (currentDropdown) {
@@ -170,647 +250,233 @@ const VolunteerKYCScreen = () => {
   };
 
   const isFormValid = () => {
-    return formData.fullName &&
+    return (
+      formData.fullName &&
       formData.email &&
       formData.phoneNumber &&
       formData.licenseNumber &&
       formData.specialization &&
       documents.profilePhoto &&
-      (!needsAge || ownerAge);
+      (!needsAge || ownerAge)
+    );
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLightAlt} />
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
 
-      {/* Status Bar Spacer */}
-      <View style={styles.statusBarSpacer} />
-
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.keyboardView}
-      >
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.progressIndicator}>
-            <View style={styles.progressActive} />
-            <View style={styles.progressActive} />
-            <View style={styles.progressActive} />
-          </View>
-
-          <Text style={styles.title}>Volunteer Verification</Text>
-          <Text style={styles.subtitle}>
-            Complete your KYC to join the verified responder network
-          </Text>
-        </View>
-
-        {/* Scrollable Content */}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
         <ScrollView
-          style={styles.scrollView}
+          style={styles.flex}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Personal Details */}
-          <View style={styles.section}>
+          <View style={styles.content}>
+            <ProgressBars step={3} />
+
+            <Text style={styles.title}>Volunteer Verification</Text>
+            <Text style={styles.subtitle}>
+              Complete your KYC to join the verified responder network
+            </Text>
+
             <View style={styles.sectionHeader}>
-              <MaterialIcons
-                name="person"
-                size={wp('5%')}
-                color={Colors.textSecondary}
-              />
+              <User size={18} color={colors.text2} strokeWidth={1.75} />
               <Text style={styles.sectionTitle}>Personal Details</Text>
             </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Full Name <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TextInput
-                style={styles.input}
+            <Card style={styles.fields}>
+              <Field
+                label="Full Name *"
+                accessibilityLabel="Full Name"
                 placeholder="e.g. Dr. Aarav Sharma"
-                placeholderTextColor={Colors.textTertiary}
                 value={formData.fullName}
                 onChangeText={(text) => handleInputChange('fullName', text)}
               />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Email Address <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TextInput
-                style={styles.input}
+              <Field
+                label="Email Address *"
+                accessibilityLabel="Email Address"
                 placeholder="name@example.com"
-                placeholderTextColor={Colors.textTertiary}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 value={formData.email}
                 onChangeText={(text) => handleInputChange('email', text)}
               />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Phone Number <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TextInput
-                style={styles.input}
+              <Field
+                label="Phone Number *"
+                accessibilityLabel="Phone Number"
                 placeholder="+977 98XXXXXXX"
-                placeholderTextColor={Colors.textTertiary}
                 keyboardType="phone-pad"
                 value={formData.phoneNumber}
                 onChangeText={(text) => handleInputChange('phoneNumber', text)}
               />
-            </View>
-          </View>
-
-          {needsAge && (
-            <View style={styles.section}>
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
-                  Age <Text style={styles.requiredStar}>*</Text>
-                </Text>
-                <TextInput
-                  style={styles.input}
+              {needsAge && (
+                <Field
+                  label="Age *"
+                  accessibilityLabel="Age"
                   placeholder="Your age in years"
-                  placeholderTextColor={Colors.textTertiary}
                   keyboardType="number-pad"
                   value={ownerAge}
                   onChangeText={setOwnerAge}
                 />
-              </View>
-            </View>
-          )}
+              )}
+            </Card>
 
-          {/* Professional Details */}
-          <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <MaterialIcons
-                name="work"
-                size={wp('5%')}
-                color={Colors.textSecondary}
-              />
+              <Briefcase size={18} color={colors.text2} strokeWidth={1.75} />
               <Text style={styles.sectionTitle}>Professional Details</Text>
             </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                License/Certification Number <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TextInput
-                style={styles.input}
+            <Card style={styles.fields}>
+              <Field
+                label="License/Certification Number *"
+                accessibilityLabel="License/Certification Number"
                 placeholder="e.g. MBBS-12345, NMC-67890"
-                placeholderTextColor={Colors.textTertiary}
                 value={formData.licenseNumber}
                 onChangeText={(text) => handleInputChange('licenseNumber', text)}
               />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Specialization <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <TouchableOpacity
-                style={styles.dropdownContainer}
+              <SelectBox
+                label="Specialization *"
+                value={formData.specialization}
+                placeholder="Select Specialization"
                 onPress={() => showDropdown('specialization')}
-                activeOpacity={0.7}
-              >
-                <Text style={[
-                  styles.dropdownText,
-                  !formData.specialization && styles.dropdownPlaceholder
-                ]}>
-                  {formData.specialization || 'Select Specialization'}
-                </Text>
-                <MaterialIcons
-                  name="arrow-drop-down"
-                  size={wp('5%')}
-                  color={Colors.textSecondary}
-                />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Years of Experience
-              </Text>
-              <TouchableOpacity
-                style={styles.dropdownContainer}
+              />
+              <SelectBox
+                label="Years of Experience"
+                value={formData.yearsOfExperience}
+                placeholder="Select Experience"
                 onPress={() => showDropdown('yearsOfExperience')}
-                activeOpacity={0.7}
-              >
-                <Text style={[
-                  styles.dropdownText,
-                  !formData.yearsOfExperience && styles.dropdownPlaceholder
-                ]}>
-                  {formData.yearsOfExperience || 'Select Experience'}
-                </Text>
-                <MaterialIcons
-                  name="arrow-drop-down"
-                  size={wp('5%')}
-                  color={Colors.textSecondary}
-                />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Organization/Affiliation
-              </Text>
-              <TextInput
-                style={styles.input}
+              />
+              <Field
+                label="Organization/Affiliation"
+                accessibilityLabel="Organization/Affiliation"
                 placeholder="e.g. Teaching Hospital, Red Cross Nepal"
-                placeholderTextColor={Colors.textTertiary}
                 value={formData.organization}
                 onChangeText={(text) => handleInputChange('organization', text)}
               />
-            </View>
-          </View>
+            </Card>
 
-          {/* Required Documents */}
-          <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <MaterialIcons
-                name="folder"
-                size={wp('5%')}
-                color={Colors.textSecondary}
-              />
+              <Folder size={18} color={colors.text2} strokeWidth={1.75} />
               <Text style={styles.sectionTitle}>Required Documents</Text>
             </View>
-
             <Text style={styles.sectionNote}>
               Upload clear images of your official documents. All documents will be verified.
             </Text>
-
-            {/* Profile Photo */}
-            <View style={styles.documentCard}>
-              <View style={styles.documentHeader}>
-                <View style={[styles.iconContainer, { backgroundColor: Colors.medical.light }]}>
-                  <MaterialIcons
-                    name="face"
-                    size={wp('5%')}
-                    color={Colors.medical.icon}
-                  />
-                </View>
-                <View style={styles.documentInfo}>
-                  <Text style={styles.documentTitle}>
-                    Profile Photo <Text style={styles.requiredStar}>*</Text>
-                  </Text>
-                  <Text style={styles.documentSubtitle}>
-                    Clear front-facing photo for identification
-                  </Text>
-                </View>
-                {documents.profilePhoto && (
-                  <View style={styles.checkmark}>
-                    <MaterialIcons
-                      name="check"
-                      size={wp('4%')}
-                      color={Colors.white}
-                    />
-                  </View>
-                )}
-              </View>
-
-              <TouchableOpacity
-                style={styles.uploadButton}
+            <View style={styles.docList}>
+              <DocRow
+                title="Profile Photo"
+                subtitle="Clear front-facing photo for identification"
+                emptyText="Tap to upload photo"
+                icon={User}
+                uri={documents.profilePhoto}
+                required
                 onPress={() => pickDocument('profilePhoto')}
-                activeOpacity={0.7}
-              >
-                {documents.profilePhoto ? (
-                  <Image
-                    source={{ uri: documents.profilePhoto }}
-                    style={styles.previewImage}
-                  />
-                ) : (
-                  <>
-                    <MaterialIcons
-                      name="add-a-photo"
-                      size={wp('12%')}
-                      color={Colors.textTertiary}
-                    />
-                    <Text style={styles.uploadText}>
-                      Tap to upload photo
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-
-            {/* Medical ID */}
-            <View style={styles.documentCard}>
-              <View style={styles.documentHeader}>
-                <View style={[styles.iconContainer, { backgroundColor: Colors.medical.light }]}>
-                  <MaterialIcons
-                    name="medical-services"
-                    size={wp('5%')}
-                    color={Colors.medical.icon}
-                  />
-                </View>
-                <View style={styles.documentInfo}>
-                  <Text style={styles.documentTitle}>
-                    Medical ID/License
-                  </Text>
-                  <Text style={styles.documentSubtitle}>
-                    Doctor, Nurse, Paramedic license
-                  </Text>
-                </View>
-                {documents.medicalId && (
-                  <View style={styles.checkmark}>
-                    <MaterialIcons
-                      name="check"
-                      size={wp('4%')}
-                      color={Colors.white}
-                    />
-                  </View>
-                )}
-              </View>
-
-              <TouchableOpacity
-                style={styles.uploadButton}
-                onPress={() => pickDocument('medicalId')}
-                activeOpacity={0.7}
-              >
-                {documents.medicalId ? (
-                  <Image
-                    source={{ uri: documents.medicalId }}
-                    style={styles.previewImage}
-                  />
-                ) : (
-                  <>
-                    <MaterialIcons
-                      name="description"
-                      size={wp('12%')}
-                      color={Colors.textTertiary}
-                    />
-                    <Text style={styles.uploadText}>
-                      Tap to upload document
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-
-            {/* Police ID */}
-            <View style={styles.documentCard}>
-              <View style={styles.documentHeader}>
-                <View style={[styles.iconContainer, { backgroundColor: Colors.police.light }]}>
-                  <MaterialIcons
-                    name="local-police"
-                    size={wp('5%')}
-                    color={Colors.police.icon}
-                  />
-                </View>
-                <View style={styles.documentInfo}>
-                  <Text style={styles.documentTitle}>
-                    Police ID / Badge
-                  </Text>
-                  <Text style={styles.documentSubtitle}>
-                    Official identification (if applicable)
-                  </Text>
-                </View>
-                {documents.policeId && (
-                  <View style={styles.checkmark}>
-                    <MaterialIcons
-                      name="check"
-                      size={wp('4%')}
-                      color={Colors.white}
-                    />
-                  </View>
-                )}
-              </View>
-
-              <TouchableOpacity
-                style={styles.uploadButton}
-                onPress={() => pickDocument('policeId')}
-                activeOpacity={0.7}
-              >
-                {documents.policeId ? (
-                  <Image
-                    source={{ uri: documents.policeId }}
-                    style={styles.previewImage}
-                  />
-                ) : (
-                  <>
-                    <MaterialIcons
-                      name="badge"
-                      size={wp('12%')}
-                      color={Colors.textTertiary}
-                    />
-                    <Text style={styles.uploadText}>
-                      Tap to upload document
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-
-            {/* Certifications */}
-            <View style={styles.documentCard}>
-              <View style={styles.documentHeader}>
-                <View style={[styles.iconContainer, { backgroundColor: Colors.fire.light }]}>
-                  <MaterialIcons
-                    name="verified"
-                    size={wp('5%')}
-                    color={Colors.fire.icon}
-                  />
-                </View>
-                <View style={styles.documentInfo}>
-                  <Text style={styles.documentTitle}>
-                    Other Certifications
-                  </Text>
-                  <Text style={styles.documentSubtitle}>
-                    Firefighter, First Responder, Disaster Management
-                  </Text>
-                </View>
-                {documents.certifications && (
-                  <View style={styles.checkmark}>
-                    <MaterialIcons
-                      name="check"
-                      size={wp('4%')}
-                      color={Colors.white}
-                    />
-                  </View>
-                )}
-              </View>
-
-              <TouchableOpacity
-                style={styles.uploadButton}
-                onPress={() => pickDocument('certifications')}
-                activeOpacity={0.7}
-              >
-                {documents.certifications ? (
-                  <Image
-                    source={{ uri: documents.certifications }}
-                    style={styles.previewImage}
-                  />
-                ) : (
-                  <>
-                    <MaterialIcons
-                      name="school"
-                      size={wp('12%')}
-                      color={Colors.textTertiary}
-                    />
-                    <Text style={styles.uploadText}>
-                      Tap to upload certificates
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Additional Certifications (Optional) */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <MaterialIcons
-                name="add"
-                size={wp('5%')}
-                color={Colors.textSecondary}
               />
+              <DocRow
+                title="Medical ID/License"
+                subtitle="Doctor, Nurse, Paramedic license"
+                emptyText="Tap to upload document"
+                icon={Stethoscope}
+                uri={documents.medicalId}
+                onPress={() => pickDocument('medicalId')}
+              />
+              <DocRow
+                title="Police ID / Badge"
+                subtitle="Official identification (if applicable)"
+                emptyText="Tap to upload document"
+                icon={BadgeCheck}
+                uri={documents.policeId}
+                onPress={() => pickDocument('policeId')}
+              />
+              <DocRow
+                title="Other Certifications"
+                subtitle="Firefighter, First Responder, Disaster Management"
+                emptyText="Tap to upload certificates"
+                icon={Award}
+                uri={documents.certifications}
+                onPress={() => pickDocument('certifications')}
+              />
+            </View>
+
+            <View style={styles.sectionHeader}>
+              <Plus size={18} color={colors.text2} strokeWidth={1.75} />
               <Text style={styles.sectionTitle}>
-                Additional Certifications{' '}
-                <Text style={styles.optionalText}>(Optional)</Text>
+                Additional Certifications <Text style={styles.optional}>(Optional)</Text>
               </Text>
             </View>
-
-            {/* Additional Cert 1 */}
-            <View style={styles.documentCard}>
-              <View style={styles.documentHeader}>
-                <View style={[styles.iconContainer, { backgroundColor: Colors.surfaceLight }]}>
-                  <MaterialIcons
-                    name="description"
-                    size={wp('5%')}
-                    color={Colors.textSecondary}
-                  />
-                </View>
-                <View style={styles.documentInfo}>
-                  <Text style={styles.documentTitle}>
-                    Additional Certificate 1
-                  </Text>
-                  <Text style={styles.documentSubtitle}>
-                    Any other relevant certification
-                  </Text>
-                </View>
-                {documents.additionalCert1 && (
-                  <View style={styles.checkmark}>
-                    <MaterialIcons
-                      name="check"
-                      size={wp('4%')}
-                      color={Colors.white}
-                    />
-                  </View>
-                )}
-              </View>
-
-              <TouchableOpacity
-                style={styles.uploadButton}
+            <View style={styles.docList}>
+              <DocRow
+                title="Additional Certificate 1"
+                subtitle="Any other relevant certification"
+                emptyText="Tap to upload certificate"
+                icon={FileText}
+                uri={documents.additionalCert1}
                 onPress={() => pickDocument('additionalCert1')}
-                activeOpacity={0.7}
-              >
-                {documents.additionalCert1 ? (
-                  <Image
-                    source={{ uri: documents.additionalCert1 }}
-                    style={styles.previewImage}
-                  />
-                ) : (
-                  <>
-                    <MaterialIcons
-                      name="cloud-upload"
-                      size={wp('12%')}
-                      color={Colors.textTertiary}
-                    />
-                    <Text style={styles.uploadText}>
-                      Tap to upload certificate
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-
-            {/* Additional Cert 2 */}
-            <View style={styles.documentCard}>
-              <View style={styles.documentHeader}>
-                <View style={[styles.iconContainer, { backgroundColor: Colors.surfaceLight }]}>
-                  <MaterialIcons
-                    name="description"
-                    size={wp('5%')}
-                    color={Colors.textSecondary}
-                  />
-                </View>
-                <View style={styles.documentInfo}>
-                  <Text style={styles.documentTitle}>
-                    Additional Certificate 2
-                  </Text>
-                  <Text style={styles.documentSubtitle}>
-                    Any other relevant certification
-                  </Text>
-                </View>
-                {documents.additionalCert2 && (
-                  <View style={styles.checkmark}>
-                    <MaterialIcons
-                      name="check"
-                      size={wp('4%')}
-                      color={Colors.white}
-                    />
-                  </View>
-                )}
-              </View>
-
-              <TouchableOpacity
-                style={styles.uploadButton}
+              />
+              <DocRow
+                title="Additional Certificate 2"
+                subtitle="Any other relevant certification"
+                emptyText="Tap to upload certificate"
+                icon={FileText}
+                uri={documents.additionalCert2}
                 onPress={() => pickDocument('additionalCert2')}
-                activeOpacity={0.7}
-              >
-                {documents.additionalCert2 ? (
-                  <Image
-                    source={{ uri: documents.additionalCert2 }}
-                    style={styles.previewImage}
-                  />
-                ) : (
-                  <>
-                    <MaterialIcons
-                      name="cloud-upload"
-                      size={wp('12%')}
-                      color={Colors.textTertiary}
-                    />
-                    <Text style={styles.uploadText}>
-                      Tap to upload certificate
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
+              />
             </View>
-          </View>
 
-          {/* Verification Note */}
-          <View style={styles.verificationNote}>
-            <MaterialIcons
-              name="verified-user"
-              size={wp('5%')}
-              color={Colors.accentRed}
-            />
-            <Text style={styles.verificationText}>
-              Your documents will be verified within <Text style={styles.boldText}>24-48 hours</Text>.
-              You will receive a notification once verification is complete.
-            </Text>
+            <Card style={styles.noteCard}>
+              <ShieldCheck size={20} color={colors.beaconText} strokeWidth={1.75} />
+              <Text style={[styles.caption, styles.flex]}>
+                Your documents will be verified within <Text style={styles.bold}>24-48 hours</Text>.
+                You will receive a notification once verification is complete.
+              </Text>
+            </Card>
           </View>
-
-          {/* Spacer for bottom button */}
-          <View style={styles.bottomSpacer} />
         </ScrollView>
 
-        {/* Sticky Bottom Action Area */}
-        <View style={styles.bottomActionArea}>
-          {!!error && <Text style={{ color: Colors.accentRed, marginBottom: 8 }}>{error}</Text>}
-          {/* Submit Application Button */}
-          <TouchableOpacity
-            style={[
-              styles.submitButton,
-              !isFormValid() && styles.submitButtonDisabled,
-            ]}
-            onPress={handleSubmit}
+        <View style={styles.bottom}>
+          {!!error && (
+            <Text style={styles.error} accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          )}
+          <Button
+            label={submitting ? 'Sending...' : 'Submit for Verification'}
+            icon={ArrowRight}
+            iconPosition="right"
             disabled={!isFormValid() || submitting}
-            activeOpacity={0.95}
-          >
-            <Text style={styles.submitButtonText}>{submitting ? 'Sending...' : 'Submit for Verification'}</Text>
-            <MaterialIcons
-              name="arrow-forward"
-              size={wp('5%')}
-              color={Colors.white}
-              style={styles.submitIcon}
-            />
-          </TouchableOpacity>
-
-          {/* Home Indicator */}
-
+            onPress={handleSubmit}
+          />
         </View>
       </KeyboardAvoidingView>
 
-      {/* Dropdown Modal */}
-      <Modal
-        visible={dropdownVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setDropdownVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setDropdownVisible(false)}
-        >
-          <View style={styles.dropdownModal}>
-            <View style={styles.dropdownHeader}>
-              <Text style={styles.dropdownHeaderText}>{getDropdownTitle()}</Text>
-              <TouchableOpacity onPress={() => setDropdownVisible(false)}>
-                <MaterialIcons
-                  name="close"
-                  size={wp('5%')}
-                  color={Colors.textSecondary}
-                />
-              </TouchableOpacity>
+      <Modal visible={dropdownVisible} transparent animationType="fade" onRequestClose={closeDropdown}>
+        <View style={styles.modalRoot}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeDropdown} accessibilityRole="button" accessibilityLabel="Close" />
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>{getDropdownTitle()}</Text>
+              <IconButton icon={X} onPress={closeDropdown} accessibilityLabel="Close" size={36} />
             </View>
             <FlatList
               data={getDropdownOptions()}
               keyExtractor={(item) => item}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.dropdownItem}
-                  onPress={() => selectOption(item)}
-                >
-                  <Text style={styles.dropdownItemText}>{item}</Text>
-                  {formData[currentDropdown!] === item && (
-                    <MaterialIcons
-                      name="check"
-                      size={wp('4.5%')}
-                      color={Colors.primary}
-                    />
-                  )}
-                </TouchableOpacity>
-              )}
               showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => {
+                const selected = currentDropdown ? formData[currentDropdown] === item : false;
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => selectOption(item)}
+                    style={({ pressed }) => [styles.option, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.optionText}>{item}</Text>
+                    {selected ? <Check size={18} color={colors.text} strokeWidth={2} /> : null}
+                  </Pressable>
+                );
+              }}
             />
           </View>
-        </TouchableOpacity>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -819,307 +485,87 @@ const VolunteerKYCScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.backgroundLightAlt,
+    backgroundColor: colors.bg,
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0,
   },
-  statusBarSpacer: {
-    height: hp('3%'),
-    backgroundColor: Colors.backgroundLightAlt,
-  },
-  keyboardView: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: wp('6%'),
-    paddingBottom: hp('2%'),
-    backgroundColor: Colors.backgroundLightAlt,
-  },
-  progressIndicator: {
-    flexDirection: 'row',
-    gap: wp('1%'),
-    marginBottom: hp('3%'),
-  },
-  progressActive: {
-    width: wp('8%'),
-    height: hp('0.5%'),
-    backgroundColor: Colors.primary,
-    borderRadius: wp('0.5%'),
-  },
-  progressInactive: {
-    width: wp('8%'),
-    height: hp('0.5%'),
-    backgroundColor: Colors.textTertiary,
-    borderRadius: wp('0.5%'),
-    opacity: 0.4,
-  },
-  title: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('8%'),
-    color: Colors.textPrimary,
-    marginBottom: hp('1%'),
-    lineHeight: hp('4.5%'),
-  },
-  subtitle: {
-    fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('4%'),
-    color: Colors.textSecondary,
-    lineHeight: hp('3%'),
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: wp('6%'),
-    paddingBottom: hp('30%'),
-  },
-  section: {
-    marginBottom: hp('4%'),
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: hp('2%'),
-    gap: wp('2%'),
-  },
-  sectionTitle: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('3%'),
-    color: Colors.textPrimary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  optionalText: {
-    fontFamily: 'PublicSans_400Regular',
-    textTransform: 'none',
-    color: Colors.textTertiary,
-  },
-  sectionNote: {
-    fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('3.5%'),
-    color: Colors.textSecondary,
-    marginBottom: hp('2%'),
-    lineHeight: hp('2.5%'),
-    paddingLeft: wp('1%'),
-  },
-  inputGroup: {
-    marginBottom: hp('2.5%'),
-  },
-  inputLabel: {
-    fontFamily: 'PublicSans_600SemiBold',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-    marginBottom: hp('1%'),
-    paddingLeft: wp('1%'),
-  },
-  requiredStar: {
-    color: Colors.accentRed,
-  },
-  input: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('3%'),
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    paddingHorizontal: wp('4%'),
-    paddingVertical: hp('1.8%'),
-  },
-  dropdownContainer: {
+  flex: { flex: 1 },
+  scrollContent: { paddingBottom: 24 },
+  content: { paddingHorizontal: 20, paddingTop: 16 },
+  title: { ...typography.titleLarge, color: colors.text, marginTop: 20 },
+  subtitle: { ...typography.body, color: colors.text2, marginTop: 8 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 28, marginBottom: 12 },
+  sectionTitle: { ...typography.headline, color: colors.text },
+  sectionNote: { ...typography.body, color: colors.text2, marginBottom: 12 },
+  optional: { ...typography.body, color: colors.text3 },
+  fields: { gap: 16 },
+  label: { ...typography.label, color: colors.text2, marginBottom: 8 },
+  caption: { ...typography.caption, color: colors.text3 },
+  bold: { fontFamily: fonts.semibold, color: colors.text },
+  star: { color: colors.beaconText },
+  pressed: { backgroundColor: colors.pressed },
+  select: {
+    height: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('3%'),
+    gap: 8,
+    paddingHorizontal: 14,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    paddingHorizontal: wp('4%'),
-    paddingVertical: hp('1.8%'),
+    borderColor: colors.border,
   },
-  dropdownText: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-  },
-  dropdownPlaceholder: {
-    color: Colors.textTertiary,
-  },
-  documentCard: {
-    backgroundColor: Colors.white,
-    borderRadius: wp('3%'),
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    padding: wp('4%'),
-    marginBottom: hp('2%'),
-  },
-  documentHeader: {
+  selectText: { ...typography.body, color: colors.text, flex: 1 },
+  selectPlaceholder: { color: colors.text3 },
+  docList: { gap: 12 },
+  docRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: hp('2%'),
-    gap: wp('3%'),
-  },
-  iconContainer: {
-    width: wp('12%'),
-    height: wp('12%'),
-    borderRadius: wp('3%'),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  documentInfo: {
-    flex: 1,
-  },
-  documentTitle: {
-    fontFamily: 'PublicSans_600SemiBold',
-    fontSize: wp('4.2%'),
-    color: Colors.textPrimary,
-    marginBottom: hp('0.5%'),
-  },
-  documentSubtitle: {
-    fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('3.5%'),
-    color: Colors.textSecondary,
-  },
-  checkmark: {
-    width: wp('6%'),
-    height: wp('6%'),
-    borderRadius: wp('3%'),
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  uploadButton: {
-    height: hp('18%'),
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('3%'),
-    borderWidth: 2,
-    borderColor: Colors.borderLight,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  previewImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: wp('2.5%'),
-  },
-  uploadText: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('3.5%'),
-    color: Colors.textTertiary,
-    marginTop: hp('1%'),
-  },
-  verificationNote: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('3%'),
+    gap: 12,
+    padding: 12,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    padding: wp('4%'),
-    gap: wp('3%'),
-    alignItems: 'flex-start',
-    marginTop: hp('2%'),
+    borderColor: colors.border,
+    backgroundColor: colors.surface1,
   },
-  verificationText: {
-    fontFamily: 'PublicSans_400Regular',
-    fontSize: wp('3.2%'),
-    color: Colors.textSecondary,
-    lineHeight: hp('2.5%'),
-    flex: 1,
-  },
-  boldText: {
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-  },
-  bottomSpacer: {
-    height: hp('2%'),
-  },
-  bottomActionArea: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: wp('6%'),
-    paddingBottom: hp('2%'),
-    backgroundColor: Colors.backgroundLightAlt,
+  thumb: { width: 48, height: 48, borderRadius: radius.sm },
+  thumbEmpty: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface2 },
+  docTitle: { ...typography.label, color: colors.text },
+  noteCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 28 },
+  bottom: {
     borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
+    borderTopColor: colors.borderSubtle,
+    backgroundColor: colors.bg,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 16,
   },
-  submitButton: {
-    width: '100%',
-    height: hp('7%'),
-    backgroundColor: Colors.primary,
-    borderRadius: wp('3.5%'),
+  error: { ...typography.body, color: colors.beaconText, marginBottom: 8 },
+  modalRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
+  sheet: {
+    maxHeight: '70%',
+    backgroundColor: colors.surface1,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    paddingBottom: 16,
+  },
+  sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 5,
-  },
-  submitButtonDisabled: {
-    backgroundColor: Colors.textTertiary,
-    opacity: 0.7,
-  },
-  submitButtonText: {
-    fontFamily: 'PublicSans_700Bold',
-    fontSize: wp('4.5%'),
-    color: Colors.white,
-  },
-  submitIcon: {
-    marginLeft: wp('2%'),
-  },
-  homeIndicator: {
-    width: wp('32%'),
-    height: hp('0.4%'),
-    backgroundColor: Colors.borderLight,
-    borderRadius: wp('0.2%'),
-    alignSelf: 'center',
-    marginTop: hp('2%'),
-  },
-  // Dropdown Modal Styles
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  dropdownModal: {
-    width: wp('80%'),
-    maxHeight: hp('50%'),
-    backgroundColor: Colors.white,
-    borderRadius: wp('4%'),
-    overflow: 'hidden',
-  },
-  dropdownHeader: {
-    flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: wp('5%'),
-    paddingVertical: hp('2%'),
+    paddingHorizontal: 20,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderSubtle,
   },
-  dropdownHeaderText: {
-    fontFamily: 'PublicSans_600SemiBold',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-  },
-  dropdownItem: {
+  sheetTitle: { ...typography.headline, color: colors.text, flex: 1 },
+  option: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: wp('5%'),
-    paddingVertical: hp('2%'),
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
   },
-  dropdownItemText: {
-    fontFamily: 'PublicSans_500Medium',
-    fontSize: wp('4%'),
-    color: Colors.textPrimary,
-  },
+  optionText: { ...typography.body, color: colors.text, flex: 1 },
 });
 
 export default VolunteerKYCScreen;
