@@ -7,6 +7,7 @@ from services.incident_service import GuardianResponseService, GuardianResponseE
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
+from services.guardian_tracking import record_tracking, valid_position
 from core.database import get_db
 from core.auth import get_current_user
 from model.database_models import User, UserRole
@@ -211,7 +212,7 @@ def respond_to_incident(
         raise HTTPException(status_code=400, detail=str(e))
 
 @router.post('/location')
-async def update_location(
+def update_location(
     latitude: float = Form(...),
     longitude: float = Form(...),
     current_user: User = Depends(get_current_user),
@@ -224,15 +225,21 @@ async def update_location(
         raise HTTPException(status_code=403, detail="User is not a registered guardian")
     
     try:
+        if not valid_position(latitude, longitude):
+            raise HTTPException(status_code=400, detail="latitude or longitude is out of range")
+        previous = (guardian.current_lat, guardian.current_lng, guardian.last_location_update)
         guardian = GuardianService.update_guardian_location(
             guardian.id, latitude, longitude, db
         )
         
+        tracking = record_tracking(guardian, previous, db)
         return {
             "message": "Location updated successfully",
             "latitude": guardian.current_lat,
             "longitude": guardian.current_lng,
-            "last_update": guardian.last_location_update.isoformat()
+            "last_update": guardian.last_location_update.isoformat(),
+            "next_update_in_s": tracking["next_update_in_s"],
+            "tracking": tracking["tracking"]
         }
         
     except ValueError as e:
