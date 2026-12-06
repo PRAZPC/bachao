@@ -129,7 +129,7 @@ The whole router requires Staff. Routes marked Admin also call `require_admin`.
 | `GET /backend-dashboard/incidents` | Staff | Query `limit` (default 20) | List of `id`, `external_id`, `type`, `status`, `latitude`, `longitude`, `description`, `created_at`, `source`, `creator_id`, `assigned_guardian_id`. |
 | `GET /backend-dashboard/guardians` | Staff | | List of `id`, `user_id`, `is_approved`, `is_available`, `total_responses`, `successful_responses`, `created_at`. |
 | `GET /backend-dashboard/ws-token` | Staff | | `token` (valid 5 minutes) and `expires_in: 300`, not cached. Used to open `/ws/incidents`. |
-| `GET /backend-dashboard/incident/{incident_id}` | Staff | | A dictionary built as `incident` (ids, type, status, position, source, description, notes, sender phone, response times, time stamps), `creator` (name, email, phone, age, `nid`, role, or null) and `assigned_guardian` (guardian id, position and its time, certificate type, availability, counters, `route`, and the guardian's user, or null). `route` is looked up only while the incident is in progress, the guardian has a stored position and the latest response is ACCEPTED or missing. The `return` statement of this function was not in the lines read. 404 if unknown. |
+| `GET /backend-dashboard/incident/{incident_id}` | Staff | | A dictionary built as `incident` (ids, type, status, position, source, description, notes, sender phone, response times, time stamps), `creator` (name, email, phone, age, `nid`, role, or null) and `assigned_guardian` (guardian id, position and its time, certificate type, availability, counters, `route`, and the guardian's user, or null). `route` is looked up only while the incident is in progress, the guardian has a stored position and the latest response is ACCEPTED or missing. The function ends with `return incident_details`, the dictionary described here. 404 if unknown. |
 | `POST /backend-dashboard/assign-guardian` | Staff | Form `incident_id`, `guardian_id` | `message`, `incident_id`, `guardian_id`. 404 unknown incident or guardian; 400 if the guardian is not available or not approved. Sets IN_PROGRESS and marks the guardian busy (see I-100). |
 | `POST /backend-dashboard/unassign-guardian` | Staff | Form `incident_id` | `message`, `incident_id`. Sets the incident back to ACTIVE and frees the assigned guardian (see I-100). |
 | `GET /backend-dashboard/organization-document/{organization_id}` | Admin | | The uploaded document file; 404 if missing. |
@@ -156,6 +156,6 @@ The counters live in process memory.
 
 ## What this reference does not cover
 
-- The HTML pages and the abilities form (shapes not read), the end of the incident details route, and the bodies of the organization, volunteer, user and ability services (the status codes of their refusals).
+- The HTML pages and the abilities form (shapes not read), and the bodies of the organization, volunteer, user and ability services (the status codes of their refusals).
 - The middleware answers (429 for rate limiting, the request size limit, the versioning headers).
 - The field names of the location quality and severity fields in the dispatch and status answers (they come from helper functions that were not read here).
