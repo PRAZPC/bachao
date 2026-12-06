@@ -15,7 +15,7 @@
 | SMS gateway to /api/sms/ingress | partly verified | the route, secret check, duplicate rule and size limits are function-tested; one real text from an Android gateway phone was stored as an incident; the in-app SMS fallback is not tested on a device (I-60) |
 | Guardian network | partial | guardian alerts screen: accept, arrived, completed and keeping the alert after a reload verified in the browser; decline and location sharing not verified (I-56, I-58); a guardian cannot accept their own alert and the alert lists need an approved guardian record (function-tested on a database copy, not browser-tested); the rest is unverified |
 | Live tracking | partial; text only, no map | function-tested, not browser-checked, not tested on a device; see PR G below and I-79 |
-| Backend dashboard staff sign-in | verified | operator-confirmed on merged master; the log shows an unauthenticated request answered 303 to /api/staff/login and 200 after sign-in with the dev OTP (d80563b). Figures on the page are real since PR D (I-37, I-75) |
+| Backend dashboard staff sign-in | verified | operator-confirmed on merged master; the log shows an unauthenticated request answered 303 to /api/staff/login and 200 after sign-in with the dev OTP (d80563b). Figures on the page are real since PR D (I-37); the type list, arrival time and Quick Actions since the section 'Dashboard incident types, arrival time and Quick Actions' (I-75) |
 | Backend dashboard sign-out | verified | operator-confirmed (2026-12-03): the Sign out button on the dashboard pages clears the cookie and returns to the sign-in form; the dashboard then asks for sign-in again (I-39) |
 | CORS allow-list | verified | login and online SOS work from localhost:8081 after the change (OPTIONS 200, POST 200) |
 | WebSocket auth, SMS ingress secret, role check on active incidents, fixed 500 messages | implemented, not tested | merged in PR #6; the organization alerts screen is the first app client of a WebSocket channel (/ws/organizations, browser-checked; the other two channels have no app client); see I-31, I-32 |
@@ -60,7 +60,7 @@ SMS gateway: one real text forwarded by an Android phone over the local network 
 | `(online)/organization-status` | the stage of the user's organization application, with rejection reason, meeting and terms where the server sends them; refreshes about every 10 s; Home shows a "Status" item to anyone with an organization | mock-tested (logic) and type-checked; not browser-checked | browser check; nothing on Android (I-61) Update: followed the staff stages live in the browser (operator-confirmed, backend log). |
 | `(online)/volunteer-status` | the stage of the user's volunteer application (submitted, verified, approved, rejected) with the rejection reason; refreshes about every 10 s; Home shows a 'Volunteer' item to anyone with a volunteer application | mock-tested (logic) and type-checked; not browser-checked | browser check; an approved volunteer gets a status only (I-71) |
 | `(online)/profile` | loads the signed-in user from `GET /users/profile` (name, phone, email, age, role, phone verified, join date) and, for guardians, `GET /guardians/profile` (certificate, status, response counts); Log out clears the cached profile; no editing | browser-checked (operator-confirmed); display helpers function-tested | profile editing needs backend update routes; the backend has no address, emergency contact, blood type or medical fields Emergency contact and blood group rows added (type-checked only); the owner's own photos are not shown (I-70). |
-| Backend dashboard (HTML) | staff sign-in and sign-out | real, verified | figures real since PR D, function-tested, not browser-checked (I-37, I-75); assign-guardian routes untested |
+| Backend dashboard (HTML) | staff sign-in and sign-out | real, verified | figures real since PR D, type list, arrival time and Quick Actions links real since the section 'Dashboard incident types, arrival time and Quick Actions'; function-tested, not browser-checked (I-37, I-75); assign-guardian routes untested |
 
 Frontend endpoints in `config/api.config.ts` with no matching backend route (compared by name only):
 - SOS: only `POST /sos` exists on the backend; get, location and cancel do not.
@@ -106,7 +106,7 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Staff dashboard: real average response time (created to accepted), guardian counts, SMS versus app shares; fake teams, health bars and trend badges removed; Recent Activity icons fixed (I-37) | implemented | 47 backend checks on a throwaway copy of the database, rendering the page through its route function; not looked at in a browser |
 | SMS route `/sms/ingress` has its own rate limit, 600/min and 10000/hour, other routes unchanged (I-36) | implemented | the same 47 checks, calling the middleware directly; not tried with a real gateway phone; counters are per process |
 | README SMS examples send the `X-SMS-Secret` header (I-35) | done | read only |
-| Incidents-by-type list and Quick Actions on the dashboard are still fake (I-75) | open | read from the code |
+| Incidents-by-type list and Quick Actions on the dashboard were still fake at this point (I-75) | fixed later, see the section 'Dashboard incident types, arrival time and Quick Actions' | read from the code |
 
 ## Organization details and live dashboard (PR E)
 
@@ -115,7 +115,7 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Primary contact phone of an organization application is saved (`organizations.contact_phone`, added at start-up) and sent by the form (I-67) | implemented | 19 backend checks on a throwaway copy of the database, including the migration on a table without the column; app type-checked; not browser-checked |
 | Staff All Users page lists approved organizations and approved guardians with the details they gave, admins only (I-67) | implemented | the same 19 checks, rendering the page through its route function; not looked at in a browser |
 | Staff pages (incoming reports, dashboard overview) reload live on INCIDENT_STATUS_CHANGED through a 5-minute staff token at `/api/backend-dashboard/ws-token` (I-65) | implemented | 10 backend checks (route, token lifetime, real websocket auth with a fake socket, refusals) and a syntax check of the page script; no real websocket connected from a browser; the timed reload stays as the fallback |
-| Not in this PR: I-70 (the app showing the owner's own photos), I-73 (photo cleanup for rejected volunteers), I-75 (made-up type shares on the dashboard) | open | read from the code |
+| Not in this PR: I-70 (the app showing the owner's own photos), I-73 (photo cleanup for rejected volunteers), I-75 (made-up type shares on the dashboard, since fixed) | open | read from the code |
 
 ## Incident severity scoring and the SMS emergency kind (PR F)
 
@@ -153,3 +153,15 @@ Frontend endpoints in `config/api.config.ts` with no matching backend route (com
 | Not in this PR: `spec.md` still says `SOS` is the only prefix, calls the geohash a placeholder and says 160 characters at most; `backend/services/sms-ingest/README.md` has no format line | open | see I-05 |
 
 `tsc --noEmit` exits 0 (baseline 0). The test scripts are not committed because the repository has no test folder.
+
+## Dashboard incident types, arrival time and Quick Actions
+
+| Change | Status | Checked how |
+|---|---|---|
+| The 'Incidents by type' list shows the real number of reports for all six types (Medical, Police, Fire, General, Natural Disaster, Accident) with the real share, biggest first, one icon and colour per type; the five made-up rows and their made-up hints are gone (I-75) | implemented | 32 backend checks on a throwaway copy of the database (counts grew by what was added, counts sum to the total, shares equal the rounded real share, order, the page shows the same counts as the data), rendering the page through its route function; not looked at in a browser |
+| The Recent incidents table icons and colours compare the real type values ('Medical', 'Police', 'Fire', 'Accident', 'General', otherwise Natural Disaster) | implemented | the same 32 checks, each icon checked inside its own colour box in the rendered page; not browser-checked |
+| New line under Average Response Time: 'Alert created to guardian arrived: X.X min (N alerts)', from ARRIVED responses with a recorded arrival time (rows without one are ignored); 'No arrivals yet' when there are none | implemented | the same 32 checks (two arrivals at 10 and 20 minutes gave 15.0 on an empty baseline, an arrival without a time was ignored); worked out at page load, see I-82 |
+| Quick Actions: the four buttons that did nothing (Broadcast, Live Map, Export Data, Settings) were replaced by links to the incoming reports and users pages, a Refresh button that reloads the page, and a Sign out button (POST /api/staff/logout) | implemented | the rendered Quick Actions block was checked for exactly these four items and none of the old labels; no button was clicked |
+| Not in this change: the Recent Activity block was not re-read; the arrival time is not live-updated; the Report Sources part is unchanged | open | see I-81 and I-82 |
+
+`tsc --noEmit` exits 0 (baseline 0); no TypeScript was changed. The test script is not committed because the repository has no test folder.
