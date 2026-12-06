@@ -9,10 +9,6 @@ export { GuardiansService } from './guardians.service';
 export { UserService } from './user.service';
 
 // Middleware exports
-export { default as InterceptorRegistry, setupDefaultInterceptors } from './interceptors';
-export { default as OfflineQueueManager, queueRequest, queueSOSRequest, RequestPriority } from './offline-queue';
-export { default as CacheManager, cacheFirst, networkFirst, staleWhileRevalidate, CacheStrategy } from './cache.middleware';
-export { retryWithBackoff, CircuitBreaker, IdempotencyKeyGenerator, RetryPolicyManager, RetryStrategy } from './retry.middleware';
 
 export * from './types';
 
