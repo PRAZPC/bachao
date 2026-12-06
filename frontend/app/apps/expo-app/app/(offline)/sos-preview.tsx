@@ -343,7 +343,7 @@ const sendViaSms = async () => {
       const apiType = getIncidentType(
         getBackendCodeForEmergency(emergencyTypeId, subTypeId),
       ).apiType;
-      const result = await sendOnlineSOS({ type: apiType, fix: sosLocation });
+      const result = await sendOnlineSOS({ type: apiType, fix: sosLocation, subType: subTypeId });
       if (result.ok) {
         setSendStatus({
           kind: 'sent',

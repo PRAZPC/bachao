@@ -59,6 +59,7 @@ export class SOSService {
         fix: SOSFix;
         deviceId: string;
         requestId?: string;
+        subType?: string;
         now?: number;
     }): CreateSOSRequest {
         const now = args.now ?? Date.now();
@@ -80,6 +81,9 @@ export class SOSService {
         }
         if (args.requestId) {
             request.request_id = args.requestId;
+        }
+        if (args.subType) {
+            request.sub_type = args.subType;
         }
         return request;
     }
