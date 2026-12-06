@@ -57,7 +57,7 @@ export class ApiClient {
     try {
       return await AsyncStorage.getItem(TOKEN_KEY);
     } catch (error) {
-      console.error('Error getting token:', error);
+      // A storage error is treated like a missing token.
       return null;
     }
   }
@@ -69,7 +69,7 @@ export class ApiClient {
     try {
       await AsyncStorage.setItem(TOKEN_KEY, token);
     } catch (error) {
-      console.error('Error storing token:', error);
+      // Nothing to do: the next request fails with 401 and the user signs in again.
     }
   }
 
@@ -80,7 +80,7 @@ export class ApiClient {
     try {
       await AsyncStorage.removeItem(TOKEN_KEY);
     } catch (error) {
-      console.error('Error removing token:', error);
+      // Nothing to do: the token is dropped on the next sign-in.
     }
   }
 
@@ -203,7 +203,6 @@ export class ApiClient {
         retryCount < maxRetries &&
         (error.name === 'AbortError' || error.message?.includes('Network'))
       ) {
-        console.log(`Retrying request (${retryCount + 1}/${maxRetries})...`);
         await new Promise((resolve) => setTimeout(resolve, retryDelay));
         return this.request<T>(endpoint, options, retryCount + 1, requestOptions);
       }

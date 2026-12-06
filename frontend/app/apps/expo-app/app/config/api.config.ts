@@ -17,12 +17,6 @@ export const API_CONFIG = {
   RETRY_DELAY: 1000, // 1 second
 } as const;
 
-// Debug: Log the API configuration
-console.log('=== API Configuration ===');
-console.log('Base URL:', API_CONFIG.BASE_URL);
-console.log('Full URL:', API_CONFIG.FULL_URL);
-console.log('========================');
-
 export const API_ENDPOINTS = {
   // Health
   HEALTH: '/health',
