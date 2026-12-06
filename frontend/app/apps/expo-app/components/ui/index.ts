@@ -1,4 +1,5 @@
 export { AppBar } from './AppBar';
+export { BeaconMark } from './BeaconMark';
 export { Button } from './Button';
 export { Card } from './Card';
 export { Chip } from './Chip';
