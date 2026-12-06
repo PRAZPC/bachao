@@ -15,6 +15,7 @@ from ws.guardians import manager as guardian_ws
 from ws.publish import publish
 from services.guardian_service import GuardianService
 from services.organization_alerts import notify_organizations
+from services.severity import score_and_escalate
 
 router = APIRouter()
 logger = logging.getLogger("bachao.sms")
@@ -104,6 +105,9 @@ def sms_ingress(
     })
 
     notify_organizations(incident, db)
+
+    # Severity and, for a critical one, escalation. Never raises.
+    score_and_escalate(db, incident)
 
     logger.info("SMS ingress: incident %s created, type %s, %d guardian(s) notified",
                 incident.external_id, incident.type.value, len(guardians))

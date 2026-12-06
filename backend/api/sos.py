@@ -13,6 +13,7 @@ from ws.guardians import manager as guardian_ws
 from ws.publish import publish
 from core.location_confidence import assess_location
 from services.organization_alerts import notify_organizations
+from services.severity import score_and_escalate
 
 router = APIRouter()
 
@@ -68,6 +69,7 @@ def create_sos(
             source="APP",
             creator_id=current_user.id,
             description=f"SOS request from device: {payload.device_id}",
+            sub_type=payload.sub_type,
             location_accuracy_m=assessment["accuracy_m"],
             location_age_s=assessment["age_s"],
             location_confidence=assessment["confidence"],
@@ -126,6 +128,9 @@ def create_sos(
     })
 
     notify_organizations(incident, db)
+
+    # Severity and, for a critical one, escalation. Never raises, so the SOS is never delayed by it.
+    score_and_escalate(db, incident)
     
     return {
         "status": "created",
