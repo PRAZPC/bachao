@@ -39,36 +39,9 @@ TYPE_BASE = {
 }
 DEFAULT_BASE = 40
 
-# Base score for a more exact kind, per incident type (ids come from the app's sub-emergency screens).
-SUB_TYPE_BASE = {
-    "Medical": {
-        "cardiac_arrest": 90, "gunshot": 90,
-        "choking": 85, "anaphylaxis": 85, "drowning": 85, "suicide": 85, "stab": 85,
-        "unconscious": 80, "stroke": 80, "electrocution": 80,
-        "heart": 75, "breathing": 75, "overdose": 75,
-        "bleeding": 70, "chest_pain": 70, "head_trauma": 70, "childbirth": 70,
-        "spine_injury": 65, "seizure": 65, "poisoning": 65, "burn": 65,
-        "asthma": 60, "snake_bite": 60,
-        "injury": 50, "fall": 50,
-        "fracture": 45,
-        "ear_injury": 25,
-        "dental": 15,
-    },
-    "Police": {
-        "shooting": 90, "murder": 90, "hostage": 90, "terrorism": 90,
-        "kidnapping": 85, "attempted_murder": 85, "stabbing": 85,
-        "armed_assault": 80, "bomb_threat": 80,
-        "child_abuse": 75, "human_trafficking": 75, "gunfire": 75,
-        "armed_robbery": 70, "home_invasion": 70,
-        "carjacking": 65, "weapon_brandishing": 65,
-        "assault": 60, "death_threat": 60,
-        "robbery": 55,
-        "threat": 50,
-        "stalking": 45,
-        "theft": 20, "vandalism": 20,
-        "shoplifting": 10, "noise_complaint": 10, "loitering": 10,
-    },
-}
+# The base score of a more exact kind comes from its tier: see services/severity_tiers.py
+# (keys are type id + dot + kind id, for example medical.heart).
+from services.severity_tiers import SUB_TYPE_TIER, TIER_BASE  # noqa: E402
 
 # Points for other open reports of the same type, close in place and time (by how many).
 CORROBORATION_POINTS = (0, 10, 15, 20)   # 0, 1, 2, 3 or more
@@ -106,10 +79,11 @@ def compute_severity(type_value: str, sub_type: Optional[str] = None, corroborat
                      repeats: int = 0, location_confidence: Optional[str] = None) -> dict:
     """Pure function: the same inputs always give the same answer."""
     reasons = []
-    sub_base = SUB_TYPE_BASE.get(type_value, {}).get(sub_type) if sub_type else None
+    tier = SUB_TYPE_TIER.get(sub_type) if sub_type else None
+    sub_base = TIER_BASE[tier] if tier else None
     if sub_base is not None:
         base = sub_base
-        reasons.append("Kind %s (base %d)" % (sub_type, base))
+        reasons.append("Kind %s, tier %s (base %d)" % (sub_type, tier, base))
     else:
         base = TYPE_BASE.get(type_value, DEFAULT_BASE)
         reasons.append("Type %s (base %d)" % (type_value, base))
