@@ -20,6 +20,7 @@ class IncidentService:
         location_age_s: Optional[int] = None,
         location_confidence: Optional[str] = None,
         search_radius_m: Optional[int] = None,
+        external_id: Optional[str] = None,
         db: Session = None
     ) -> Incident:
         """Create a new incident"""
@@ -39,7 +40,7 @@ class IncidentService:
             raise ValueError(f"Invalid incident type: {incident_type}")
         
         incident = Incident(
-            external_id=str(uuid.uuid4()),
+            external_id=external_id or str(uuid.uuid4()),
             type=incident_type_enum,
             latitude=latitude,
             longitude=longitude,
@@ -78,7 +79,7 @@ class IncidentService:
     @staticmethod
     def get_active_incidents(db: Session) -> List[Incident]:
         """Get all active incidents"""
-        return db.query(Incident).filter(Incident.status == IncidentStatus.ACTIVE).all()
+        return db.query(Incident).filter(Incident.status == IncidentStatus.ACTIVE).order_by(desc(Incident.created_at)).all()
     
     @staticmethod
     def update_incident_status(incident_id: int, status: IncidentStatus, db: Session) -> Incident:
