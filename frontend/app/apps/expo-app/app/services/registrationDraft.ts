@@ -18,13 +18,23 @@ type Draft = {
   userPhotoUri: string | null;
 };
 
-const draft: Draft = {
+const emptyDraft: Draft = {
   phone: '',
   sessionId: '',
   citizenshipFrontUri: null,
   citizenshipBackUri: null,
   userPhotoUri: null,
 };
+
+let draft = { ...emptyDraft };
+
+function documentPhotos() {
+  return {
+    citizenshipFront: draft.citizenshipFrontUri,
+    citizenshipBack: draft.citizenshipBackUri,
+    photo: draft.userPhotoUri,
+  };
+}
 
 export async function appendImage(
   form: FormData,
@@ -44,11 +54,29 @@ export async function appendImage(
 
 const RegistrationDraft = {
   start(phone: string, sessionId: string) {
-    draft.phone = phone;
-    draft.sessionId = sessionId;
-    draft.citizenshipFrontUri = null;
-    draft.citizenshipBackUri = null;
-    draft.userPhotoUri = null;
+    const previous = draft.sessionId && draft.phone === phone ? draft : emptyDraft;
+    draft = { ...previous, phone, sessionId };
+  },
+
+  clear() {
+    draft = { ...emptyDraft };
+  },
+
+  getPhotos: documentPhotos,
+
+  // Bind a picker result to the draft that opened the native picker.
+  selectPhoto(field: keyof ReturnType<typeof documentPhotos>) {
+    const owner = draft;
+    return (uri: string) => {
+      if (!owner.sessionId || owner !== draft) return null;
+      const keys = {
+        citizenshipFront: 'citizenshipFrontUri',
+        citizenshipBack: 'citizenshipBackUri',
+        photo: 'userPhotoUri',
+      } as const;
+      owner[keys[field]] = uri;
+      return documentPhotos();
+    };
   },
 
   setPhotos(photos: {
@@ -73,28 +101,29 @@ const RegistrationDraft = {
     emergencyContactPhone?: string;
     bloodGroup?: string;
   }) {
-    if (!draft.sessionId) {
+    const submitting = draft;
+    if (!submitting.sessionId) {
       throw new Error('Registration session missing. Please start again from the phone screen.');
     }
-    if (!draft.citizenshipFrontUri || !draft.citizenshipBackUri || !draft.userPhotoUri) {
+    if (!submitting.citizenshipFrontUri || !submitting.citizenshipBackUri || !submitting.userPhotoUri) {
       throw new Error('Photos missing. Please go back and upload your documents.');
     }
 
     await UserService.registerStep2({
-      session_id: draft.sessionId,
+      session_id: submitting.sessionId,
       name: profile.name,
       age: profile.age,
       email: profile.email,
     });
 
     const form = new FormData();
-    form.append('session_id', draft.sessionId);
-    await appendImage(form, 'user_photo', draft.userPhotoUri, 'user_photo.jpg');
+    form.append('session_id', submitting.sessionId);
+    await appendImage(form, 'user_photo', submitting.userPhotoUri, 'user_photo.jpg');
     if (profile.emergencyContactName) form.append('emergency_contact_name', profile.emergencyContactName);
     if (profile.emergencyContactPhone) form.append('emergency_contact_phone', profile.emergencyContactPhone);
     if (profile.bloodGroup) form.append('blood_group', profile.bloodGroup);
-    await appendImage(form, 'citizenship_photo_front', draft.citizenshipFrontUri, 'citizenship_front.jpg');
-    await appendImage(form, 'citizenship_photo_back', draft.citizenshipBackUri, 'citizenship_back.jpg');
+    await appendImage(form, 'citizenship_photo_front', submitting.citizenshipFrontUri, 'citizenship_front.jpg');
+    await appendImage(form, 'citizenship_photo_back', submitting.citizenshipBackUri, 'citizenship_back.jpg');
 
     const result = await ApiClient.upload<RegisterStep3Response>(
       API_ENDPOINTS.USERS.REGISTER_STEP3,
@@ -103,7 +132,7 @@ const RegistrationDraft = {
     if (result.access_token) {
       await ApiClient.setToken(result.access_token);
     }
-    draft.sessionId = '';
+    if (draft === submitting) RegistrationDraft.clear();
     return result;
   },
 };

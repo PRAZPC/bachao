@@ -54,13 +54,10 @@ function UploadRow({
 const DocumentUploadScreen = () => {
   const router = useRouter();
 
-  const [documents, setDocuments] = useState({
-    citizenshipFront: null as string | null,
-    citizenshipBack: null as string | null,
-    photo: null as string | null,
-  });
+  const [documents, setDocuments] = useState(RegistrationDraft.getPhotos);
 
   const pickDocument = async (type: DocKey) => {
+    const applySelection = RegistrationDraft.selectPhoto(type);
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: 'images',
@@ -69,11 +66,9 @@ const DocumentUploadScreen = () => {
         quality: 0.8,
       });
 
-      if (!result.canceled) {
-        setDocuments((prev) => ({
-          ...prev,
-          [type]: result.assets[0].uri,
-        }));
+      if (!result.canceled && result.assets[0]?.uri) {
+        const photos = applySelection(result.assets[0].uri);
+        if (photos) setDocuments(photos);
       }
     } catch (error) {
       Alert.alert('Error', 'Failed to pick image');
@@ -81,11 +76,6 @@ const DocumentUploadScreen = () => {
   };
 
   const handleContinue = () => {
-    RegistrationDraft.setPhotos({
-      citizenshipFront: documents.citizenshipFront,
-      citizenshipBack: documents.citizenshipBack,
-      userPhoto: documents.photo,
-    });
     router.push('/(auth)/user-type-select');
   };
 

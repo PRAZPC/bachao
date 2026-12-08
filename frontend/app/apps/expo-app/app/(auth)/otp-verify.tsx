@@ -92,6 +92,7 @@ const OTPVerificationScreen = () => {
         RegistrationDraft.start(phoneNumber, verification.session_id);
         router.push('/(auth)/document-upload');
       } else {
+        RegistrationDraft.clear();
         router.replace('/(online)/home');
       }
     } catch (error: any) {
