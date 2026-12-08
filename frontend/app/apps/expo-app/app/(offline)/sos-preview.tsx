@@ -4,28 +4,23 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
   StyleSheet,
   StatusBar,
   SafeAreaView,
   ScrollView,
-  Dimensions,
   Platform,
   Alert,
   Linking,
+  Modal,
 } from 'react-native';
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from 'react-native-responsive-screen';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Colors } from '../config/colors';
-import { BlurView } from 'expo-blur';
+import { AppBar, Button, Card, StatusChip } from '../../components/ui';
+import { colors, fonts, spacing, typography } from '../config/theme';
 import { setStringAsync } from 'expo-clipboard';
 import { 
   getEmergencyTypeById,
   getSubEmergencyTypeById,
+  getSubEmergencyTypes,
   getSubTypeDisplayName,
   getEmergencyNumber,
   getBackendCodeForEmergency,
@@ -68,8 +63,6 @@ import {
   severityLine,
 } from '../services/reporterLive';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
 // Where the online send stands. 'failed' keeps the report on screen so the person can retry or use SMS.
 type SendStatus =
   | { kind: 'idle' }
@@ -94,17 +87,25 @@ const SOSPreviewScreen = () => {
   const router = useRouter();
   const params = useLocalSearchParams();
   const emergencyTypeId = params.type as EmergencyTypeId || 'medical';
-  const subTypeId = params.subtype as string || ''; // empty = no kind picked, the report goes by type only
+  const [subTypeId, setSubTypeId] = useState(() =>
+    typeof params.subtype === 'string' ? params.subtype : '',
+  );
+  const [choosingDetails, setChoosingDetails] = useState(false);
   const [countdown, setCountdown] = useState(5);
   const [currentLocation, setCurrentLocation] = useState<CachedLocation | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [smsMessage, setSmsMessage] = useState('');
+  const [smsHandoff, setSmsHandoff] = useState<{ body: string; receiver: string } | null>(null);
+  const [smsFeedback, setSmsFeedback] = useState('');
+  const openingMessages = React.useRef(false);
+  const sendAttempt = React.useRef(false);
+  const [checkingDelivery, setCheckingDelivery] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [locationAccuracy, setLocationAccuracy] = useState<string>('Unknown');
   const [showCoordinates, setShowCoordinates] = useState(false);
   const [sosLocation, setSosLocation] = useState<SOSLocation | null>(null);
   const locationUnavailable = sosLocation?.kind === 'unavailable';
-  const { isOnline, canReachInternet } = useNetworkStatus();
+  const { canReachInternet } = useNetworkStatus();
   const [sendStatus, setSendStatus] = useState<SendStatus>({ kind: 'idle' });
   // What the server last said about the sent alert (null until the first check works).
   const [alertStatus, setAlertStatus] = useState<SOSStatusResponse | null>(null);
@@ -223,24 +224,14 @@ const SOSPreviewScreen = () => {
     }
   };
 
-  const getEmergencyDetails = () => {
-    if (!emergencyType) {
-      return {
-        type: 'Emergency',
-        subType: 'Emergency Assistance',
-        color: Colors.accentRed,
-        lightColor: Colors.surfaceLight,
-        icon: 'warning' as const,
-      };
+  const chooseDetails = (id: string) => {
+    if (id !== subTypeId) {
+      // Wait for the updated packet before allowing another send.
+      setSmsMessage('');
+      setSendStatus({ kind: 'idle' });
+      setSubTypeId(id);
     }
-
-    return {
-      type: emergencyType.title,
-      subType: getSubTypeDisplayName(emergencyTypeId, subTypeId),
-      color: emergencyType.color,
-      lightColor: emergencyType.lightColor,
-      icon: emergencyType.icon,
-    };
+    setChoosingDetails(false);
   };
 
   // Countdown timer
@@ -253,92 +244,63 @@ const SOSPreviewScreen = () => {
     }
   }, [countdown]);
 
-const sendViaSms = async () => {
-  if (!smsMessage || !currentLocation) {
-    Alert.alert(
-      locationUnavailable ? 'Location unavailable' : 'Error',
-      locationUnavailable
-        ? `We could not find your position. Turn on location and try again, or call ${getEmergencyNumber(emergencyTypeId)} directly.`
-        : 'Unable to generate emergency message. Please try again.',
-    );
-    return;
-  }
-
-  // Use forwarding receiver instead of actual emergency number
-  const targetNumber = getForwardingReceiver();
-  if (!targetNumber) {
-    Alert.alert(
-      'SMS number not set',
-      `This app has no valid number to send emergency texts to. Call ${getEmergencyNumber(emergencyTypeId)} directly.`,
-    );
-    return;
-  }
-  
-  // Create SMS URL - IMPORTANT: Use tel: scheme for phone numbers
-  // Remove spaces from phone number for proper URL formatting
-  const cleanNumber = targetNumber.replace(/\s+/g, '');
-  const smsUrl = `sms:${cleanNumber}?body=${encodeURIComponent(smsMessage)}`;
-  
-  
-  try {
-    // First check if we can open SMS app
-    const canOpen = await Linking.canOpenURL(smsUrl);
-    
-    if (canOpen) {
-      // Open SMS app with pre-filled message
-      await Linking.openURL(smsUrl);
-      
-      // Show success message
+  const sendViaSms = () => {
+    if (!smsMessage || !currentLocation) {
       Alert.alert(
-        'SMS Alert Ready',
-        'Your emergency alert has been prepared. Please check your SMS app to send the message.',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              router.push({
-                pathname: '/(online)/home',
-                params: { 
-                  emergencySent: 'true',
-                  emergencyType: emergencyTypeId,
-                  subType: subTypeId 
-                }
-              });
-            }
-          }
-        ]
+        locationUnavailable ? 'Location unavailable' : 'Message unavailable',
+        locationUnavailable
+          ? `Turn on location and try again, or call ${getEmergencyNumber(emergencyTypeId)} directly.`
+          : 'Try refreshing your location.',
       );
-    } else {
-      // Fallback - show message to copy and send manually
-      Alert.alert(
-        'Cannot Open SMS',
-        `Please manually send this message to ${targetNumber}:\n\n${smsMessage}`,
-        [
-          { text: 'Copy Message', onPress: () => setStringAsync(smsMessage) },
-          { text: 'OK', onPress: () => {
-            router.push({
-              pathname: '/(online)/home',
-              params: { 
-                emergencySent: 'true',
-                emergencyType: emergencyTypeId,
-                subType: subTypeId 
-              }
-            });
-          }}
-        ]
-      );
+      return;
     }
-  } catch (error) {
-    console.error('Error opening SMS:', error);
-    Alert.alert(
-      'Error',
-      `Failed to open SMS app. Please send this message manually to ${targetNumber}:\n\n${smsMessage}`
-    );
-  }
-};
+
+    const receiver = getForwardingReceiver();
+    if (!receiver) {
+      Alert.alert(
+        'SMS unavailable',
+        `Call ${getEmergencyNumber(emergencyTypeId)} directly.`,
+      );
+      return;
+    }
+
+    setSmsFeedback('');
+    setSmsHandoff({ body: smsMessage, receiver });
+  };
+
+  const openMessages = async () => {
+    if (!smsHandoff || openingMessages.current) return;
+    openingMessages.current = true;
+    setSmsFeedback('');
+    try {
+      const receiver = smsHandoff.receiver.replace(/\s+/g, '');
+      const separator = Platform.OS === 'ios' ? '&' : '?';
+      await Linking.openURL(`sms:${receiver}${separator}body=${encodeURIComponent(smsHandoff.body)}`);
+      setSmsFeedback('Check Messages to confirm you tapped Send.');
+    } catch {
+      setSmsFeedback('Could not open Messages. Copy the message to send it manually.');
+    } finally {
+      openingMessages.current = false;
+    }
+  };
+
+  const copySms = async () => {
+    if (!smsHandoff) return;
+    try {
+      const copied = await setStringAsync(smsHandoff.body);
+      setSmsFeedback(copied ? 'Message copied.' : 'Could not copy the message.');
+    } catch {
+      setSmsFeedback('Could not copy the message.');
+    }
+  };
+
+  const closeSmsHandoff = () => {
+    setSmsHandoff(null);
+    setSmsFeedback('');
+  };
 
   const goHomeAfterSend = () => {
-    router.push({
+    router.replace({
       pathname: '/(online)/home',
       params: {
         emergencySent: 'true',
@@ -372,22 +334,28 @@ const sendViaSms = async () => {
     }
   };
 
-  const handleSendSOS = async () => {
-    if (sendStatus.kind === 'sending' || sendStatus.kind === 'sent') return;
-    if (!smsMessage || !currentLocation || !sosLocation || sosLocation.kind === 'unavailable') {
-      // The SMS path shows the right message for a missing position or message.
-      await sendViaSms();
-      return;
-    }
-    if (await isInternetUsable()) {
-      await sendOnline();
-    } else {
-      await sendViaSms();
-    }
-  };
+  const runSendAttempt = async (retryOnline = false) => {
+    if (sendAttempt.current || sendStatus.kind === 'sent') return;
 
-  const handleCancel = () => {
-    router.back();
+    sendAttempt.current = true;
+    setCheckingDelivery(true);
+    try {
+      if (!smsMessage || !currentLocation || !sosLocation || sosLocation.kind === 'unavailable') {
+        sendViaSms();
+        return;
+      }
+
+      if (retryOnline || await isInternetUsable()) {
+        await sendOnline();
+      } else {
+        sendViaSms();
+      }
+    } catch {
+      setSendStatus({ kind: 'failed', failure: 'unreachable' });
+    } finally {
+      sendAttempt.current = false;
+      setCheckingDelivery(false);
+    }
   };
 
   const handleBack = () => {
@@ -399,7 +367,49 @@ const sendViaSms = async () => {
     await loadLocation();
   };
 
-  const emergency = getEmergencyDetails();
+  if (smsHandoff) {
+    const emergencyNumber = getEmergencyNumber(emergencyTypeId);
+    return (
+      <SafeAreaView style={smsStyles.screen}>
+        <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+        <AppBar title="Send by SMS" onBack={closeSmsHandoff} />
+        <ScrollView contentContainerStyle={smsStyles.content}>
+          <View style={smsStyles.summary}>
+            <StatusChip label="Ready to send" tone="warn" />
+            <Text style={smsStyles.title}>{emergencyType?.title ?? 'Emergency alert'}</Text>
+            <Text style={smsStyles.body}>
+              Open Messages, then tap Send there to submit your report.
+            </Text>
+          </View>
+          <Card>
+            <View style={smsStyles.packet}>
+              <Text style={smsStyles.body}>Recipient</Text>
+              <Text selectable style={smsStyles.value}>{smsHandoff.receiver}</Text>
+              <Text style={smsStyles.body}>Emergency message</Text>
+              <Text selectable style={smsStyles.message}>{smsHandoff.body}</Text>
+            </View>
+          </Card>
+          {!!smsFeedback && (
+            <Text accessibilityRole="alert" style={smsStyles.body}>{smsFeedback}</Text>
+          )}
+        </ScrollView>
+        <View style={smsStyles.actions}>
+          <Button label="Open Messages" onPress={openMessages} fullWidth />
+          <Button label="Copy message" variant="secondary" onPress={copySms} fullWidth />
+          <Button
+            label={'Call ' + emergencyNumber}
+            variant="ghost"
+            onPress={() => {
+              Linking.openURL('tel:' + emergencyNumber).catch(() =>
+                Alert.alert('Could not start the call', 'Call ' + emergencyNumber + ' directly.'),
+              );
+            }}
+            fullWidth
+          />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   // Banner text for the sent state: "SOS sent" until the server has answered, then its status.
   const statusView =
@@ -430,988 +440,256 @@ const sendViaSms = async () => {
     ].filter((line) => line !== '');
     const kindText = `${emergencyType ? emergencyType.title : 'Emergency'}${subTypeId ? ` - ${getSubTypeDisplayName(emergencyTypeId, subTypeId)}` : ''}`;
     const emergencyNumber = getEmergencyNumber(emergencyTypeId);
+    const reportFinished = step === 'resolved' || step === 'cancelled';
+    const milestones = [
+      { id: 'sent', label: 'Alert sent' },
+      { id: 'accepted', label: 'Guardian accepted' },
+      { id: 'on_the_way', label: 'Guardian on the way' },
+      { id: 'arrived', label: 'Guardian arrived' },
+    ];
+    const activeMilestone = milestones.findIndex((milestone) => milestone.id === step);
+    const callEmergencyNumber = () => {
+      Linking.openURL('tel:' + emergencyNumber).catch(() =>
+        Alert.alert('Could not start the call', 'Call ' + emergencyNumber + ' directly.'),
+      );
+    };
 
     return (
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLight} />
-        <ScrollView contentContainerStyle={styles.liveContent} showsVerticalScrollIndicator={false}>
-          <Text style={styles.liveTitle}>{reporterStepLabel(step)}</Text>
-          <Text style={styles.liveSub}>{kindText} - reference {sendStatus.reference}</Text>
-          {pins.length > 0 && <IncidentMap pins={pins} height={320} route={reporterRoute(alertStatus)} />}
-          {detailLines.map((line, index) => (
-            <Text key={index} style={styles.liveDetail}>{line}</Text>
-          ))}
-          {onTheWay && (
-            <Text style={styles.liveNote}>
-              {reporterNote(alertStatus)}
+      <SafeAreaView style={smsStyles.screen}>
+        <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+        <AppBar title={reportFinished ? 'Report status' : 'Track your report'} />
+        <ScrollView contentContainerStyle={smsStyles.content}>
+          <View style={smsStyles.summary}>
+            <StatusChip
+              label={reportFinished ? 'Report closed' : 'SOS submitted'}
+              tone={step === 'resolved' ? 'ok' : reportFinished ? 'neutral' : 'info'}
+            />
+            <Text accessibilityRole="header" style={smsStyles.title}>
+              {reporterStepLabel(step)}
             </Text>
+            <Text style={smsStyles.body}>{kindText}</Text>
+            <Text selectable style={smsStyles.body}>
+              Reference {sendStatus.reference}
+            </Text>
+          </View>
+
+          {reportFinished ? (
+            <Card>
+              <Text style={smsStyles.body}>
+                {step === 'resolved'
+                  ? 'This report is resolved. If you need help again, start a new report.'
+                  : 'This report was cancelled. If you still need help, start a new report.'}
+              </Text>
+            </Card>
+          ) : (
+            <>
+              {pins.length > 0 && (
+                <Card flush>
+                  <IncidentMap pins={pins} height={280} route={reporterRoute(alertStatus)} />
+                </Card>
+              )}
+              <Card>
+                <View style={smsStyles.packet}>
+                  <Text accessibilityRole="header" style={smsStyles.value}>Response progress</Text>
+                  {milestones.map((milestone, index) => (
+                    <Text
+                      key={milestone.id}
+                      style={index === activeMilestone ? smsStyles.value : smsStyles.body}
+                    >
+                      {index < activeMilestone ? 'Passed: ' : index === activeMilestone ? 'Current: ' : 'Pending: '}
+                      {milestone.label}
+                    </Text>
+                  ))}
+                  {detailLines.map((line, index) => (
+                    <Text key={index} style={smsStyles.body}>{line}</Text>
+                  ))}
+                  {onTheWay && <Text style={smsStyles.body}>{reporterNote(alertStatus)}</Text>}
+                </View>
+              </Card>
+            </>
           )}
-          <TouchableOpacity
-            style={styles.liveCallButton}
-            onPress={() => {
-              Linking.openURL(`tel:${emergencyNumber}`).catch(() =>
-                Alert.alert('Could not start the call', `Call ${emergencyNumber} directly.`),
-              );
-            }}
-          >
-            <MaterialIcons name="call" size={20} color={Colors.white} />
-            <Text style={styles.liveCallText}>Call {emergencyNumber}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={goHomeAfterSend} style={styles.sendResultButton}>
-            <Text style={styles.sendResultButtonText}>Continue</Text>
-          </TouchableOpacity>
         </ScrollView>
+        <View style={smsStyles.actions}>
+          {reportFinished ? (
+            <Button label="Done" onPress={goHomeAfterSend} fullWidth />
+          ) : (
+            <Button label={'Call ' + emergencyNumber} onPress={callEmergencyNumber} fullWidth />
+          )}
+        </View>
       </SafeAreaView>
     );
   }
 
+  const approximate = sosLocation?.kind === 'last_known' ||
+    (sosLocation?.kind === 'fresh' && (sosLocation.accuracyM ?? Infinity) > 100);
+  const failure = sendStatus.kind === 'failed' ? sendStatus.failure : null;
+  const sending = checkingDelivery || sendStatus.kind === 'sending';
+  const readyToSend = !isLoading && !!smsMessage && !sending;
+  const sendLabel = canReachInternet ? 'Send SOS' : 'Continue to SMS';
+
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.backgroundLight} />
-      
-      {/* Header with blur effect */}
-      {Platform.OS === 'ios' ? (
-        <BlurView intensity={80} tint="light" style={styles.header}>
-          <View style={styles.headerContent}>
-            <View style={styles.headerLeft}>
-              <TouchableOpacity style={styles.backButton} onPress={handleBack}>
-                <MaterialIcons
-                  name="arrow-back"
-                  size={wp('5%')}
-                  color={Colors.textPrimary}
-                />
-              </TouchableOpacity>
-              <View>
-                <Text style={styles.finalReviewLabel}>REVIEW & SEND</Text>
-                <Text style={styles.appName}>SOS Alert</Text>
-              </View>
-            </View>
-            <View style={styles.networkStatus}>
-              <MaterialIcons
-                name={isOnline ? "wifi" : "wifi-off"}
-                size={wp('4%')}
-                color={isOnline ? "#10B981" : "#F59E0B"}
-              />
-              <Text style={[styles.networkStatusText, { color: isOnline ? "#10B981" : "#F59E0B" }]}>
-                {isOnline ? 'Online' : 'Offline'}
-              </Text>
-            </View>
+    <SafeAreaView style={smsStyles.screen}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <AppBar title="Review and send" onBack={sending ? undefined : handleBack} />
+      <ScrollView contentContainerStyle={smsStyles.content}>
+        <Card>
+          <View style={smsStyles.packet}>
+            <Text accessibilityRole="header" style={smsStyles.title}>
+              {emergencyType?.title ?? 'Emergency alert'}
+            </Text>
+            <Text style={smsStyles.body}>
+              {subTypeId ? getSubTypeDisplayName(emergencyTypeId, subTypeId) : 'Emergency type only'}
+            </Text>
+            <Button
+              label={subTypeId ? 'Change details' : 'Add details (optional)'}
+              variant="secondary"
+              size="sm"
+              onPress={() => setChoosingDetails(true)}
+              disabled={sending}
+            />
           </View>
-        </BlurView>
-      ) : (
-        <View style={[styles.header, styles.androidHeader]}>
-          <View style={styles.headerContent}>
-            <View style={styles.headerLeft}>
-              <TouchableOpacity style={styles.backButton} onPress={handleBack}>
-                <MaterialIcons
-                  name="arrow-back"
-                  size={wp('5%')}
-                  color={Colors.textPrimary}
-                />
-              </TouchableOpacity>
-              <View>
-                <Text style={styles.finalReviewLabel}>REVIEW & SEND</Text>
-                <Text style={styles.appName}>SOS Alert</Text>
-              </View>
-            </View>
-            <View style={styles.networkStatus}>
-              <MaterialIcons
-                name={isOnline ? "wifi" : "wifi-off"}
-                size={wp('4%')}
-                color={isOnline ? "#10B981" : "#F59E0B"}
-              />
-              <Text style={[styles.networkStatusText, { color: isOnline ? "#10B981" : "#F59E0B" }]}>
-                {isOnline ? 'Online' : 'Offline'}
-              </Text>
-            </View>
-          </View>
-        </View>
-      )}
+        </Card>
 
-      {/* Main Content */}
-      <ScrollView 
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Emergency Type Card */}
-        <View style={[styles.emergencyCard, { backgroundColor: emergency.lightColor }]}>
-          <View style={styles.emergencyCardContent}>
-            <View style={[styles.emergencyIcon, { backgroundColor: Colors.white }]}>
-              <MaterialIcons
-                name={emergency.icon}
-                size={wp('7%')}
-                color={emergency.color}
-              />
-            </View>
-            <View style={styles.emergencyTextContainer}>
-              <Text style={styles.emergencyTypeLabel}>{emergency.type.toUpperCase()}</Text>
-              <Text style={styles.emergencySubType}>{emergency.subType}</Text>
-            </View>
-          </View>
-        </View>
-
-        {locationUnavailable && (
-          <View style={styles.locationBannerDanger}>
-            <MaterialIcons name="location-off" size={wp('5%')} color={Colors.accentRed} />
-            <View style={styles.locationBannerTextBox}>
-              <Text style={styles.locationBannerTitle}>Location unavailable</Text>
-              <Text style={styles.locationBannerText}>
-                We could not read your GPS or find a saved position, and an alert without a position would not help responders. Turn on location and try again, or call {getEmergencyNumber(emergencyTypeId)} directly.
+        <Card>
+          <View style={smsStyles.packet}>
+            <Text accessibilityRole="header" style={smsStyles.value}>Location</Text>
+            {isLoading ? (
+              <Text style={smsStyles.body}>Finding your location...</Text>
+            ) : locationUnavailable || !currentLocation ? (
+              <Text accessibilityRole="alert" style={smsStyles.body}>
+                Location unavailable. Try again or call emergency services directly.
               </Text>
-              <TouchableOpacity
-                onPress={loadLocation}
-                disabled={isLoading}
-                style={styles.locationBannerButton}
-              >
-                <Text style={styles.locationBannerButtonText}>Try again</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {sosLocation &&
-          sosLocation.kind !== 'unavailable' &&
-          (sosLocation.kind !== 'fresh' || (sosLocation.accuracyM ?? 0) > 100) && (
-          <View style={styles.locationBannerWarn}>
-            <MaterialIcons name="warning" size={wp('5%')} color="#F59E0B" />
-            <View style={styles.locationBannerTextBox}>
-              <Text style={styles.locationBannerTitle}>Approximate location</Text>
-              <Text style={styles.locationBannerText}>
-                {sosLocation.kind !== 'fresh'
-                  ? `This is your last known position (updated ${lastUpdated}), not where you are now. Your report will be flagged as inaccurate and responders will search a wider area.`
-                  : `Your GPS accuracy is low (about ${Math.round(sosLocation.accuracyM ?? 0)} m). Your report will be flagged so responders search a wider area.`}
-              </Text>
-            </View>
-          </View>
-        )}
-
-        {/* Location Information */}
-        <View style={styles.locationContainer}>
-          <View style={styles.locationHeader}>
-            <Text style={styles.locationTitle}>Your Location</Text>
-            <TouchableOpacity 
-              onPress={handleRefreshLocation}
-              disabled={isLoading}
-              style={styles.refreshLocationButton}
-            >
-              <MaterialIcons
-                name="refresh"
-                size={wp('4%')}
-                color={Colors.accentRed}
-                style={isLoading ? styles.refreshSpinning : undefined}
-              />
-              <Text style={[styles.refreshText, { color: Colors.accentRed }]}>
-                Refresh
-              </Text>
-            </TouchableOpacity>
-          </View>
-          
-          <View style={styles.locationCard}>
-            <View style={styles.locationTopRow}>
-              <View style={styles.locationAddressContainer}>
-                <MaterialIcons
-                  name={showCoordinates ? "gps-fixed" : "location-on"}
-                  size={wp('5%')}
-                  color={showCoordinates ? "#F59E0B" : Colors.accentRed}
-                  style={styles.locationIcon}
-                />
-                <View style={styles.locationTextContainer}>
-                  <Text style={styles.locationArea}>
-                    {isLoading ? 'Getting location...' : 
-                     showCoordinates ? 'GPS Coordinates' : currentLocation?.area || 'Unknown Area'}
+            ) : (
+              <>
+                <Text style={smsStyles.body}>{currentLocation.address}</Text>
+                <Text style={smsStyles.body}>
+                  {showCoordinates
+                    ? currentLocation.latitude.toFixed(5) + ', ' + currentLocation.longitude.toFixed(5)
+                    : locationAccuracy}
+                </Text>
+                <Text style={smsStyles.body}>Updated {lastUpdated}</Text>
+                {approximate && (
+                  <Text accessibilityRole="alert" style={smsStyles.body}>
+                    This position may be inaccurate. Responders may need to search a wider area.
                   </Text>
-                  <Text style={styles.locationAddress}>
-                    {isLoading ? 'Please wait...' : 
-                     showCoordinates ? 
-                       `${currentLocation?.latitude.toFixed(6)}°, ${currentLocation?.longitude.toFixed(6)}°` : 
-                       currentLocation?.address || 'Location unknown'}
-                  </Text>
-                </View>
-              </View>
-              <View style={[
-                styles.accuracyBadge,
-                { backgroundColor: locationAccuracy === 'High Accuracy' ? '#ECFDF5' : 
-                                 locationAccuracy === 'Good' ? '#F0F9FF' :
-                                 locationAccuracy === 'Approximate' ? '#FEFCE8' : '#FEF2F2' }
-              ]}>
-                <MaterialIcons
-                  name={showCoordinates ? "warning" : "gps-fixed"}
-                  size={wp('3.5%')}
-                  color={showCoordinates ? "#F59E0B" : "#059669"}
-                />
-                <Text style={[
-                  styles.accuracyText,
-                  { color: showCoordinates ? "#F59E0B" : "#059669" }
-                ]}>
-                  {showCoordinates ? 'Coordinates' : locationAccuracy}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.coordinatesSection}>
-              <View style={styles.coordinateRow}>
-                <View style={styles.coordinateLabelContainer}>
-                  <MaterialIcons
-                    name="north"
-                    size={wp('3.5%')}
-                    color={Colors.neutral[500]}
-                  />
-                  <Text style={styles.coordinateLabel}>Latitude</Text>
-                </View>
-                <Text style={styles.coordinateValue}>
-                  {isLoading ? '...' : currentLocation?.latitude.toFixed(6) || '27.6710'}°
-                </Text>
-              </View>
-              
-              <View style={styles.coordinateDivider} />
-              
-              <View style={styles.coordinateRow}>
-                <View style={styles.coordinateLabelContainer}>
-                  <MaterialIcons
-                    name="east"
-                    size={wp('3.5%')}
-                    color={Colors.neutral[500]}
-                  />
-                  <Text style={styles.coordinateLabel}>Longitude</Text>
-                </View>
-                <Text style={styles.coordinateValue}>
-                  {isLoading ? '...' : currentLocation?.longitude.toFixed(6) || '85.3240'}°
-                </Text>
-              </View>
-
-              <View style={styles.coordinateDivider} />
-              
-              <View style={styles.coordinateRow}>
-                <View style={styles.coordinateLabelContainer}>
-                  <MaterialIcons
-                    name="history"
-                    size={wp('3.5%')}
-                    color={Colors.neutral[500]}
-                  />
-                  <Text style={styles.coordinateLabel}>Last Updated</Text>
-                </View>
-                <Text style={styles.coordinateValue}>
-                  {lastUpdated || 'Just now'}
-                </Text>
-              </View>
-            </View>
-
-            {showCoordinates && (
-              <View style={styles.coordinatesWarning}>
-                <MaterialIcons
-                  name="info"
-                  size={wp('4%')}
-                  color="#F59E0B"
-                />
-                <Text style={styles.coordinatesWarningText}>
-                  Showing GPS coordinates due to low location accuracy or significant distance from cached location
-                </Text>
-              </View>
+                )}
+              </>
             )}
+            <Button
+              label={locationUnavailable ? 'Try again' : 'Refresh location'}
+              variant="ghost"
+              size="sm"
+              onPress={handleRefreshLocation}
+              disabled={isLoading || sending}
+            />
           </View>
-        </View>
+        </Card>
 
-        {/* SMS Message Preview */}
-        <View style={styles.smsContainer}>
-          <Text style={styles.smsTitle}>SMS Message</Text>
-          <View style={styles.smsCard}>
-            <View style={styles.smsHeader}>
-              <MaterialIcons
-                name="sms"
-                size={wp('4.5%')}
-                color={Colors.neutral[500]}
-              />
-              <Text style={styles.smsHeaderText}>Emergency Alert</Text>
-            </View>
-            <View style={styles.smsMessageContainer}>
-              <Text style={styles.smsMessageLabel}>Encoded Message:</Text>
-              <View style={styles.smsMessageBox}>
-                <Text style={styles.smsMessageText} selectable={true}>
-                  {smsMessage || 'Generating emergency alert...'}
-                </Text>
-              </View>
-              <Text style={styles.smsHint}>
-                {canReachInternet
-                  ? 'Your alert is sent to responders over the internet. If that fails, you can send it by SMS instead.'
-                  : 'This message will be sent to emergency services via SMS. No internet required.'}
+        {failure && (
+          <Card>
+            <View style={smsStyles.packet}>
+              <StatusChip label="Online send failed" tone="danger" />
+              <Text accessibilityRole="alert" style={smsStyles.body}>
+                {describeFailure(failure)}
               </Text>
             </View>
-          </View>
-        </View>
-
-        {/* Dual Dispatch */}
-        <View style={styles.dispatchContainer}>
-          <Text style={styles.dispatchTitle}>Alert Will Be Sent To</Text>
-          <View style={styles.dispatchCards}>
-            <View style={[styles.dispatchCard, { backgroundColor: Colors.surfaceLight }]}>
-              <View style={styles.dispatchIconContainer}>
-                <MaterialIcons
-                  name="local-police"
-                  size={wp('6%')}
-                  color="#2563EB"
-                />
-              </View>
-              <View style={styles.dispatchTextContainer}>
-                <Text style={styles.dispatchName}>Emergency Services</Text>
-                <Text style={styles.dispatchDescription}>
-                  {getEmergencyNumber(emergencyTypeId)} • Nearest authorities
-                </Text>
-              </View>
-            </View>
-            <View style={[styles.dispatchCard, { backgroundColor: Colors.surfaceLight }]}>
-              <View style={styles.dispatchIconContainer}>
-                <MaterialIcons
-                  name="group"
-                  size={wp('6%')}
-                  color="#059669"
-                />
-              </View>
-              <View style={styles.dispatchTextContainer}>
-                <Text style={styles.dispatchName}>Guardians Nearby</Text>
-                <Text style={styles.dispatchDescription}>
-                  Community responders within 500m radius
-                </Text>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        {/* Information Note */}
-        <View style={styles.noteContainer}>
-          <MaterialIcons
-            name="info"
-            size={wp('4.5%')}
-            color={Colors.neutral[500]}
-          />
-          <Text style={styles.noteText}>
-            Your alert includes exact location coordinates and emergency type. 
-            Response typically takes 2-5 minutes. Emergency services will receive this alert even without internet.
-          </Text>
-        </View>
+          </Card>
+        )}
       </ScrollView>
 
-      {/* Bottom Action Area */}
-      <View style={styles.bottomContainer}>
-        {sendStatus.kind === 'failed' && (
-          <View style={styles.sendResultFailed}>
-            <Text style={styles.sendResultTitle}>Could not send over the internet</Text>
-            <Text style={styles.sendResultText}>
-              {describeFailure(sendStatus.failure)} Your report is kept. You can send it by SMS or try again.
+      <View style={smsStyles.actions}>
+        {failure ? (
+          <>
+            <Button label="Try again" onPress={() => runSendAttempt(true)} disabled={!readyToSend} fullWidth />
+            <Button label="Send by SMS" variant="secondary" onPress={sendViaSms} disabled={!readyToSend} fullWidth />
+          </>
+        ) : (
+          <>
+            <Text style={smsStyles.body}>
+              {canReachInternet ? 'Delivery: in-app alert' : 'Delivery: send from Messages'}
             </Text>
-            <View style={styles.sendResultRow}>
-              <TouchableOpacity onPress={sendViaSms} style={styles.sendResultButton}>
-                <Text style={styles.sendResultButtonText}>Send by SMS instead</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={sendOnline} style={styles.sendResultButtonAlt}>
-                <Text style={styles.sendResultButtonAltText}>Try again</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {/* Countdown Timer */}
-        {countdown > 0 && (
-          <View style={styles.countdownContainer}>
-          </View>
-        )}
-
-        {/* SMS Send Button */}
-        <TouchableOpacity
-          style={[styles.sendSOSButton, countdown === 0 && styles.sendSOSButtonActive]}
-          onPress={handleSendSOS}
-          disabled={countdown > 0 || isLoading || !smsMessage || sendStatus.kind === 'sending'}
-          activeOpacity={0.9}
-        >
-          <View style={styles.sendSOSButtonInner}>
-            <MaterialIcons
-              name="send"
-              size={wp('6%')}
-              color={Colors.white}
-              style={styles.sendIcon}
+            <Button
+              label={
+                sendStatus.kind === 'sending' ? 'Sending...' :
+                checkingDelivery ? 'Checking connection...' :
+                countdown > 0 ? 'Review details (' + countdown + ')' :
+                sendLabel
+              }
+              variant="danger"
+              onPress={() => runSendAttempt()}
+              disabled={!readyToSend || countdown > 0}
+              fullWidth
             />
-            <Text style={styles.sendSOSText}>
-              {isLoading ? 'Preparing alert...' : 
-               locationUnavailable ? 'LOCATION UNAVAILABLE' :
-               sendStatus.kind === 'sending' ? 'SENDING...' :
-               countdown > 0 ? `Review the details... (${countdown})` : (canReachInternet ? 'SEND SOS ALERT' : 'SEND SMS ALERT')}
-            </Text>
-          </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.cancelButton}
-          onPress={handleCancel}
-        >
-          <Text style={styles.cancelButtonText}>Cancel</Text>
-        </TouchableOpacity>
+          </>
+        )}
+        {locationUnavailable && (
+          <Button
+            label={'Call ' + getEmergencyNumber(emergencyTypeId)}
+            variant="secondary"
+            onPress={() => {
+              const number = getEmergencyNumber(emergencyTypeId);
+              Linking.openURL('tel:' + number).catch(() =>
+                Alert.alert('Could not start the call', 'Call ' + number + ' directly.'),
+              );
+            }}
+            fullWidth
+          />
+        )}
       </View>
+        <Modal
+          visible={choosingDetails}
+          animationType="slide"
+          onRequestClose={() => setChoosingDetails(false)}
+        >
+          <SafeAreaView style={smsStyles.screen}>
+            <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+            <AppBar title="Emergency details" onBack={() => setChoosingDetails(false)} />
+            <ScrollView contentContainerStyle={smsStyles.content}>
+              <Text style={smsStyles.body}>
+                Choose a detail that describes what happened, or continue with the emergency type only.
+              </Text>
+              {getSubEmergencyTypes(emergencyTypeId).map((detail) => (
+                <Button
+                  key={detail.id}
+                  label={detail.title}
+                  variant={detail.id === subTypeId ? 'primary' : 'secondary'}
+                  onPress={() => chooseDetails(detail.id)}
+                  fullWidth
+                />
+              ))}
+            </ScrollView>
+            <View style={smsStyles.actions}>
+              <Button
+                label={subTypeId ? 'Remove details' : 'Continue without details'}
+                onPress={() => chooseDetails('')}
+                fullWidth
+              />
+            </View>
+          </SafeAreaView>
+        </Modal>
     </SafeAreaView>
   );
 };
 
-const styles = StyleSheet.create({
-  liveContent: { padding: 20, paddingBottom: 40 },
-  liveTitle: { fontSize: 24, fontWeight: '700', color: Colors.textPrimary, marginBottom: 4 },
-  liveSub: { fontSize: 14, color: '#6B7280', marginBottom: 14 },
-  liveDetail: { fontSize: 15, color: Colors.textPrimary, marginTop: 10 },
-  liveNote: { fontSize: 12, color: '#6B7280', marginTop: 10 },
-  liveCallButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: Colors.accentRed,
-    borderRadius: 12,
-    paddingVertical: 14,
-    marginTop: 20,
-  },
-  liveCallText: { color: Colors.white, fontSize: 16, fontWeight: '700' },
-  sendResultSuccess: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#10B981',
-    borderWidth: 1,
-    borderRadius: wp('4%'),
-    padding: wp('4%'),
-    marginBottom: hp('1.5%'),
-  },
-  sendResultFailed: {
-    backgroundColor: '#FEF2F2',
-    borderColor: Colors.accentRed,
-    borderWidth: 1,
-    borderRadius: wp('4%'),
-    padding: wp('4%'),
-    marginBottom: hp('1.5%'),
-  },
-  sendResultTitle: {
-    fontSize: wp('3.8%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-    marginBottom: hp('0.5%'),
-  },
-  sendResultText: {
-    fontSize: wp('3.3%'),
-    color: Colors.textSecondary,
-    lineHeight: wp('4.8%'),
-  },
-  sendResultRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: wp('3%'),
-    marginTop: hp('1.2%'),
-  },
-  sendResultButton: {
-    alignSelf: 'flex-start',
-    marginTop: hp('1.2%'),
-    backgroundColor: Colors.accentRed,
-    borderRadius: wp('3%'),
-    paddingVertical: hp('1%'),
-    paddingHorizontal: wp('5%'),
-  },
-  sendResultButtonText: {
-    color: Colors.white,
-    fontSize: wp('3.4%'),
-    fontFamily: 'PublicSans_600SemiBold',
-  },
-  sendResultButtonAlt: {
-    alignSelf: 'flex-start',
-    marginTop: hp('1.2%'),
-    borderColor: Colors.accentRed,
-    borderWidth: 1,
-    borderRadius: wp('3%'),
-    paddingVertical: hp('1%'),
-    paddingHorizontal: wp('5%'),
-  },
-  sendResultButtonAltText: {
-    color: Colors.accentRed,
-    fontSize: wp('3.4%'),
-    fontFamily: 'PublicSans_600SemiBold',
-  },
-  locationBannerDanger: {
-    flexDirection: 'row',
-    gap: wp('3%'),
-    backgroundColor: '#FEF2F2',
-    borderColor: Colors.accentRed,
-    borderWidth: 1,
-    borderRadius: wp('4%'),
-    padding: wp('4%'),
-    marginBottom: hp('2%'),
-  },
-  locationBannerWarn: {
-    flexDirection: 'row',
-    gap: wp('3%'),
-    backgroundColor: '#FEF3C7',
-    borderColor: '#F59E0B',
-    borderWidth: 1,
-    borderRadius: wp('4%'),
-    padding: wp('4%'),
-    marginBottom: hp('2%'),
-  },
-  locationBannerTextBox: {
-    flex: 1,
-  },
-  locationBannerTitle: {
-    fontSize: wp('3.6%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-    marginBottom: hp('0.5%'),
-  },
-  locationBannerText: {
-    fontSize: wp('3.3%'),
-    color: Colors.textSecondary,
-    lineHeight: wp('4.8%'),
-  },
-  locationBannerButton: {
-    alignSelf: 'flex-start',
-    marginTop: hp('1.2%'),
-    backgroundColor: Colors.accentRed,
-    borderRadius: wp('3%'),
-    paddingVertical: hp('1%'),
-    paddingHorizontal: wp('5%'),
-  },
-  locationBannerButtonText: {
-    color: Colors.white,
-    fontSize: wp('3.4%'),
-    fontFamily: 'PublicSans_600SemiBold',
-  },
-  container: {
-    flex: 1,
-    backgroundColor: Colors.backgroundLight,
-  },
-  header: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 20,
-    paddingTop: Platform.OS === 'ios' ? 56 : 20,
-    paddingBottom: 8,
-    paddingHorizontal: wp('6%'),
-    overflow: 'hidden',
-  },
-  androidHeader: {
-    backgroundColor: Colors.backgroundLight + 'CC',
-  },
-  headerContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: wp('3%'),
-  },
-  backButton: {
-    width: wp('8%'),
-    height: wp('8%'),
-    borderRadius: wp('4%'),
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surfaceLight,
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  finalReviewLabel: {
-    fontSize: wp('2.8%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.accentRed,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  appName: {
-    fontSize: wp('5%'),
-    fontFamily: 'PublicSans_800ExtraBold',
-    color: Colors.textPrimary,
-    letterSpacing: -0.3,
-    lineHeight: wp('5.5%'),
-  },
-  networkStatus: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surfaceLight,
-    paddingHorizontal: wp('2.5%'),
-    paddingVertical: hp('0.8%'),
-    borderRadius: wp('2%'),
-    gap: wp('1%'),
-    borderWidth: 1,
-    borderColor: Colors.neutral[200],
-  },
-  networkStatusText: {
-    fontSize: wp('2.8%'),
-    fontFamily: 'PublicSans_600SemiBold',
-  },
-  scrollView: {
-    flex: 1,
-    marginTop: Platform.OS === 'ios' ? 100 : 80,
-  },
-  scrollContent: {
-    paddingHorizontal: wp('6%'),
-    paddingBottom: hp('30%'),
-  },
-  emergencyCard: {
-    borderRadius: wp('5%'),
-    padding: wp('5%'),
-    marginBottom: hp('4%'),
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  emergencyCardContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: wp('4%'),
-  },
-  emergencyIcon: {
-    width: wp('12%'),
-    height: wp('12%'),
-    borderRadius: wp('6%'),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emergencyTextContainer: {
-    flex: 1,
-  },
-  emergencyTypeLabel: {
-    fontSize: wp('2.8%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.neutral[500],
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginBottom: hp('0.5%'),
-  },
-  emergencySubType: {
-    fontSize: wp('5%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-    marginBottom: hp('1%'),
-  },
-  locationContainer: {
-    marginBottom: hp('4%'),
-  },
-  locationHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: hp('1.5%'),
-  },
-  locationTitle: {
-    fontSize: wp('4%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-  },
-  refreshLocationButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: wp('3%'),
-    paddingVertical: hp('0.8%'),
-    borderRadius: wp('2%'),
-    backgroundColor: Colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: Colors.neutral[200],
-    gap: wp('1%'),
-  },
-  refreshText: {
-    fontSize: wp('2.8%'),
-    fontFamily: 'PublicSans_600SemiBold',
-  },
-  refreshSpinning: {
-    transform: [{ rotate: '360deg' }],
-  },
-  locationCard: {
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('5%'),
-    padding: wp('5%'),
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  locationTopRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    marginBottom: hp('3%'),
-  },
-  locationAddressContainer: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: wp('2.5%'),
-    flex: 1,
-  },
-  locationIcon: {
-    marginTop: hp('0.3%'),
-  },
-  locationTextContainer: {
-    flex: 1,
-  },
-  locationArea: {
-    fontSize: wp('3.5%'),
-    fontFamily: 'PublicSans_600SemiBold',
-    color: Colors.neutral[600],
-    marginBottom: hp('0.3%'),
-  },
-  locationAddress: {
-    fontSize: wp('4%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-    lineHeight: hp('2.5%'),
-  },
-  accuracyBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: wp('2.5%'),
-    paddingVertical: hp('0.6%'),
-    borderRadius: wp('2%'),
-    gap: wp('1%'),
-  },
-  accuracyText: {
-    fontSize: wp('2.8%'),
-    fontFamily: 'PublicSans_600SemiBold',
-  },
-  coordinatesSection: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: wp('4%'),
-    padding: wp('4%'),
-    marginBottom: hp('3%'),
-  },
-  coordinateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginVertical: hp('0.5%'),
-  },
-  coordinateLabelContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: wp('1.5%'),
-  },
-  coordinateLabel: {
-    fontSize: wp('3.2%'),
-    fontFamily: 'PublicSans_500Medium',
-    color: Colors.neutral[600],
-  },
-  coordinateValue: {
-    fontSize: wp('3.8%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-    letterSpacing: 0.3,
-  },
-  coordinateDivider: {
-    height: 1,
-    backgroundColor: Colors.neutral[200],
-    marginVertical: hp('1%'),
-  },
-  coordinatesWarning: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: '#FEFCE8',
-    borderRadius: wp('3%'),
-    padding: wp('3%'),
-    gap: wp('2%'),
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-  },
-  coordinatesWarningText: {
-    flex: 1,
-    fontSize: wp('2.8%'),
-    fontFamily: 'PublicSans_400Regular',
-    color: '#92400E',
-    lineHeight: hp('2.2%'),
-  },
-  smsContainer: {
-    marginBottom: hp('4%'),
-  },
-  smsTitle: {
-    fontSize: wp('4%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-    marginBottom: hp('1.5%'),
-  },
-  smsCard: {
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('5%'),
-    padding: wp('5%'),
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  smsHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: hp('2%'),
-    gap: wp('2%'),
-  },
-  smsHeaderText: {
-    fontSize: wp('3.5%'),
-    fontFamily: 'PublicSans_600SemiBold',
-    color: Colors.neutral[600],
-  },
-  smsMessageContainer: {
-    marginTop: hp('1%'),
-  },
-  smsMessageLabel: {
-    fontSize: wp('3%'),
-    fontFamily: 'PublicSans_500Medium',
-    color: Colors.neutral[500],
-    marginBottom: hp('1%'),
-  },
-  smsMessageBox: {
-    backgroundColor: Colors.white,
-    borderRadius: wp('3%'),
-    padding: wp('4%'),
-    borderWidth: 1,
-    borderColor: Colors.neutral[200],
-    marginBottom: hp('1%'),
-  },
-  smsMessageText: {
-    fontSize: wp('3.2%'),
-    fontFamily: 'PublicSans_500Medium',
-    color: Colors.textPrimary,
-    lineHeight: hp('2.5%'),
-  },
-  smsHint: {
-    fontSize: wp('2.8%'),
-    fontFamily: 'PublicSans_400Regular',
-    color: Colors.neutral[500],
-    fontStyle: 'italic',
-  },
-  dispatchContainer: {
-    marginBottom: hp('4%'),
-  },
-  dispatchTitle: {
-    fontSize: wp('4%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-    marginBottom: hp('1.5%'),
-  },
-  dispatchCards: {
-    gap: wp('3%'),
-  },
-  dispatchCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: wp('5%'),
-    padding: wp('4%'),
-    gap: wp('3%'),
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  dispatchIconContainer: {
-    width: wp('10%'),
-    height: wp('10%'),
-    borderRadius: wp('5%'),
-    backgroundColor: Colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dispatchTextContainer: {
-    flex: 1,
-  },
-  dispatchName: {
-    fontSize: wp('3.5%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-    marginBottom: hp('0.3%'),
-  },
-  dispatchDescription: {
-    fontSize: wp('2.8%'),
-    fontFamily: 'PublicSans_400Regular',
-    color: Colors.neutral[500],
-  },
-  noteContainer: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: wp('4%'),
-    padding: wp('4%'),
-    gap: wp('3%'),
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  noteText: {
-    flex: 1,
-    fontSize: wp('3%'),
-    fontFamily: 'PublicSans_400Regular',
-    color: Colors.neutral[600],
-    lineHeight: hp('2.2%'),
-  },
-  bottomContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: Colors.backgroundLight,
-    borderTopWidth: 1,
-    borderTopColor: Colors.neutral[200],
-    paddingHorizontal: wp('6%'),
-    paddingTop: hp('2%'),
-    paddingBottom: Platform.OS === 'ios' ? hp('4%') : hp('2%'),
-  },
-  countdownContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: hp('1.5%'),
-    gap: wp('1%'),
-  },
-  countdownText: {
-    fontSize: wp('3%'),
-    fontFamily: 'PublicSans_500Medium',
-    color: Colors.accentRed,
-  },
-  sendSOSButton: {
-    backgroundColor: Colors.neutral[300],
-    borderRadius: wp('4%'),
-    marginBottom: hp('2%'),
-    overflow: 'hidden',
-  },
-  sendSOSButtonActive: {
-    backgroundColor: Colors.accentRed,
-    shadowColor: Colors.accentRed,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  sendSOSButtonInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: hp('2.5%'),
-    gap: wp('3%'),
-  },
-  sendIcon: {
-    marginBottom: -hp('0.3%'),
-  },
-  sendSOSText: {
-    fontSize: wp('4%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.white,
-    letterSpacing: 0.5,
-  },
-  cancelButton: {
-    alignItems: 'center',
-    paddingVertical: hp('1%'),
-  },
-  cancelButtonText: {
-    fontSize: wp('3.2%'),
-    fontFamily: 'PublicSans_600SemiBold',
-    color: Colors.neutral[500],
+const smsStyles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  content: { gap: spacing.lg, padding: spacing.lg },
+  summary: { alignItems: 'flex-start', gap: spacing.sm },
+  title: { ...typography.titleLarge, color: colors.text },
+  body: { ...typography.body, color: colors.text2 },
+  packet: { gap: spacing.sm },
+  value: { ...typography.body, fontFamily: fonts.semibold, color: colors.text },
+  message: {
+    ...typography.body,
+    color: colors.text,
+    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
+  },
+  actions: {
+    gap: spacing.sm,
+    padding: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
+    backgroundColor: colors.surface1,
   },
 });
 
