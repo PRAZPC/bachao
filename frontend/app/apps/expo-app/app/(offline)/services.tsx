@@ -23,6 +23,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../config/colors';
 import { BlurView } from 'expo-blur';
 import SearchBar from '../../components/SearchBar';
+import { Button } from '../../components/ui';
 import { EMERGENCY_TYPES, getEmergencyNumber } from '../data/emergencyData';
 import { LocationService, type CachedLocation } from '../services/locationService';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
@@ -315,7 +316,10 @@ const ServicesScreen = () => {
         showsVerticalScrollIndicator={false}
       >
 
-            {/* Location Information */}
+        <Button label="Report an emergency" variant="danger" fullWidth
+          onPress={() => router.push('/(offline)/emergency-type')} />
+
+        {/* Location Information */}
         <View style={styles.locationCard}>
           <View style={styles.locationHeader}>
             <MaterialIcons
