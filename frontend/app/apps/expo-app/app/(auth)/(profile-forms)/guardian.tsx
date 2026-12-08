@@ -67,6 +67,7 @@ const GuardianApplicationScreen = () => {
     specialization: '',
   });
   const [certificateUri, setCertificateUri] = useRegistrationField<string | null>('guardian.certificateUri', null);
+  const submitInFlight = React.useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -157,12 +158,13 @@ const GuardianApplicationScreen = () => {
   };
 
   const handleSubmit = async () => {
-    if (submitting || !certificateUri) return;
+    if (submitInFlight.current || !certificateUri) return;
     const age = Number(formData.age);
     if (!Number.isInteger(age) || age < 1 || age > 120) {
       setError('Enter your age in whole years.');
       return;
     }
+    submitInFlight.current = true;
     setSubmitting(true);
     setError('');
     try {
@@ -182,6 +184,7 @@ const GuardianApplicationScreen = () => {
       const detail = e?.data?.detail;
       setError(typeof detail === 'string' ? detail : e?.message || 'Could not send your application.');
     } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
   };

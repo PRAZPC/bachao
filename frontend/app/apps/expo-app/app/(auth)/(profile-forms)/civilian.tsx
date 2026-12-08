@@ -54,6 +54,8 @@ const CivilianProfileScreen = () => {
     medicalNotes: '',
   });
 
+  const submitInFlight = React.useRef(false);
+  const [submitting, setSubmitting] = useState(false);
   const [dropdownVisible, setDropdownVisible] = useState(false);
   const [currentDropdown, setCurrentDropdown] = useState<'bloodGroup' | 'ageRange' | null>(null);
 
@@ -96,10 +98,13 @@ const CivilianProfileScreen = () => {
   };
 
   const handleSubmit = async () => {
+    if (submitInFlight.current) return;
     if (!isFormValid()) {
       alert('Please fill in your name, email and emergency contact.');
       return;
     }
+    submitInFlight.current = true;
+    setSubmitting(true);
     try {
       await RegistrationDraft.submit({
         name: formData.fullName,
@@ -113,6 +118,9 @@ const CivilianProfileScreen = () => {
     } catch (error: any) {
       console.error('Registration failed:', error?.message);
       alert(error?.message || 'Registration failed. Please try again.');
+    } finally {
+      submitInFlight.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -207,7 +215,7 @@ const CivilianProfileScreen = () => {
 
         <View style={styles.bottom}>
           <View style={styles.bottomInner}>
-            <Button label="Save Profile" icon={Check} iconPosition="right" disabled={!isFormValid()} onPress={handleSubmit} />
+            <Button label={submitting ? 'Saving profile…' : 'Save Profile'} icon={Check} iconPosition="right" disabled={submitting || !isFormValid()} onPress={handleSubmit} />
           </View>
         </View>
       </KeyboardAvoidingView>
