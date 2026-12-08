@@ -19,6 +19,7 @@ import {
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../config/colors';
+import { colors, spacing, typography } from '../config/theme';
 import { BlurView } from 'expo-blur';
 import SearchBar from '../../components/SearchBar';
 import { 
@@ -39,7 +40,7 @@ const EmergencyTypeScreen = () => {
   const [currentLocation, setCurrentLocation] = useState<CachedLocation | null>(null);
   const [isLoadingLocation, setIsLoadingLocation] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<string>('');
-  const { isOnline } = useNetworkStatus();
+  const { isOnline, canReachInternet, isChecking } = useNetworkStatus();
 
   // Bounce animation for vibration icon
   useEffect(() => {
@@ -124,6 +125,22 @@ const EmergencyTypeScreen = () => {
     }
   };
 
+  const headerBrand = (
+    <View style={styles.brandRow}>
+      {router.canGoBack() && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={styles.backButton}
+          onPress={() => router.back()}
+        >
+          <MaterialIcons name="arrow-back" size={24} color={colors.bg} />
+        </TouchableOpacity>
+      )}
+      <Text style={styles.appName}>Bachau<Text style={styles.appNameDot}>.</Text></Text>
+    </View>
+  );
+
   // Filter emergency types based on search
   const filteredEmergencyTypes = filterEmergencyTypes(searchQuery);
 
@@ -146,7 +163,7 @@ const EmergencyTypeScreen = () => {
         <BlurView intensity={80} tint="light" style={styles.header}>
           <View style={styles.headerContent}>
             <View>
-              <Text style={styles.appName}>Bachau<Text style={styles.appNameDot}>.</Text></Text>
+              {headerBrand}
               <View style={styles.offlineIndicator}>
                 <View style={[styles.offlineDot, { 
                   backgroundColor: isOnline ? '#10B981' : '#F59E0B',
@@ -182,7 +199,7 @@ const EmergencyTypeScreen = () => {
         <View style={[styles.header, styles.androidHeader]}>
           <View style={styles.headerContent}>
             <View>
-              <Text style={styles.appName}>Bachau<Text style={styles.appNameDot}>.</Text></Text>
+              {headerBrand}
               <View style={styles.offlineIndicator}>
                 <View style={[styles.offlineDot, { 
                   backgroundColor: isOnline ? '#10B981' : '#F59E0B',
@@ -276,6 +293,11 @@ const EmergencyTypeScreen = () => {
         {/* Emergency Types */}
         <View style={styles.searchSection}>
           <Text style={styles.sectionTitle}>Choose an emergency type</Text>
+          {!isChecking && !canReachInternet && (
+            <Text style={styles.deliveryHint}>
+              Review your report here, then tap Send in Messages.
+            </Text>
+          )}
           <SearchBar
             placeholder="Search emergency types..."
             value={searchQuery}
@@ -351,6 +373,9 @@ const EmergencyTypeScreen = () => {
 };
 
 const styles = StyleSheet.create({
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  backButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  deliveryHint: { ...typography.body, color: colors.bg, marginBottom: spacing.sm },
   container: {
     flex: 1,
     backgroundColor: Colors.backgroundLight,
