@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import { Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { ArrowRight, Check, Contact, Info, Plus, Stethoscope, UserRound } from 'lucide-react-native';
-import { Button, Card, ProgressBars, StatusChip } from '../../components/ui';
+import { ArrowRight, Check, Contact, Info, Plus, UserRound } from 'lucide-react-native';
+import { AppBar, Button, Card, ProgressBars, StatusChip } from '../../components/ui';
 import type { IconComponent } from '../../components/ui';
 import { colors, fonts, radius, typography } from '../config/theme';
 import RegistrationDraft from '../services/registrationDraft';
 
-type DocKey = 'citizenshipFront' | 'citizenshipBack' | 'photo' | 'license';
+type DocKey = 'citizenshipFront' | 'citizenshipBack' | 'photo';
 
 const CITIZENSHIP_SIDES = [
   { key: 'citizenshipFront', title: 'Citizenship Card - Front', subtitle: 'Front side (required)' },
@@ -58,9 +58,7 @@ const DocumentUploadScreen = () => {
     citizenshipFront: null as string | null,
     citizenshipBack: null as string | null,
     photo: null as string | null,
-    license: null as string | null,
   });
-  const [loading] = useState(false);
 
   const pickDocument = async (type: DocKey) => {
     try {
@@ -91,21 +89,23 @@ const DocumentUploadScreen = () => {
     router.push('/(auth)/user-type-select');
   };
 
-  const handleSkip = () => {
-    // Skip document upload and go to home
-    Alert.alert('Skip Document Upload', 'You can upload documents later from your profile settings.', [
-      {
-        text: 'Cancel',
-        style: 'cancel',
-      },
-      {
-        text: 'Skip',
-        onPress: () => router.replace('/(online)/home'),
-      },
-    ]);
-  };
+  const isContinueDisabled = !documents.citizenshipFront || !documents.citizenshipBack || !documents.photo;
 
-  const isContinueDisabled = !documents.citizenshipFront || !documents.citizenshipBack || !documents.photo || loading;
+  if (!RegistrationDraft.hasSession()) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+        <View style={styles.scrollContent}>
+          <Text accessibilityRole="header" style={styles.title}>Verify your number again</Text>
+          <Text style={styles.subtitle}>
+            Your registration session is no longer available. Verify your number to continue.
+          </Text>
+          <Button label="Return to phone verification"
+            onPress={() => router.replace('/(auth)/sign-up')} fullWidth />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -113,10 +113,11 @@ const DocumentUploadScreen = () => {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.content}>
+          <AppBar title="Registration" onBack={() => router.back()} />
           <ProgressBars step={1} />
 
-          <Text style={styles.title}>Submit documents</Text>
-          <Text style={styles.subtitle}>Upload required documents for verification</Text>
+          <Text style={styles.title}>Add your identity photos</Text>
+          <Text style={styles.subtitle}>Add all three photos to continue. Tap an added photo to replace it.</Text>
 
           <View style={styles.list}>
             {CITIZENSHIP_SIDES.map((side) => (
@@ -136,19 +137,12 @@ const DocumentUploadScreen = () => {
               uri={documents.photo}
               onPress={() => pickDocument('photo')}
             />
-            <UploadRow
-              icon={Stethoscope}
-              title="Professional License"
-              subtitle="MBBS, Nursing, etc. (optional)"
-              uri={documents.license}
-              onPress={() => pickDocument('license')}
-            />
           </View>
 
           <Card style={styles.guidelines}>
             <Info size={18} color={colors.text3} strokeWidth={1.75} />
             <Text style={styles.guidelinesText}>
-              {'• Ensure documents are clear and legible\n• File size should be less than 5MB\n• Accepted formats: JPG, PNG, PDF\n• Verification may take 24-48 hours'}
+              Choose clear photos with all document edges visible and the text easy to read.
             </Text>
           </Card>
         </View>
@@ -157,13 +151,12 @@ const DocumentUploadScreen = () => {
       <View style={styles.bottom}>
         <View style={styles.bottomInner}>
           <Button
-            label={loading ? 'Please wait...' : 'Continue to Profile Setup'}
-            icon={loading ? undefined : ArrowRight}
+            label="Continue to role selection"
+            icon={ArrowRight}
             iconPosition="right"
             disabled={isContinueDisabled}
             onPress={handleContinue}
           />
-          <Button label="Skip for now" variant="ghost" disabled={loading} onPress={handleSkip} />
         </View>
       </View>
     </SafeAreaView>
