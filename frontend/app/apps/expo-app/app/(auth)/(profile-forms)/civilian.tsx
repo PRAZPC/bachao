@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useRegistrationField } from '../../hooks/useRegistrationField';
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -43,7 +44,7 @@ function SelectBox({ label, value, onPress }: { label: string; value: string; on
 const CivilianProfileScreen = () => {
   const router = useRouter();
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useRegistrationField('civilian.formData', {
     fullName: '',
     email: '',
     emergencyContactName: '',

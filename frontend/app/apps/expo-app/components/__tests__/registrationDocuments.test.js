@@ -41,3 +41,44 @@ test('ending registration releases the documents even if the same phone returns'
   RegistrationDraft.start('phone-a', 'session-b');
   expect(RegistrationDraft.getPhotos()).toEqual(empty);
 });
+
+test('reopening a role restores its own unfinished fields', () => {
+  RegistrationDraft.start('phone-a', 'first-session');
+  RegistrationDraft.openField('guardian.formData', {}).save({ name: 'Test Guardian' });
+  RegistrationDraft.openField('volunteer-kyc.ownerAge', '').save('28');
+  expect(RegistrationDraft.openField('guardian.formData', {}).initial)
+    .toEqual({ name: 'Test Guardian' });
+  expect(RegistrationDraft.openField('organization.ownerAge', '').initial).toBe('');
+  expect(RegistrationDraft.openField('volunteer-kyc.ownerAge', '').initial).toBe('28');
+});
+
+test('renewing verification preserves fields and ignores writes from the previous form', () => {
+  RegistrationDraft.start('phone-a', 'first-session');
+  const previous = RegistrationDraft.openField('civilian.formData', {});
+  previous.save({ name: 'First value' });
+  RegistrationDraft.start('phone-a', 'renewed-session');
+  previous.save({ name: 'Late value' });
+  expect(RegistrationDraft.openField('civilian.formData', {}).initial)
+    .toEqual({ name: 'First value' });
+});
+
+test('switching phones or ending registration releases role fields', () => {
+  RegistrationDraft.start('phone-a', 'first-session');
+  const previous = RegistrationDraft.openField('guardian.certificateUri', null);
+  previous.save('certificate-a');
+  RegistrationDraft.start('phone-b', 'second-session');
+  previous.save('late-certificate-a');
+  const current = RegistrationDraft.openField('guardian.certificateUri', null);
+  expect(current.initial).toBeNull();
+  current.save('certificate-b');
+  RegistrationDraft.clear();
+  expect(RegistrationDraft.openField('guardian.certificateUri', null).initial).toBeNull();
+});
+
+test('a form opened outside registration does not seed a later registration', () => {
+  const standalone = RegistrationDraft.openField('organization.ownerAge', '');
+  standalone.save('35');
+  RegistrationDraft.start('phone-a', 'first-session');
+  standalone.save('36');
+  expect(RegistrationDraft.openField('organization.ownerAge', '').initial).toBe('');
+});

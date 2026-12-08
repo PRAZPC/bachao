@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useRegistrationField } from '../../hooks/useRegistrationField';
 import {
   FlatList,
   Image,
@@ -55,7 +56,7 @@ function SelectBox({
 
 const GuardianApplicationScreen = () => {
   const router = useRouter();
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useRegistrationField('guardian.formData', {
     fullName: '',
     age: '',
     email: '',
@@ -65,7 +66,7 @@ const GuardianApplicationScreen = () => {
     shiftPreference: '',
     specialization: '',
   });
-  const [certificateUri, setCertificateUri] = useState<string | null>(null);
+  const [certificateUri, setCertificateUri] = useRegistrationField<string | null>('guardian.certificateUri', null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 

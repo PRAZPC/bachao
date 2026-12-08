@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useRegistrationField } from '../../hooks/useRegistrationField';
 import {
   FlatList,
   Image,
@@ -112,7 +113,7 @@ function DocRow({
 
 const VolunteerKYCScreen = () => {
   const router = useRouter();
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useRegistrationField('volunteer-kyc.formData', {
     fullName: '',
     email: '',
     phoneNumber: '',
@@ -122,7 +123,7 @@ const VolunteerKYCScreen = () => {
     organization: '',
   });
 
-  const [documents, setDocuments] = useState({
+  const [documents, setDocuments] = useRegistrationField('volunteer-kyc.documents', {
     medicalId: null as string | null,
     policeId: null as string | null,
     certifications: null as string | null,
@@ -131,7 +132,7 @@ const VolunteerKYCScreen = () => {
     additionalCert2: null as string | null,
   });
 
-  const [ownerAge, setOwnerAge] = useState('');
+  const [ownerAge, setOwnerAge] = useRegistrationField('volunteer-kyc.ownerAge', '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   // Mid sign-up the account is created together with the application, which needs the age.

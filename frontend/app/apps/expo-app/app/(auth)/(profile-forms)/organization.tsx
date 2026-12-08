@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useRegistrationField } from '../../hooks/useRegistrationField';
 import {
   FlatList,
   Image,
@@ -55,7 +56,7 @@ function SelectBox({
 
 const OrganizationRegistrationScreen = () => {
   const router = useRouter();
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useRegistrationField('organization.formData', {
     organizationName: '',
     organizationType: '',
     zoneDistrictMunicipality: '',
@@ -71,8 +72,8 @@ const OrganizationRegistrationScreen = () => {
   });
 
   const [dropdownVisible, setDropdownVisible] = useState(false);
-  const [documentUri, setDocumentUri] = useState<string | null>(null);
-  const [ownerAge, setOwnerAge] = useState('');
+  const [documentUri, setDocumentUri] = useRegistrationField<string | null>('organization.documentUri', null);
+  const [ownerAge, setOwnerAge] = useRegistrationField('organization.ownerAge', '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   // Mid sign-up the account is created together with the application, which needs the age.

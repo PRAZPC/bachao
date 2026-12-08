@@ -11,6 +11,7 @@ import ApiClient from './api/client';
 import type { RegisterStep3Response } from './api/types';
 
 type Draft = {
+  fields: Map<string, unknown> | null;
   phone: string;
   sessionId: string;
   citizenshipFrontUri: string | null;
@@ -19,6 +20,7 @@ type Draft = {
 };
 
 const emptyDraft: Draft = {
+  fields: null,
   phone: '',
   sessionId: '',
   citizenshipFrontUri: null,
@@ -55,7 +57,7 @@ export async function appendImage(
 const RegistrationDraft = {
   start(phone: string, sessionId: string) {
     const previous = draft.sessionId && draft.phone === phone ? draft : emptyDraft;
-    draft = { ...previous, phone, sessionId };
+    draft = { ...previous, phone, sessionId, fields: new Map(previous.fields) };
   },
 
   clear() {
@@ -63,6 +65,17 @@ const RegistrationDraft = {
   },
 
   getPhotos: documentPhotos,
+
+  // A mounted form can write only to the registration that opened it.
+  openField<T>(key: string, initial: T) {
+    const owner = draft;
+    return {
+      initial: owner.fields?.has(key) ? owner.fields.get(key) as T : initial,
+      save(value: T) {
+        if (owner === draft && owner.sessionId) owner.fields?.set(key, value);
+      },
+    };
+  },
 
   // Bind a picker result to the draft that opened the native picker.
   selectPhoto(field: keyof ReturnType<typeof documentPhotos>) {
