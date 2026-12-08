@@ -30,6 +30,12 @@ export function reloadEventName(message: any): string | null {
   return message.event;
 }
 
+export function reporterSafeIncidentId(message: any): number | undefined {
+  if (message?.event !== 'ASSIGNMENT_CLOSED' || message.reason !== 'reporter_safe') return undefined;
+  const id = message.incident_id;
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
 /**
  * Keeps /ws/guardians open and calls onEvent for every server event. After a drop it
  * reconnects every few seconds. Returns a function that stops it.
@@ -37,7 +43,7 @@ export function reloadEventName(message: any): string | null {
 export function connectGuardianAlerts(opts: {
   url: string;
   getToken: () => Promise<string | null>;
-  onEvent: (event: string) => void;
+  onEvent: (event: string, safeIncidentId?: number) => void;
   onState?: (state: GuardianSocketState) => void;
   makeSocket?: (url: string) => GuardianSocketLike;
   setTimer?: (f: () => void, ms: number) => unknown;
@@ -112,7 +118,7 @@ export function connectGuardianAlerts(opts: {
         return;
       }
       const name = reloadEventName(m);
-      if (name) opts.onEvent(name);
+      if (name) opts.onEvent(name, reporterSafeIncidentId(m));
     };
     s.onerror = () => {};
     s.onclose = lost;
