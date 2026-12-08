@@ -17,6 +17,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { AppBar, Button, Card, StatusChip } from '../../components/ui';
 import SosSendControl from '../../components/SosSendControl';
 import SmsReceiptPanel from '../../components/SmsReceiptPanel';
+import { rememberSmsHandoff } from '../services/smsHandoffStorage';
 import { colors, fonts, spacing, typography } from '../config/theme';
 import { setStringAsync } from 'expo-clipboard';
 import { 
@@ -270,6 +271,7 @@ const SOSPreviewScreen = () => {
     openingMessages.current = true;
     setSmsFeedback('');
     try {
+      await rememberSmsHandoff(smsHandoff.body);
       const receiver = smsHandoff.receiver.replace(/\s+/g, '');
       const separator = Platform.OS === 'ios' ? '&' : '?';
       await Linking.openURL(`sms:${receiver}${separator}body=${encodeURIComponent(smsHandoff.body)}`);
@@ -284,6 +286,7 @@ const SOSPreviewScreen = () => {
   const copySms = async () => {
     if (!smsHandoff) return;
     try {
+      await rememberSmsHandoff(smsHandoff.body);
       const copied = await setStringAsync(smsHandoff.body);
       setSmsFeedback(copied ? 'Message copied.' : 'Could not copy the message.');
     } catch {
