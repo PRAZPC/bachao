@@ -4,7 +4,6 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   StatusBar,
   SafeAreaView,
   ScrollView,
@@ -14,11 +13,13 @@ import {
   Modal,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import ReporterTracking from '../../components/ReporterTracking';
+import { smsStyles } from '../../components/reportScreenStyles';
 import { AppBar, Button, Card, StatusChip } from '../../components/ui';
 import SosSendControl from '../../components/SosSendControl';
 import SmsReceiptPanel from '../../components/SmsReceiptPanel';
 import { rememberSmsHandoff } from '../services/smsHandoffStorage';
-import { colors, fonts, spacing, typography } from '../config/theme';
+import { colors } from '../config/theme';
 import { setStringAsync } from 'expo-clipboard';
 import { 
   getEmergencyTypeById,
@@ -46,26 +47,6 @@ import {
   sendOnlineSOS,
   type OnlineSOSFailure,
 } from '../services/sosDelivery';
-import { SOSService } from '../services/api/sos.service';
-import type { SOSStatusResponse } from '../services/api/types';
-import {
-  startSOSStatusPolling,
-  describeSOSStatus,
-  describeGuardianDistance,
-} from '../services/sosStatusPoller';
-import IncidentMap from '../../components/IncidentMap';
-import {
-  reporterPins,
-  reporterRoute,
-  reporterNote,
-  routeSummary,
-  reporterStep,
-  reporterStepLabel,
-  minutesAwayText,
-  locationLine,
-  severityLine,
-} from '../services/reporterLive';
-
 // Where the online send stands. 'failed' keeps the report on screen so the person can retry or use SMS.
 type SendStatus =
   | { kind: 'idle' }
@@ -110,14 +91,6 @@ const SOSPreviewScreen = () => {
   const locationUnavailable = sosLocation?.kind === 'unavailable';
   const { canReachInternet } = useNetworkStatus();
   const [sendStatus, setSendStatus] = useState<SendStatus>({ kind: 'idle' });
-  // What the server last said about the sent alert (null until the first check works).
-  const [alertStatus, setAlertStatus] = useState<SOSStatusResponse | null>(null);
-  const [confirmedClosure, setConfirmedClosure] = useState<'resolved' | 'cancelled' | null>(null);
-  const [confirmingSafe, setConfirmingSafe] = useState(false);
-  const [closingReport, setClosingReport] = useState(false);
-  const [closeError, setCloseError] = useState('');
-  const closeInFlight = React.useRef(false);
-
   // Get emergency type and sub-type details
   const emergencyType = getEmergencyTypeById(emergencyTypeId);
   const subEmergencyType = getSubEmergencyTypeById(emergencyTypeId, subTypeId);
@@ -133,18 +106,6 @@ const SOSPreviewScreen = () => {
       generateSMSMessage();
     }
   }, [currentLocation, emergencyTypeId, subTypeId]);
-
-  // After an online send, follow what happens to the alert. A failed check never changes the "sent" banner.
-  const sentReference = sendStatus.kind === 'sent' ? sendStatus.reference : null;
-  useEffect(() => {
-    if (!sentReference || confirmedClosure) return undefined;
-    setAlertStatus(null);
-    return startSOSStatusPolling({
-      reference: sentReference,
-      fetchStatus: (reference) => SOSService.getStatus(reference),
-      onStatus: setAlertStatus,
-    });
-  }, [sentReference, confirmedClosure]);
 
   const loadLocation = async () => {
     try {
@@ -300,27 +261,6 @@ const SOSPreviewScreen = () => {
     setSmsFeedback('');
   };
 
-  const markSafe = async (reference: string) => {
-    if (closeInFlight.current) return;
-    closeInFlight.current = true;
-    setClosingReport(true);
-    setCloseError('');
-    try {
-      const result = await SOSService.markSafe(reference);
-      const status = result.status.toLowerCase();
-      if (result.reference !== reference || (status !== 'resolved' && status !== 'cancelled')) {
-        throw new Error('Unexpected close response');
-      }
-      setConfirmedClosure(status);
-      setConfirmingSafe(false);
-    } catch {
-      setCloseError('We couldn’t confirm that your report closed. Check your connection and try again.');
-    } finally {
-      closeInFlight.current = false;
-      setClosingReport(false);
-    }
-  };
-
   const goHomeAfterSend = () => {
     router.replace({
       pathname: '/(online)/home',
@@ -435,147 +375,13 @@ const SOSPreviewScreen = () => {
     );
   }
 
-  // Banner text for the sent state: "SOS sent" until the server has answered, then its status.
-  const statusView =
-    sendStatus.kind === 'sent'
-      ? describeSOSStatus(alertStatus, sendStatus.reference, sendStatus.guardians)
-      : null;
-
-  // After an online send the person gets one live screen: map, status line, minutes away and a call button.
   if (sendStatus.kind === 'sent') {
-    const step = confirmedClosure ?? reporterStep(alertStatus);
-    const pins = reporterPins(
-      alertStatus,
-      currentLocation ? { latitude: currentLocation.latitude, longitude: currentLocation.longitude } : null,
-    );
-    const guardianNow = alertStatus ? alertStatus.guardian : null;
-    const onTheWay = step === 'on_the_way';
-    const arrival =
-      guardianNow && typeof guardianNow.estimated_arrival_min === 'number'
-        ? `The guardian estimated about ${guardianNow.estimated_arrival_min} min.`
-        : '';
-    const detailLines = [
-      onTheWay ? (routeSummary(alertStatus) || minutesAwayText(guardianNow ? guardianNow.minutes_away : null)) : '',
-      onTheWay && !routeSummary(alertStatus) ? describeGuardianDistance(guardianNow).trim() : '',
-      step === 'accepted' || onTheWay ? arrival : '',
-      step === 'sent' && statusView ? statusView.text : '',
-      locationLine(alertStatus),
-      severityLine(alertStatus),
-    ].filter((line) => line !== '');
-    const kindText = `${emergencyType ? emergencyType.title : 'Emergency'}${subTypeId ? ` - ${getSubTypeDisplayName(emergencyTypeId, subTypeId)}` : ''}`;
-    const emergencyNumber = getEmergencyNumber(emergencyTypeId);
-    const reportFinished = step === 'resolved' || step === 'cancelled';
-    const milestones = [
-      { id: 'sent', label: 'Alert sent' },
-      { id: 'accepted', label: 'Guardian accepted' },
-      { id: 'on_the_way', label: 'Guardian on the way' },
-      { id: 'arrived', label: 'Guardian arrived' },
-    ];
-    const activeMilestone = milestones.findIndex((milestone) => milestone.id === step);
-    const callEmergencyNumber = () => {
-      Linking.openURL('tel:' + emergencyNumber).catch(() =>
-        Alert.alert('Could not start the call', 'Call ' + emergencyNumber + ' directly.'),
-      );
-    };
-
+    const kindText = `${emergencyType?.title ?? 'Emergency'}${subTypeId ? ` - ${getSubTypeDisplayName(emergencyTypeId, subTypeId)}` : ''}`;
     return (
-      <SafeAreaView style={smsStyles.screen}>
-        <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-        <AppBar title={reportFinished ? 'Report status' : 'Track your report'} />
-        <ScrollView contentContainerStyle={smsStyles.content}>
-          <View style={smsStyles.summary}>
-            <StatusChip
-              label={reportFinished ? 'Report closed' : 'SOS submitted'}
-              tone={step === 'resolved' ? 'ok' : reportFinished ? 'neutral' : 'info'}
-            />
-            <Text accessibilityRole="header" style={smsStyles.title}>
-              {confirmedClosure === 'resolved' ? 'You’re marked safe' : reporterStepLabel(step)}
-            </Text>
-            <Text style={smsStyles.body}>{kindText}</Text>
-            <Text selectable style={smsStyles.body}>
-              Reference {sendStatus.reference}
-            </Text>
-          </View>
-
-          {reportFinished ? (
-            <Card>
-              <Text style={smsStyles.body}>
-                {step === 'resolved'
-                  ? 'This report is resolved. If you need help again, start a new report.'
-                  : 'This report was cancelled. If you still need help, start a new report.'}
-              </Text>
-            </Card>
-          ) : (
-            <>
-              {pins.length > 0 && (
-                <Card flush>
-                  <IncidentMap pins={pins} height={280} route={reporterRoute(alertStatus)} />
-                </Card>
-              )}
-              <Card>
-                <View style={smsStyles.packet}>
-                  <Text accessibilityRole="header" style={smsStyles.value}>Response progress</Text>
-                  {milestones.map((milestone, index) => (
-                    <Text
-                      key={milestone.id}
-                      style={index === activeMilestone ? smsStyles.value : smsStyles.body}
-                    >
-                      {index < activeMilestone ? 'Passed: ' : index === activeMilestone ? 'Current: ' : 'Pending: '}
-                      {milestone.label}
-                    </Text>
-                  ))}
-                  {detailLines.map((line, index) => (
-                    <Text key={index} style={smsStyles.body}>{line}</Text>
-                  ))}
-                  {onTheWay && <Text style={smsStyles.body}>{reporterNote(alertStatus)}</Text>}
-                </View>
-              </Card>
-            </>
-          )}
-        </ScrollView>
-        <View style={smsStyles.actions}>
-          {reportFinished ? (
-            <Button label="Done" onPress={goHomeAfterSend} fullWidth />
-          ) : (
-            <>
-              {confirmingSafe ? (
-                <>
-                  <Text style={smsStyles.body}>
-                    Closing this report ends the active response. Only confirm if you no longer need help.
-                  </Text>
-                  {!!closeError && (
-                    <Text accessibilityRole="alert" style={smsStyles.body}>{closeError}</Text>
-                  )}
-                  <Button
-                    label={closingReport ? 'Closing report...' : 'Confirm I’m safe'}
-                    onPress={() => markSafe(sendStatus.reference)}
-                    disabled={closingReport}
-                    fullWidth
-                  />
-                  <Button
-                    label="Keep tracking"
-                    variant="secondary"
-                    onPress={() => {
-                      setConfirmingSafe(false);
-                      setCloseError('');
-                    }}
-                    disabled={closingReport}
-                    fullWidth
-                  />
-                </>
-              ) : (
-                <Button label="I’m safe now" onPress={() => setConfirmingSafe(true)} fullWidth />
-              )}
-              <Button
-                label={'Call ' + emergencyNumber}
-                variant="ghost"
-                onPress={callEmergencyNumber}
-                fullWidth
-              />
-            </>
-          )}
-        </View>
-      </SafeAreaView>
+      <ReporterTracking key={sendStatus.reference} reference={sendStatus.reference}
+        guardians={sendStatus.guardians} kindText={kindText}
+        emergencyNumber={getEmergencyNumber(emergencyTypeId)}
+        fallbackLocation={currentLocation} onDone={goHomeAfterSend} />
     );
   }
 
@@ -730,27 +536,5 @@ const SOSPreviewScreen = () => {
     </SafeAreaView>
   );
 };
-
-const smsStyles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  content: { gap: spacing.lg, padding: spacing.lg },
-  summary: { alignItems: 'flex-start', gap: spacing.sm },
-  title: { ...typography.titleLarge, color: colors.text },
-  body: { ...typography.body, color: colors.text2 },
-  packet: { gap: spacing.sm },
-  value: { ...typography.body, fontFamily: fonts.semibold, color: colors.text },
-  message: {
-    ...typography.body,
-    color: colors.text,
-    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
-  },
-  actions: {
-    gap: spacing.sm,
-    padding: spacing.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.surface1,
-  },
-});
 
 export default SOSPreviewScreen;

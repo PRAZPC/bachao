@@ -39,6 +39,21 @@ export class ApiClient {
     '/users/register',
   ];
 
+  private static sessionVersion = 0;
+  private static sessionListeners = new Set<() => void>();
+
+  static getSessionVersion = () => ApiClient.sessionVersion;
+
+  static subscribeSession = (listener: () => void) => {
+    ApiClient.sessionListeners.add(listener);
+    return () => { ApiClient.sessionListeners.delete(listener); };
+  };
+
+  private static sessionChanged(): void {
+    ApiClient.sessionVersion += 1;
+    ApiClient.sessionListeners.forEach(listener => listener());
+  }
+
   static setUnauthorizedHandler(handler: (() => void | Promise<void>) | null): void {
     this.unauthorizedHandler = handler;
   }
@@ -68,6 +83,7 @@ export class ApiClient {
   static async setToken(token: string): Promise<void> {
     try {
       await AsyncStorage.setItem(TOKEN_KEY, token);
+      ApiClient.sessionChanged();
     } catch (error) {
       // Nothing to do: the next request fails with 401 and the user signs in again.
     }
@@ -79,6 +95,7 @@ export class ApiClient {
   static async removeToken(): Promise<void> {
     try {
       await AsyncStorage.removeItem(TOKEN_KEY);
+      ApiClient.sessionChanged();
     } catch (error) {
       // Nothing to do: the token is dropped on the next sign-in.
     }

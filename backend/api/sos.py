@@ -7,7 +7,7 @@ from core.database import get_db
 from core.auth import get_current_user
 from sqlalchemy import desc
 from sqlalchemy.exc import IntegrityError
-from model.database_models import User, UserRole, IncidentType, GuardianResponse
+from model.database_models import User, UserRole, IncidentType, GuardianResponse, Incident, IncidentStatus
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
@@ -172,6 +172,32 @@ def _guardian_summary(incident, db, share_position=False):
         **own,
         "route": route,
     }
+
+
+@router.get("/active")
+def get_active_reporter_sos(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Find the latest open app report owned by the signed-in reporter."""
+    report = (
+        db.query(Incident.external_id, Incident.type, Incident.status)
+        .filter(
+            Incident.creator_id == current_user.id,
+            Incident.source == "APP",
+            Incident.status.in_((IncidentStatus.ACTIVE, IncidentStatus.IN_PROGRESS)),
+            Incident.external_id.isnot(None),
+        )
+        .order_by(Incident.created_at.desc(), Incident.id.desc())
+        .first()
+    )
+    if report is None:
+        return {"report": None}
+    return {"report": {
+        "reference": report.external_id,
+        "type": report.type.value,
+        "status": report.status.value,
+    }}
 
 
 @router.get("/{external_id}/status")

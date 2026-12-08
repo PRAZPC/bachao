@@ -33,6 +33,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../config/colors';
 import IncidentMap from '../../components/IncidentMap';
 import RecoveredSmsReceipt from '../../components/RecoveredSmsReceipt';
+import ActiveReporterSos from '../../components/ActiveReporterSos';
 import type { MapPin } from '../services/mapHtml';
 import { LocationService } from '../services/locationService';
 import {
@@ -597,6 +598,7 @@ const CombinedHomeScreen = () => {
                     </Text>
                   </View>
                 )}
+                <ActiveReporterSos online={!!canReachInternet} />
                 <View style={reportPanel.grid}>
                   {EMERGENCY_TYPES.map((type) => (
                     <View key={type.id} style={reportPanel.tile}>

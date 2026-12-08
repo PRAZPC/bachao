@@ -36,7 +36,20 @@ export const SOS_STATUS_REQUEST_OPTIONS: RequestOptions = {
 const MAX_REPORTED_AGE_S = 24 * 60 * 60;
 const MAX_REPORTED_ACCURACY_M = 100000;
 
+export type ActiveReporterReport = {
+    reference: string;
+    type: string;
+    status: 'active' | 'in_progress';
+};
+
 export class SOSService {
+    static async getActiveReport(): Promise<ActiveReporterReport | null> {
+        const result = await ApiClient.get<{ report: ActiveReporterReport | null }>(
+            API_ENDPOINTS.SOS.ACTIVE, undefined, SOS_STATUS_REQUEST_OPTIONS,
+        );
+        return result.report;
+    }
+
     /**
      * Create new SOS emergency
      */
