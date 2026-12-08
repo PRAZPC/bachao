@@ -1,9 +1,9 @@
 // Organization application status: the stage, and what staff have recorded so far.
 import React, { useCallback, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, SafeAreaView, ScrollView, ActivityIndicator, StatusBar } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Colors } from '../config/colors';
+import { AppBar, Button, Card, StatusChip } from '../../components/ui';
+import { colors, spacing, typography } from '../config/theme';
 import { OrganizationsService } from '../services/api/organization.service';
 import type { MyOrganization } from '../services/api/organization.service';
 import { formatDateTime, stageMessage, stageSteps } from '../services/organizationStatus';
@@ -49,64 +49,68 @@ export default function OrganizationStatusScreen() {
     void load();
   };
 
-  const detail = (title: string, text?: string) =>
-    text ? (
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>{title}</Text>
-        <Text style={styles.plain}>{text}</Text>
+  const detail = (title: string, text?: string) => text ? (
+    <Card>
+      <View style={styles.stack}>
+        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+        <Text style={styles.body}>{text}</Text>
       </View>
-    ) : null;
+    </Card>
+  ) : null;
+
+  const approved = org?.stage === 'approved';
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
-          <MaterialIcons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.title}>Application status</Text>
-      </View>
-
-      {gate === 'loading' && <ActivityIndicator size="large" color={Colors.primary} style={styles.loader} />}
-
-      {gate === 'none' && <Text style={[styles.plain, styles.pad]}>This account does not belong to an organization.</Text>}
-
+    <SafeAreaView style={styles.screen}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <AppBar title="Application status" onBack={goBack} />
+      {gate === 'loading' && <ActivityIndicator size="large" color={colors.text} style={styles.loader} />}
+      {gate === 'none' && (
+        <Text style={[styles.body, styles.loader]}>This account does not belong to an organization.</Text>
+      )}
       {gate === 'error' && (
-        <View style={styles.pad}>
-          <Text style={styles.plain}>Could not load your organization.</Text>
-          <TouchableOpacity onPress={retry} style={styles.button}>
-            <Text style={styles.buttonText}>Try again</Text>
-          </TouchableOpacity>
+        <View style={styles.content}>
+          <Text accessibilityRole="alert" style={styles.body}>Could not load your organization.</Text>
+          <Button label="Try again" onPress={retry} fullWidth />
         </View>
       )}
 
       {gate === 'ready' && org && (
-        <ScrollView contentContainerStyle={styles.pad}>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{org.name}</Text>
-            <Text style={styles.muted}>{org.organization_type}</Text>
-            {!!formatDateTime(org.created_at) && (
-              <Text style={styles.muted}>Applied on {formatDateTime(org.created_at).slice(0, 10)}</Text>
-            )}
-          </View>
-
-          <Text style={styles.message}>{stageMessage(org.stage)}</Text>
-
-          {stageSteps(org.stage).map((s) => (
-            <View key={s.key} style={styles.step}>
-              <MaterialIcons
-                name={s.reached ? 'check-circle' : 'radio-button-unchecked'}
-                size={22}
-                color={s.reached ? Colors.success : Colors.neutral[400]}
+        <ScrollView contentContainerStyle={styles.content}>
+          <Card>
+            <View style={styles.stack}>
+              <StatusChip
+                label={approved ? 'Approved' : org.stage.replace(/_/g, ' ')}
+                tone={approved ? 'ok' : org.stage === 'rejected' ? 'danger' : 'info'}
               />
-              <Text style={s.reached ? styles.plain : styles.muted}>{s.label}</Text>
+              <Text accessibilityRole="header" style={styles.title}>{org.name}</Text>
+              <Text style={styles.body}>{org.organization_type}</Text>
+              {!!formatDateTime(org.created_at) && (
+                <Text style={styles.body}>Applied on {formatDateTime(org.created_at).slice(0, 10)}</Text>
+              )}
+              <Text style={styles.body}>{stageMessage(org.stage)}</Text>
+              {approved && org.can_manage_members === true && (
+                <Button
+                  label="Manage members"
+                  onPress={() => router.push('/(online)/organization-members' as any)}
+                  fullWidth
+                />
+              )}
             </View>
-          ))}
+          </Card>
 
           {detail('Reason for rejection', org.rejection_reason)}
-          {detail(
-            'Meeting',
-            [formatDateTime(org.meeting_at), org.meeting_details].filter(Boolean).join('\n'),
-          )}
+          {detail('Meeting', [formatDateTime(org.meeting_at), org.meeting_details].filter(Boolean).join('\n'))}
+          <Card>
+            <View style={styles.stack}>
+              <Text accessibilityRole="header" style={styles.title}>Application progress</Text>
+              {stageSteps(org.stage).map((step) => (
+                <Text key={step.key} style={styles.body}>
+                  {step.label} · {step.reached ? 'Reached' : 'Pending'}
+                </Text>
+              ))}
+            </View>
+          </Card>
           {detail('Needs', org.needs)}
           {detail('Agreed terms', org.agreed_terms)}
         </ScrollView>
@@ -116,18 +120,10 @@ export default function OrganizationStatusScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.backgroundLight },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: '700', color: Colors.textPrimary },
-  loader: { marginTop: 40 },
-  pad: { padding: 16, gap: 12 },
-  card: { backgroundColor: Colors.white, borderRadius: 12, padding: 14, gap: 4 },
-  cardTitle: { fontSize: 16, fontWeight: '600', color: Colors.textPrimary },
-  message: { fontSize: 15, fontWeight: '600', color: Colors.textPrimary },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  plain: { fontSize: 14, color: Colors.textPrimary },
-  muted: { fontSize: 14, color: Colors.textTertiary },
-  button: { alignSelf: 'flex-start', backgroundColor: Colors.primary, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
-  buttonText: { color: Colors.white, fontWeight: '600' },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  loader: { margin: spacing.lg },
+  content: { padding: spacing.lg, gap: spacing.md },
+  stack: { gap: spacing.sm },
+  title: { ...typography.title, color: colors.text },
+  body: { ...typography.body, color: colors.text2 },
 });
