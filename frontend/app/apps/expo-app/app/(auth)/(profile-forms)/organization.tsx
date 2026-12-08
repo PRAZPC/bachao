@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useRegistrationField } from '../../hooks/useRegistrationField';
 import {
   FlatList,
   Image,
@@ -55,7 +56,7 @@ function SelectBox({
 
 const OrganizationRegistrationScreen = () => {
   const router = useRouter();
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useRegistrationField('organization.formData', {
     organizationName: '',
     organizationType: '',
     zoneDistrictMunicipality: '',
@@ -71,8 +72,9 @@ const OrganizationRegistrationScreen = () => {
   });
 
   const [dropdownVisible, setDropdownVisible] = useState(false);
-  const [documentUri, setDocumentUri] = useState<string | null>(null);
-  const [ownerAge, setOwnerAge] = useState('');
+  const [documentUri, setDocumentUri] = useRegistrationField<string | null>('organization.documentUri', null);
+  const [ownerAge, setOwnerAge] = useRegistrationField('organization.ownerAge', '');
+  const submitInFlight = React.useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   // Mid sign-up the account is created together with the application, which needs the age.
@@ -140,7 +142,7 @@ const OrganizationRegistrationScreen = () => {
   };
 
   const handleSubmit = async () => {
-    if (submitting || !documentUri) return;
+    if (submitInFlight.current || !documentUri) return;
     let age: number | undefined;
     if (needsAge) {
       age = Number(ownerAge);
@@ -149,6 +151,7 @@ const OrganizationRegistrationScreen = () => {
         return;
       }
     }
+    submitInFlight.current = true;
     setSubmitting(true);
     setError('');
     try {
@@ -173,6 +176,7 @@ const OrganizationRegistrationScreen = () => {
       const detail = e?.data?.detail;
       setError(typeof detail === 'string' ? detail : e?.message || 'Could not send your application.');
     } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
   };

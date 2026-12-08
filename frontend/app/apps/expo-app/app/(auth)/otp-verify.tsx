@@ -23,11 +23,10 @@ import { DEV_OTP } from '../config/devAuth';
 const OTPVerificationScreen = () => {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const phoneNumber = params.phoneNumber as string;
+  const phoneNumber = typeof params.phoneNumber === 'string' ? params.phoneNumber : '';
 
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
-  const [resendTimer, setResendTimer] = useState(30);
-  const [isResendEnabled, setIsResendEnabled] = useState(false);
+  const verifying = useRef(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [focusIndex, setFocusIndex] = useState(-1);
@@ -43,19 +42,9 @@ const OTPVerificationScreen = () => {
     }).start();
   }, []);
 
-  useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (resendTimer > 0) {
-      timer = setTimeout(() => {
-        setResendTimer(resendTimer - 1);
-      }, 1000);
-    } else {
-      setIsResendEnabled(true);
-    }
-    return () => clearTimeout(timer);
-  }, [resendTimer]);
-
   const handleOtpChange = (text: string, index: number) => {
+    if (!/^\d?$/.test(text)) return;
+    setErrorMessage('');
     const newOtp = [...otp];
     newOtp[index] = text;
     setOtp(newOtp);
@@ -72,47 +61,56 @@ const OTPVerificationScreen = () => {
     }
   };
 
-  const handleResend = () => {
-    if (isResendEnabled) {
-      setResendTimer(30);
-      setIsResendEnabled(false);
-      // Here you would typically resend OTP via API
-    }
+  const editNumber = () => {
+    if (verifying.current) return;
+    if (router.canGoBack()) router.back();
+    else router.replace('/(auth)/sign-up');
   };
 
   const handleSubmit = async () => {
+    if (verifying.current) return;
     if (!phoneNumber) {
       setErrorMessage('Phone number missing. Go back and enter it again.');
       return;
     }
-    const otpNum = parseInt(otp.join(''), 10);
-    if (isNaN(otpNum)) {
+    const digits = otp.join('');
+    if (!/^\d{6}$/.test(digits)) {
+      setErrorMessage('Enter all six digits to continue.');
       return;
     }
-
+    const otpNum = Number(digits);
+    verifying.current = true;
     setLoading(true);
     setErrorMessage('');
     try {
       const verification = await UserService.verifyPhone(phoneNumber, otpNum);
       if (verification.is_new_user) {
-        RegistrationDraft.start(phoneNumber, verification.session_id || '');
+        if (!verification.session_id) {
+          setErrorMessage('Registration could not start. Try verifying again.');
+          return;
+        }
+        RegistrationDraft.start(phoneNumber, verification.session_id);
         router.push('/(auth)/document-upload');
       } else {
+        RegistrationDraft.clear();
         router.replace('/(online)/home');
       }
     } catch (error: any) {
       console.error('Verification failed:', error?.message);
       if (error?.statusCode === 400) {
-        setErrorMessage(__DEV__ ? `Invalid code. In development use ${DEV_OTP}.` : 'Invalid code.');
+        setOtp(['', '', '', '', '', '']);
+        inputRefs.current[0]?.focus();
+        setErrorMessage(__DEV__ ? `Invalid code. In development use ${DEV_OTP}.` : 'That code was not accepted. Enter all six digits again.');
       } else {
-        setErrorMessage('Verification failed. Check that the backend is running and try again.');
+        setErrorMessage('Could not verify your number. Check your connection and try again.');
       }
     } finally {
+      verifying.current = false;
       setLoading(false);
     }
   };
 
-  const complete = otp.every((digit) => digit);
+  const complete = /^\d{6}$/.test(otp.join(''));
 
   return (
     <SafeAreaView style={styles.container}>
@@ -120,10 +118,10 @@ const OTPVerificationScreen = () => {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <Animated.View style={[styles.content, { opacity: fadeAnim }]}>
-            <AppBar onBack={() => router.back()} />
+            <AppBar onBack={loading ? undefined : editNumber} />
 
             <Text style={styles.title}>Verify Your Number</Text>
-            <Text style={styles.subtitle}>Enter the 6-digit code sent to {phoneNumber || '+977...'}</Text>
+            <Text style={styles.subtitle}>{phoneNumber ? `Enter the 6-digit code for ${phoneNumber}.` : 'Go back and enter your phone number.'}</Text>
 
             <View style={styles.otpRow}>
               {otp.map((digit, index) => (
@@ -151,14 +149,11 @@ const OTPVerificationScreen = () => {
               ))}
             </View>
 
-            {errorMessage ? <Text style={styles.error}>{errorMessage}</Text> : null}
+            {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
 
-            <View style={styles.resendRow}>
-              <Text style={styles.resendText}>Didn't receive the code? </Text>
-              <Pressable accessibilityRole="button" onPress={handleResend} disabled={!isResendEnabled}>
-                <Text style={[styles.resendButton, !isResendEnabled && styles.resendDisabled]}>
-                  {isResendEnabled ? 'Resend' : `Resend in ${resendTimer}s`}
-                </Text>
+            <View style={styles.editNumberRow}>
+              <Pressable accessibilityRole="button" onPress={editNumber} disabled={loading}>
+                <Text style={styles.editNumberText}>Edit phone number</Text>
               </Pressable>
             </View>
 
@@ -174,7 +169,7 @@ const OTPVerificationScreen = () => {
 
             <View style={styles.help}>
               <Info size={16} color={colors.text3} strokeWidth={1.75} />
-              <Text style={styles.helpText}>Having trouble receiving the code? Try again or contact support.</Text>
+              <Text style={styles.helpText}>SMS code delivery is unavailable in this version. If you already have a code, enter it above.</Text>
             </View>
           </Animated.View>
         </ScrollView>
@@ -208,10 +203,8 @@ const styles = StyleSheet.create({
   otpInputFilled: { borderColor: colors.text2 },
   otpInputFocused: { borderColor: colors.info, borderWidth: 2 },
   error: { ...typography.label, color: colors.beaconText, textAlign: 'center', marginTop: 16 },
-  resendRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 16 },
-  resendText: { ...typography.caption, color: colors.text2 },
-  resendButton: { ...typography.caption, color: colors.text, fontFamily: fonts.semibold },
-  resendDisabled: { color: colors.text3 },
+  editNumberRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 16 },
+  editNumberText: { ...typography.caption, color: colors.text, fontFamily: fonts.semibold },
   action: { marginTop: 24 },
   help: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 20 },
   helpText: { ...typography.caption, color: colors.text3, flex: 1 },

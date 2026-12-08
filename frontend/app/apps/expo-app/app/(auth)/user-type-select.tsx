@@ -1,144 +1,102 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { ArrowRight, Building2, Check, HandHeart, Info, ShieldCheck, UserRound } from 'lucide-react-native';
-import { Button, Card } from '../../components/ui';
-import type { IconComponent } from '../../components/ui';
-import { colors, radius, typography } from '../config/theme';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
+import { ArrowRight, Building2, HandHeart, ShieldCheck, UserRound } from 'lucide-react-native';
+import { AppBar, Card, ProgressBars } from '../../components/ui';
+import { colors, radius, spacing, typography } from '../config/theme';
+import RegistrationDraft from '../services/registrationDraft';
 
-type RoleOption = { id: string; title: string; description: string; icon: IconComponent };
+const roles = [
+  {
+    title: 'Citizen',
+    description: 'Set up your profile to report emergencies and track help.',
+    icon: UserRound,
+    route: '/(auth)/(profile-forms)/civilian',
+  },
+  {
+    title: 'Guardian',
+    description: 'Apply to respond to emergency alerts in your community.',
+    icon: ShieldCheck,
+    route: '/(auth)/(profile-forms)/guardian',
+  },
+  {
+    title: 'Volunteer',
+    description: 'Apply to provide medical or logistics support.',
+    icon: HandHeart,
+    route: '/(auth)/(profile-forms)/volunteer-kyc',
+  },
+  {
+    title: 'Organization',
+    description: 'Apply on behalf of an NGO or emergency service provider.',
+    icon: Building2,
+    route: '/(auth)/(profile-forms)/organization',
+  },
+] as const;
 
-const userTypes: RoleOption[] = [
-  { id: 'citizen', title: 'Citizen', description: 'I need safety alerts and emergency assistance.', icon: UserRound },
-  { id: 'guardian', title: 'Guardian', description: 'I am part of a local community response unit.', icon: ShieldCheck },
-  { id: 'volunteer', title: 'Volunteer', description: 'I am a verified medical or logistics volunteer.', icon: HandHeart },
-  { id: 'organization', title: 'Organization', description: 'We are a verified NGO or emergency service provider.', icon: Building2 },
-];
-
-const SelectTypeScreen = () => {
+export default function SelectTypeScreen() {
   const router = useRouter();
-  const [selectedType, setSelectedType] = useState<string>('');
+  const openingForm = useRef(false);
 
-  const handleContinue = () => {
-    if (selectedType === 'citizen') {
-      router.push({ pathname: '/(auth)/(profile-forms)/civilian' });
-    } else if (selectedType === 'organization') {
-      router.push({ pathname: '/(auth)/(profile-forms)/organization' });
-    } else if (selectedType === 'guardian') {
-      router.push({ pathname: '/(auth)/(profile-forms)/guardian' });
-    } else if (selectedType === 'volunteer') {
-      router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc' });
-    }
-  };
+  useFocusEffect(useCallback(() => {
+    openingForm.current = false;
+  }, []));
+
+  if (!RegistrationDraft.hasSession()) {
+    return <Redirect href="/(auth)/document-upload" />;
+  }
+
+  function openForm(route: (typeof roles)[number]['route']) {
+    if (openingForm.current) return;
+    openingForm.current = true;
+    router.push(route);
+  }
+
+  function backToDocuments() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(auth)/document-upload');
+  }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.screen}>
       <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.content}>
-          <View style={styles.progress}>
-            <View style={[styles.bar, styles.barOn]} />
-            <View style={[styles.bar, styles.barOn]} />
-            <View style={styles.bar} />
-          </View>
-
-          <Text style={styles.title}>Choose your role</Text>
-          <Text style={styles.subtitle}>
-            To provide the best emergency support, we need to know how you fit into the network.
-          </Text>
-
-          <View style={styles.grid}>
-            {userTypes.map((type) => {
-              const selected = selectedType === type.id;
-              const Icon = type.icon;
-              return (
-                <Card
-                  key={type.id}
-                  onPress={() => setSelectedType(type.id)}
-                  style={[styles.roleCard, selected && styles.roleCardSelected]}
-                >
-                  <View style={styles.tile}>
-                    <Icon size={20} color={colors.text} strokeWidth={1.75} />
-                  </View>
-                  <View>
-                    <Text style={styles.cardTitle}>{type.title}</Text>
-                    <Text style={styles.cardDescription}>{type.description}</Text>
-                  </View>
-                  {selected ? (
-                    <View style={styles.check}>
-                      <Check size={12} color={colors.bg} strokeWidth={2.5} />
-                    </View>
-                  ) : null}
-                </Card>
-              );
-            })}
-          </View>
-
-          <Card style={styles.info}>
-            <Info size={18} color={colors.text3} strokeWidth={1.75} />
-            <View style={styles.infoText}>
-              <Text style={styles.cardTitle}>Why this matters</Text>
-              <Text style={styles.cardDescription}>
-                Your role determines your access to the offline mesh network during outages.
-              </Text>
-            </View>
-          </Card>
+      <AppBar title="Registration" onBack={backToDocuments} />
+      <ScrollView contentContainerStyle={styles.content}>
+        <ProgressBars step={2} />
+        <Text accessibilityRole="header" style={styles.title}>Choose your role</Text>
+        <Text style={styles.subtitle}>Choose how you want to use Bachau to open your form.</Text>
+        <View style={styles.list}>
+          {roles.map(({ title, description, icon: Icon, route }) => (
+            <Card key={route} onPress={() => openForm(route)}>
+              <View style={styles.row}>
+                <View style={styles.tile}>
+                  <Icon size={20} color={colors.text} strokeWidth={1.75} />
+                </View>
+                <View style={styles.copy}>
+                  <Text style={styles.label}>{title}</Text>
+                  <Text style={styles.description}>{description}</Text>
+                </View>
+                <ArrowRight size={18} color={colors.text3} strokeWidth={1.75} />
+              </View>
+            </Card>
+          ))}
         </View>
       </ScrollView>
-
-      <View style={styles.bottom}>
-        <View style={styles.bottomInner}>
-          <Button
-            label="Confirm & Continue"
-            icon={ArrowRight}
-            iconPosition="right"
-            disabled={!selectedType}
-            onPress={handleContinue}
-          />
-        </View>
-      </View>
     </SafeAreaView>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  scrollContent: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 120 },
-  content: { width: '100%', maxWidth: 520, alignSelf: 'center' },
-  progress: { flexDirection: 'row', gap: 4, marginBottom: 16 },
-  bar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.strong },
-  barOn: { backgroundColor: colors.text },
-  title: { ...typography.titleLarge, color: colors.text },
-  subtitle: { ...typography.body, color: colors.text2, marginTop: 4 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 20 },
-  roleCard: { flexGrow: 1, flexBasis: '45%', minHeight: 156, justifyContent: 'space-between', gap: 12, padding: 14 },
-  roleCardSelected: { borderWidth: 2, borderColor: colors.text, padding: 13 },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  content: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: spacing.lg },
+  title: { ...typography.titleLarge, color: colors.text, marginTop: spacing.lg },
+  subtitle: { ...typography.body, color: colors.text2, marginTop: spacing.xs },
+  list: { gap: spacing.sm, marginTop: spacing.lg },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   tile: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.surface2,
+    alignItems: 'center', justifyContent: 'center',
   },
-  cardTitle: { ...typography.headline, color: colors.text },
-  cardDescription: { ...typography.caption, color: colors.text2, marginTop: 2 },
-  check: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.text,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  info: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', marginTop: 16 },
-  infoText: { flex: 1 },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, backgroundColor: colors.bg },
-  bottomInner: { width: '100%', maxWidth: 520, alignSelf: 'center' },
+  copy: { flex: 1, gap: spacing.xs },
+  label: { ...typography.headline, color: colors.text },
+  description: { ...typography.body, color: colors.text2 },
 });
-
-export default SelectTypeScreen;

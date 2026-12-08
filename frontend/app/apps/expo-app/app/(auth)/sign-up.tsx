@@ -79,7 +79,7 @@ const SignInScreen = () => {
             />
             <View style={styles.helper}>
               <ShieldCheck size={14} color={colors.beaconText} strokeWidth={1.75} />
-              <Text style={styles.helperText}>We will send a 6-digit code to verify your number.</Text>
+              <Text style={styles.helperText}>Continue to enter your 6-digit verification code.</Text>
             </View>
 
             <View style={styles.action}>
