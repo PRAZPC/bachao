@@ -109,6 +109,11 @@ const SOSPreviewScreen = () => {
   const [sendStatus, setSendStatus] = useState<SendStatus>({ kind: 'idle' });
   // What the server last said about the sent alert (null until the first check works).
   const [alertStatus, setAlertStatus] = useState<SOSStatusResponse | null>(null);
+  const [confirmedClosure, setConfirmedClosure] = useState<'resolved' | 'cancelled' | null>(null);
+  const [confirmingSafe, setConfirmingSafe] = useState(false);
+  const [closingReport, setClosingReport] = useState(false);
+  const [closeError, setCloseError] = useState('');
+  const closeInFlight = React.useRef(false);
 
   // Get emergency type and sub-type details
   const emergencyType = getEmergencyTypeById(emergencyTypeId);
@@ -129,14 +134,14 @@ const SOSPreviewScreen = () => {
   // After an online send, follow what happens to the alert. A failed check never changes the "sent" banner.
   const sentReference = sendStatus.kind === 'sent' ? sendStatus.reference : null;
   useEffect(() => {
-    if (!sentReference) return undefined;
+    if (!sentReference || confirmedClosure) return undefined;
     setAlertStatus(null);
     return startSOSStatusPolling({
       reference: sentReference,
       fetchStatus: (reference) => SOSService.getStatus(reference),
       onStatus: setAlertStatus,
     });
-  }, [sentReference]);
+  }, [sentReference, confirmedClosure]);
 
   const loadLocation = async () => {
     try {
@@ -299,6 +304,27 @@ const SOSPreviewScreen = () => {
     setSmsFeedback('');
   };
 
+  const markSafe = async (reference: string) => {
+    if (closeInFlight.current) return;
+    closeInFlight.current = true;
+    setClosingReport(true);
+    setCloseError('');
+    try {
+      const result = await SOSService.markSafe(reference);
+      const status = result.status.toLowerCase();
+      if (result.reference !== reference || (status !== 'resolved' && status !== 'cancelled')) {
+        throw new Error('Unexpected close response');
+      }
+      setConfirmedClosure(status);
+      setConfirmingSafe(false);
+    } catch {
+      setCloseError('We couldn’t confirm that your report closed. Check your connection and try again.');
+    } finally {
+      closeInFlight.current = false;
+      setClosingReport(false);
+    }
+  };
+
   const goHomeAfterSend = () => {
     router.replace({
       pathname: '/(online)/home',
@@ -419,7 +445,7 @@ const SOSPreviewScreen = () => {
 
   // After an online send the person gets one live screen: map, status line, minutes away and a call button.
   if (sendStatus.kind === 'sent') {
-    const step = reporterStep(alertStatus);
+    const step = confirmedClosure ?? reporterStep(alertStatus);
     const pins = reporterPins(
       alertStatus,
       currentLocation ? { latitude: currentLocation.latitude, longitude: currentLocation.longitude } : null,
@@ -465,7 +491,7 @@ const SOSPreviewScreen = () => {
               tone={step === 'resolved' ? 'ok' : reportFinished ? 'neutral' : 'info'}
             />
             <Text accessibilityRole="header" style={smsStyles.title}>
-              {reporterStepLabel(step)}
+              {confirmedClosure === 'resolved' ? 'You’re marked safe' : reporterStepLabel(step)}
             </Text>
             <Text style={smsStyles.body}>{kindText}</Text>
             <Text selectable style={smsStyles.body}>
@@ -513,7 +539,42 @@ const SOSPreviewScreen = () => {
           {reportFinished ? (
             <Button label="Done" onPress={goHomeAfterSend} fullWidth />
           ) : (
-            <Button label={'Call ' + emergencyNumber} onPress={callEmergencyNumber} fullWidth />
+            <>
+              {confirmingSafe ? (
+                <>
+                  <Text style={smsStyles.body}>
+                    Closing this report ends the active response. Only confirm if you no longer need help.
+                  </Text>
+                  {!!closeError && (
+                    <Text accessibilityRole="alert" style={smsStyles.body}>{closeError}</Text>
+                  )}
+                  <Button
+                    label={closingReport ? 'Closing report...' : 'Confirm I’m safe'}
+                    onPress={() => markSafe(sendStatus.reference)}
+                    disabled={closingReport}
+                    fullWidth
+                  />
+                  <Button
+                    label="Keep tracking"
+                    variant="secondary"
+                    onPress={() => {
+                      setConfirmingSafe(false);
+                      setCloseError('');
+                    }}
+                    disabled={closingReport}
+                    fullWidth
+                  />
+                </>
+              ) : (
+                <Button label="I’m safe now" onPress={() => setConfirmingSafe(true)} fullWidth />
+              )}
+              <Button
+                label={'Call ' + emergencyNumber}
+                variant="ghost"
+                onPress={callEmergencyNumber}
+                fullWidth
+              />
+            </>
           )}
         </View>
       </SafeAreaView>

@@ -88,6 +88,14 @@ export class SOSService {
         return request;
     }
 
+    static async markSafe(reference: string): Promise<{ reference: string; status: string }> {
+        return ApiClient.post(
+            API_ENDPOINTS.SOS.SAFE(reference),
+            undefined,
+            { ...SOS_REQUEST_OPTIONS, retries: 0 },
+        );
+    }
+
     /**
      * What happened to an alert. reference is the incident_id (UUID) from createSOS.
      * Only the person who sent it (or staff) can read it; anyone else gets 404.
