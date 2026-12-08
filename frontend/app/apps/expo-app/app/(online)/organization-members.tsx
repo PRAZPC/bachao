@@ -3,16 +3,15 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
-  TouchableOpacity,
   StyleSheet,
   SafeAreaView,
   ScrollView,
   ActivityIndicator,
+  StatusBar,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Colors } from '../config/colors';
+import { AppBar, Button, Card, Field, StatusChip } from '../../components/ui';
+import { colors, spacing, typography } from '../config/theme';
 import { OrganizationsService } from '../services/api/organization.service';
 import type { MyOrganization } from '../services/api/organization.service';
 import {
@@ -37,6 +36,7 @@ export default function OrganizationMembersScreen() {
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [roleFor, setRoleFor] = useState<number | null>(null);
   const loadSeq = useRef(0);
+  const mutation = useRef(false);
 
   const load = useCallback(async (showSpinner: boolean) => {
     if (showSpinner) setGate('loading');
@@ -71,11 +71,12 @@ export default function OrganizationMembersScreen() {
   };
 
   const addMember = async () => {
-    if (busy || !org) return;
+    if (mutation.current || !org || !mayManage) return;
     if (!phoneLooksValid(phone)) {
       setNotice({ kind: 'error', text: 'Enter the phone number as 10 digits (+977 is optional).' });
       return;
     }
+    mutation.current = true;
     setBusy(true);
     setNotice(null);
     try {
@@ -86,12 +87,14 @@ export default function OrganizationMembersScreen() {
     } catch (e: any) {
       setNotice({ kind: 'error', text: describeMemberError(e, 'add') });
     } finally {
+      mutation.current = false;
       setBusy(false);
     }
   };
 
   const changeRole = async (userId: number, role: string) => {
-    if (busy || !org) return;
+    if (mutation.current || !org || !mayManage) return;
+    mutation.current = true;
     setBusy(true);
     setNotice(null);
     setConfirmId(null);
@@ -103,17 +106,19 @@ export default function OrganizationMembersScreen() {
     } catch (e: any) {
       setNotice({ kind: 'error', text: describeMemberError(e, 'role') });
     } finally {
+      mutation.current = false;
       setBusy(false);
     }
   };
 
   // Two taps remove a member: Alert.alert does nothing on web, so the second tap is the confirmation.
   const removeMember = async (userId: number) => {
-    if (busy || !org) return;
+    if (mutation.current || !org || !mayManage) return;
     if (confirmId !== userId) {
       setConfirmId(userId);
       return;
     }
+    mutation.current = true;
     setBusy(true);
     setNotice(null);
     setConfirmId(null);
@@ -124,6 +129,7 @@ export default function OrganizationMembersScreen() {
     } catch (e: any) {
       setNotice({ kind: 'error', text: describeMemberError(e, 'remove') });
     } finally {
+      mutation.current = false;
       setBusy(false);
     }
   };
@@ -133,105 +139,123 @@ export default function OrganizationMembersScreen() {
   const members = sortMembers(org?.members ?? []);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
-          <MaterialIcons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.title}>Organization members</Text>
-      </View>
-
-      {gate === 'loading' && <ActivityIndicator size="large" color={Colors.primary} style={styles.loader} />}
-
-      {gate === 'none' && <Text style={styles.plain}>This account does not belong to an organization.</Text>}
-
+    <SafeAreaView style={styles.screen}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <AppBar title="Organization members" onBack={goBack} />
+      {gate === 'loading' && <ActivityIndicator size="large" color={colors.text} style={styles.loader} />}
+      {gate === 'none' && (
+        <Text style={[styles.body, styles.loader]}>This account does not belong to an organization.</Text>
+      )}
       {gate === 'error' && (
-        <View style={styles.pad}>
-          <Text style={styles.plain}>Could not load your organization.</Text>
-          <TouchableOpacity onPress={() => load(true)} style={styles.button}>
-            <Text style={styles.buttonText}>Try again</Text>
-          </TouchableOpacity>
+        <View style={styles.content}>
+          <Text accessibilityRole="alert" style={styles.body}>Could not load your organization.</Text>
+          <Button label="Try again" onPress={() => load(true)} fullWidth />
         </View>
       )}
 
       {gate === 'ready' && org && (
-        <ScrollView contentContainerStyle={styles.pad} keyboardShouldPersistTaps="handled">
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{org.name}</Text>
-            <Text style={styles.muted}>
-              {org.organization_type} - {org.stage.replace(/_/g, ' ')}
-            </Text>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <View style={styles.stack}>
+            <Text accessibilityRole="header" style={styles.title}>{org.name}</Text>
+            <StatusChip
+              label={approved ? 'Approved' : org.stage.replace(/_/g, ' ')}
+              tone={approved ? 'ok' : 'neutral'}
+            />
           </View>
-
-          {!approved && (
-            <Text style={styles.plain}>Members can be managed once Bachao has approved the organization.</Text>
+          {!approved && <Text style={styles.body}>You can manage members after approval.</Text>}
+          {approved && !mayManage && (
+            <Text style={styles.body}>You can view members. A member with management permission can make changes.</Text>
           )}
-
-          {notice && (
-            <View style={notice.kind === 'ok' ? styles.noticeOk : styles.noticeError}>
-              <Text style={styles.noticeText}>{notice.text}</Text>
-            </View>
-          )}
+          {notice && <Text accessibilityRole="alert" style={styles.body}>{notice.text}</Text>}
 
           {mayManage && (
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>Add a member</Text>
-              <Text style={styles.muted}>The person must already have a Bachao account.</Text>
-              <TextInput
-                value={phone}
-                onChangeText={setPhone}
-                placeholder="Phone number"
-                keyboardType="phone-pad"
-                autoCorrect={false}
-                maxLength={20}
-                style={styles.input}
-              />
-              <View style={styles.row}>
-                <TouchableOpacity disabled={busy} onPress={addMember} style={styles.button}>
-                  <Text style={styles.buttonText}>Add member</Text>
-                </TouchableOpacity>
+            <Card>
+              <View style={styles.stack}>
+                <Text accessibilityRole="header" style={styles.title}>Add a member</Text>
+                <Text style={styles.body}>Use the phone number on their existing Bachao account.</Text>
+                <Field
+                  label="Phone number"
+                  value={phone}
+                  onChangeText={setPhone}
+                  keyboardType="phone-pad"
+                  autoCorrect={false}
+                  maxLength={20}
+                  editable={!busy}
+                />
+                <Button label="Add member" onPress={addMember} disabled={busy || !phone.trim()} fullWidth />
               </View>
-            </View>
+            </Card>
           )}
 
-          {approved && !mayManage && (
-            <Text style={styles.muted}>Only the owner, or a member with permission, can change this list.</Text>
+          {approved && (
+            <Text accessibilityRole="header" style={styles.title}>Members ({members.length})</Text>
           )}
+          {approved && members.length === 0 && <Text style={styles.body}>No members yet.</Text>}
 
-          {approved && <Text style={styles.sectionTitle}>Members ({members.length})</Text>}
-          {approved && members.length === 0 && <Text style={styles.plain}>No members yet.</Text>}
-          {members.map((m) => (
-            <View key={m.user_id} style={styles.card}>
-              <Text style={styles.cardTitle}>
-                {m.name || 'No name'} - {roleLabel(m.role)}
-              </Text>
-              <Text style={styles.muted}>{m.phone_number || 'No phone number'}</Text>
-              {roleChoices(org, m).length > 0 && (
-                <View style={[styles.row, { flexWrap: 'wrap', gap: 8 }]}>
-                  <TouchableOpacity
-                    disabled={busy}
-                    onPress={() => setRoleFor(roleFor === m.user_id ? null : m.user_id)}
-                    style={styles.buttonAlt}
-                  >
-                    <Text style={styles.buttonAltText}>{roleFor === m.user_id ? 'Cancel' : 'Change role'}</Text>
-                  </TouchableOpacity>
-                  {roleFor === m.user_id &&
-                    roleChoices(org, m).map((r) => (
-                      <TouchableOpacity key={r} disabled={busy} onPress={() => changeRole(m.user_id, r)} style={styles.button}>
-                        <Text style={styles.buttonText}>Make {r}</Text>
-                      </TouchableOpacity>
-                    ))}
+          {members.map((member) => {
+            const id = member.user_id;
+            const name = member.name || 'Unnamed member';
+            const roles = mayManage ? roleChoices(org, member) : [];
+            const removable = mayManage && canRemoveMember(org, member);
+            return (
+              <Card key={id}>
+                <View style={styles.stack}>
+                  <Text style={styles.title}>{name}</Text>
+                  <StatusChip label={roleLabel(member.role)} tone="neutral" />
+                  <Text style={styles.body}>{member.phone_number || 'No phone number'}</Text>
+
+                  {removable && confirmId === id ? (
+                    <>
+                      <Text style={styles.body}>Remove {name} from this organization?</Text>
+                      <Button label="Confirm removal" variant="danger" disabled={busy} onPress={() => removeMember(id)} fullWidth />
+                      <Button label="Keep member" variant="ghost" disabled={busy} onPress={() => setConfirmId(null)} fullWidth />
+                    </>
+                  ) : roleFor === id && roles.length > 0 ? (
+                    <>
+                      {roles.map((role) => (
+                        <Button
+                          key={role}
+                          label={'Make ' + roleLabel(role)}
+                          variant="secondary"
+                          disabled={busy}
+                          onPress={() => changeRole(id, role)}
+                          fullWidth
+                        />
+                      ))}
+                      <Button label="Cancel role change" variant="ghost" disabled={busy} onPress={() => setRoleFor(null)} fullWidth />
+                    </>
+                  ) : (
+                    <>
+                      {roles.length > 0 && (
+                        <Button
+                          label="Change role"
+                          variant="secondary"
+                          disabled={busy}
+                          onPress={() => {
+                            setConfirmId(null);
+                            setRoleFor(id);
+                          }}
+                          fullWidth
+                        />
+                      )}
+                      {removable && (
+                        <Button
+                          label="Remove member"
+                          variant="ghost"
+                          disabled={busy}
+                          onPress={() => {
+                            setRoleFor(null);
+                            setConfirmId(id);
+                          }}
+                          fullWidth
+                        />
+                      )}
+                    </>
+                  )}
                 </View>
-              )}
-              {canRemoveMember(org, m) && (
-                <View style={styles.row}>
-                  <TouchableOpacity disabled={busy} onPress={() => removeMember(m.user_id)} style={styles.buttonAlt}>
-                    <Text style={styles.buttonAltText}>{confirmId === m.user_id ? 'Tap again to remove' : 'Remove'}</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            </View>
-          ))}
+              </Card>
+            );
+          })}
         </ScrollView>
       )}
     </SafeAreaView>
@@ -239,24 +263,10 @@ export default function OrganizationMembersScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.backgroundLight },
-  header: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontFamily: 'PublicSans_700Bold', color: Colors.textPrimary },
-  loader: { marginTop: 40 },
-  pad: { padding: 16, gap: 12 },
-  plain: { fontSize: 14, color: Colors.textSecondary, padding: 16 },
-  muted: { fontSize: 13, color: Colors.textSecondary },
-  sectionTitle: { fontSize: 16, fontFamily: 'PublicSans_700Bold', color: Colors.textPrimary, marginTop: 8 },
-  card: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, gap: 8 },
-  cardTitle: { fontSize: 16, fontFamily: 'PublicSans_700Bold', color: Colors.textPrimary },
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
-  button: { backgroundColor: Colors.accentRed, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 18 },
-  buttonText: { color: Colors.white, fontSize: 14, fontFamily: 'PublicSans_600SemiBold' },
-  buttonAlt: { borderColor: Colors.accentRed, borderWidth: 1, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 18 },
-  buttonAltText: { color: Colors.accentRed, fontSize: 14, fontFamily: 'PublicSans_600SemiBold' },
-  input: { backgroundColor: Colors.white, borderColor: Colors.borderLight, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14 },
-  noticeOk: { backgroundColor: '#ECFDF5', borderColor: Colors.success, borderWidth: 1, borderRadius: 12, padding: 12 },
-  noticeError: { backgroundColor: '#FEF2F2', borderColor: Colors.accentRed, borderWidth: 1, borderRadius: 12, padding: 12 },
-  noticeText: { fontSize: 14, color: Colors.textPrimary },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  loader: { margin: spacing.lg },
+  content: { padding: spacing.lg, gap: spacing.md },
+  stack: { gap: spacing.sm },
+  title: { ...typography.title, color: colors.text },
+  body: { ...typography.body, color: colors.text2 },
 });
