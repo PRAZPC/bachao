@@ -51,10 +51,12 @@ export default function GuardianIncidentsScreen() {
   const [declined, setDeclined] = useState<number[]>([]);
   const [myAlert, setMyAlert] = useState<MyAlert | null>(null);
   const currentAlert = React.useRef<MyAlert | null>(null);
+  const safeIncident = React.useRef<number | null>(null);
   const refreshSequence = React.useRef(0);
   const needsAvailabilityRefresh = React.useRef(false);
 
   const updateMyAlert = useCallback((alert: MyAlert | null) => {
+    if (alert?.id !== currentAlert.current?.id) safeIncident.current = null;
     currentAlert.current = alert;
     setMyAlert(alert);
   }, []);
@@ -91,12 +93,14 @@ export default function GuardianIncidentsScreen() {
       const mine = await GuardiansService.getMyAlert();
       if (stillCurrent()) {
         const next = toMyAlert(mine);
-        if (currentAlert.current && !next) {
+        if (currentAlert.current && currentAlert.current.id !== next?.id) {
           needsAvailabilityRefresh.current = true;
           setMapFor(null);
           setNotice({
             kind: 'ok',
-            text: 'This alert is no longer assigned to you. You can review other open alerts.',
+            text: safeIncident.current === currentAlert.current.id
+              ? 'The reporter marked themselves safe. Your response to that alert has ended.'
+              : 'This alert is no longer assigned to you.',
           });
         }
         updateMyAlert(next);
@@ -147,7 +151,10 @@ export default function GuardianIncidentsScreen() {
     return connectGuardianAlerts({
       url: `${API_CONFIG.WS_URL}/ws/guardians`,
       getToken: () => ApiClient.getToken(),
-      onEvent: () => {
+      onEvent: (_event, safeIncidentId) => {
+        if (safeIncidentId !== undefined && currentAlert.current?.id === safeIncidentId) {
+          safeIncident.current = safeIncidentId;
+        }
         void refresh();
       },
       onState: setLive,

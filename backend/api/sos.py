@@ -224,4 +224,12 @@ def mark_sos_safe(
             "changed_by": {"user_id": current_user.id},
         })
 
+    if changed and incident.assigned_guardian is not None:
+        publish(guardian_ws, {
+            "event": "ASSIGNMENT_CLOSED",
+            "incident_id": incident.id,
+            "reason": "reporter_safe",
+            "guardian_user_id": incident.assigned_guardian.user_id,
+        })
+
     return {"reference": incident.external_id, "status": status}

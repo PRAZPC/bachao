@@ -38,6 +38,13 @@ class GuardianConnectionManager:
     async def broadcast(self, message: dict):
         dead = []
         targets = list(self.active_connections)
+        if isinstance(message, dict) and message.get("event") == "ASSIGNMENT_CLOSED":
+            user_id = message.get("guardian_user_id")
+            targets = [
+                ws for ws in targets
+                if isinstance(user_id, int)
+                and self.identity.get(ws, (None, False))[0] == user_id
+            ]
         if isinstance(message, dict) and message.get("event") in TARGETED_EVENTS:
             listed = message.get("guardians")
             near = set()
