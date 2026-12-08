@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { AppBar, Button, Card, StatusChip } from '../../components/ui';
+import SosSendControl from '../../components/SosSendControl';
 import { colors, fonts, spacing, typography } from '../config/theme';
 import { setStringAsync } from 'expo-clipboard';
 import { 
@@ -91,7 +92,6 @@ const SOSPreviewScreen = () => {
     typeof params.subtype === 'string' ? params.subtype : '',
   );
   const [choosingDetails, setChoosingDetails] = useState(false);
-  const [countdown, setCountdown] = useState(5);
   const [currentLocation, setCurrentLocation] = useState<CachedLocation | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [smsMessage, setSmsMessage] = useState('');
@@ -238,16 +238,6 @@ const SOSPreviewScreen = () => {
     }
     setChoosingDetails(false);
   };
-
-  // Countdown timer
-  useEffect(() => {
-    if (countdown > 0) {
-      const timer = setTimeout(() => {
-        setCountdown(countdown - 1);
-      }, 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [countdown]);
 
   const sendViaSms = () => {
     if (!smsMessage || !currentLocation) {
@@ -586,7 +576,17 @@ const SOSPreviewScreen = () => {
   const failure = sendStatus.kind === 'failed' ? sendStatus.failure : null;
   const sending = checkingDelivery || sendStatus.kind === 'sending';
   const readyToSend = !isLoading && !!smsMessage && !sending;
-  const sendLabel = canReachInternet ? 'Send SOS' : 'Continue to SMS';
+  const onlineControl = readyToSend && !choosingDetails ? (
+    <SosSendControl
+      key={JSON.stringify([emergencyTypeId, subTypeId, smsMessage])}
+      onSend={() => runSendAttempt(!!failure)}
+    />
+  ) : (
+    <Button
+      label={sending ? 'Submitting SOS…' : 'Hold to send SOS'}
+      variant="danger" disabled onPress={() => {}} fullWidth
+    />
+  );
 
   return (
     <SafeAreaView style={smsStyles.screen}>
@@ -661,7 +661,7 @@ const SOSPreviewScreen = () => {
       <View style={smsStyles.actions}>
         {failure ? (
           <>
-            <Button label="Try again" onPress={() => runSendAttempt(true)} disabled={!readyToSend} fullWidth />
+            {canReachInternet && onlineControl}
             <Button label="Send by SMS" variant="secondary" onPress={sendViaSms} disabled={!readyToSend} fullWidth />
           </>
         ) : (
@@ -669,18 +669,9 @@ const SOSPreviewScreen = () => {
             <Text style={smsStyles.body}>
               {canReachInternet ? 'Delivery: in-app alert' : 'Delivery: send from Messages'}
             </Text>
-            <Button
-              label={
-                sendStatus.kind === 'sending' ? 'Sending...' :
-                checkingDelivery ? 'Checking connection...' :
-                countdown > 0 ? 'Review details (' + countdown + ')' :
-                sendLabel
-              }
-              variant="danger"
-              onPress={() => runSendAttempt()}
-              disabled={!readyToSend || countdown > 0}
-              fullWidth
-            />
+            {canReachInternet ? onlineControl : (
+              <Button label="Continue to SMS" onPress={sendViaSms} disabled={!readyToSend} fullWidth />
+            )}
           </>
         )}
         {locationUnavailable && (
