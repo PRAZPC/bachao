@@ -3,17 +3,17 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
-  TouchableOpacity,
   StyleSheet,
   SafeAreaView,
   ScrollView,
   ActivityIndicator,
+  AppState,
+  StatusBar,
   Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Colors } from '../config/colors';
+import { AppBar, Button, Card, Field, StatusChip } from '../../components/ui';
+import { colors, spacing, typography } from '../config/theme';
 import { GuardiansService } from '../services/api/guardians.service';
 import type { ActiveIncident, GuardianProfile } from '../services/api/types';
 import { LocationService } from '../services/locationService';
@@ -50,6 +50,14 @@ export default function GuardianIncidentsScreen() {
   const [listFailed, setListFailed] = useState(false);
   const [declined, setDeclined] = useState<number[]>([]);
   const [myAlert, setMyAlert] = useState<MyAlert | null>(null);
+  const currentAlert = React.useRef<MyAlert | null>(null);
+  const refreshSequence = React.useRef(0);
+  const needsAvailabilityRefresh = React.useRef(false);
+
+  const updateMyAlert = useCallback((alert: MyAlert | null) => {
+    currentAlert.current = alert;
+    setMyAlert(alert);
+  }, []);
   const [arrivalText, setArrivalText] = useState('10');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
@@ -75,25 +83,62 @@ export default function GuardianIncidentsScreen() {
 
   const approved = gate === 'guardian' && !!profile?.is_approved;
   const refresh = useCallback(async () => {
-      const stillCurrent = actions.snapshot();
-      try {
-        const mine = await GuardiansService.getMyAlert();
-        if (stillCurrent()) setMyAlert(toMyAlert(mine));
-      } catch {
-        // keep what is on screen; the next check tries again
+    const sequence = ++refreshSequence.current;
+    const actionStillCurrent = actions.snapshot();
+    const stillCurrent = () => sequence === refreshSequence.current && actionStillCurrent();
+
+    try {
+      const mine = await GuardiansService.getMyAlert();
+      if (stillCurrent()) {
+        const next = toMyAlert(mine);
+        if (currentAlert.current && !next) {
+          needsAvailabilityRefresh.current = true;
+          setMapFor(null);
+          setNotice({
+            kind: 'ok',
+            text: 'This alert is no longer assigned to you. You can review other open alerts.',
+          });
+        }
+        updateMyAlert(next);
       }
+    } catch {
+      // Keep the active response visible until a successful check confirms a change.
+    }
+
+    if (stillCurrent() && needsAvailabilityRefresh.current) {
       try {
-        const list = await GuardiansService.getActiveIncidents();
-        if (stillCurrent()) setIncidents(Array.isArray(list) ? list : []);
+        const freshProfile = await GuardiansService.getMyProfile();
+        if (stillCurrent()) {
+          needsAvailabilityRefresh.current = false;
+          setProfile(freshProfile);
+        }
+      } catch {
+        // Retry availability on the next refresh.
+      }
+    }
+
+    try {
+      const list = await GuardiansService.getActiveIncidents();
+      if (stillCurrent()) {
+        setIncidents(Array.isArray(list) ? list : []);
         setListFailed(false);
-      } catch {
-        setListFailed(true);
       }
-  }, [actions]);
+    } catch {
+      if (stillCurrent()) setListFailed(true);
+    }
+  }, [actions, updateMyAlert]);
 
   useEffect(() => {
     if (!approved) return undefined;
-    return startRepeating(refresh);
+    const stopRepeating = startRepeating(refresh);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refresh();
+    });
+    return () => {
+      refreshSequence.current += 1;
+      subscription.remove();
+      stopRepeating();
+    };
   }, [approved, refresh]);
 
   // Live: any server event on /ws/guardians (new alert, escalation, a response) reloads the lists now.
@@ -185,7 +230,7 @@ export default function GuardianIncidentsScreen() {
     try {
       await GuardiansService.respond(incident.id, type, eta);
       if (type === 'ACCEPTED') {
-        setMyAlert({ id: incident.id, type: incident.type, latitude: incident.latitude, longitude: incident.longitude, stage: 'ACCEPTED' });
+        updateMyAlert({ id: incident.id, type: incident.type, latitude: incident.latitude, longitude: incident.longitude, stage: 'ACCEPTED' });
         setIncidents((prev) => prev.filter((i) => i.id !== incident.id));
         setProfile((p) => (p ? { ...p, is_available: false } : p));
         setNotice({ kind: 'ok', text: 'You took this alert. Go to the location and mark when you arrive.' });
@@ -212,199 +257,199 @@ export default function GuardianIncidentsScreen() {
     try {
       await GuardiansService.respond(myAlert.id, type);
       if (type === 'ARRIVED') {
-        setMyAlert({ ...myAlert, stage: 'ARRIVED' });
+        updateMyAlert({ ...myAlert, stage: 'ARRIVED' });
         setNotice({ kind: 'ok', text: 'Arrival recorded.' });
       } else {
-        setMyAlert(null);
+        updateMyAlert(null);
         setProfile((p) => (p ? { ...p, is_available: true } : p));
         setNotice({ kind: 'ok', text: 'Alert completed. You are available again.' });
       }
     } catch (e: any) {
-      if (e?.statusCode === 409 || e?.statusCode === 404) setMyAlert(null);
       setNotice({ kind: 'error', text: describeRespondError(e) });
     } finally {
       actions.end();
       setBusy(false);
+      void refresh();
     }
   };
 
   const visible = sortIncidents(incidents.filter((i) => !declined.includes(i.id)), myPos);
   const now = Date.now();
 
+  const openNavigation = (alert: MyAlert) => {
+    const url = navigationUrl(alert.latitude, alert.longitude);
+    if (!url) {
+      setNotice({ kind: 'error', text: 'This alert has no usable position to navigate to.' });
+      return;
+    }
+    Linking.openURL(url).catch(() => setNotice({ kind: 'error', text: 'Could not open a maps app.' }));
+  };
+
+  const reviewAlert = (id: number) => {
+    setArrivalText('10');
+    setMapFor(id);
+  };
+
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
-          <MaterialIcons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.title}>Guardian alerts</Text>
-      </View>
+    <SafeAreaView style={styles.screen}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <AppBar title="Guardian alerts" onBack={goBack} />
 
-      {gate === 'loading' && <ActivityIndicator size="large" color={Colors.primary} style={styles.loader} />}
-
+      {gate === 'loading' && <ActivityIndicator size="large" color={colors.text} style={styles.loader} />}
       {gate === 'not_guardian' && (
-        <Text style={styles.plain}>This account has no guardian profile, so there are no alerts to answer.</Text>
+        <Text style={[styles.body, styles.loader]}>
+          This account has no guardian profile, so there are no alerts to answer.
+        </Text>
       )}
-
       {gate === 'error' && (
-        <View style={styles.pad}>
-          <Text style={styles.plain}>Could not load your guardian profile.</Text>
-          <TouchableOpacity onPress={loadProfile} style={styles.button}>
-            <Text style={styles.buttonText}>Try again</Text>
-          </TouchableOpacity>
+        <View style={styles.content}>
+          <Text accessibilityRole="alert" style={styles.body}>Could not load your guardian profile.</Text>
+          <Button label="Try again" onPress={loadProfile} fullWidth />
         </View>
       )}
 
       {gate === 'guardian' && profile && (
-        <ScrollView contentContainerStyle={styles.pad}>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{profile.certificate_type}</Text>
-            <Text style={styles.muted}>
-              {profile.is_approved ? 'Approved guardian' : 'Waiting for admin approval'} - {profile.total_responses} taken,{' '}
-              {profile.successful_responses} completed
-            </Text>
-            {profile.is_approved && (
-              <View style={styles.row}>
-                <TouchableOpacity
-                  disabled={busy}
-                  onPress={() => changeAvailability(!profile.is_available)}
-                  style={profile.is_available ? styles.buttonAlt : styles.button}
-                >
-                  <Text style={profile.is_available ? styles.buttonAltText : styles.buttonText}>
-                    {profile.is_available ? 'Go unavailable' : 'Go available'}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity disabled={busy} onPress={onShareLocation} style={styles.buttonAlt}>
-                  <Text style={styles.buttonAltText}>Share my location</Text>
-                </TouchableOpacity>
-              </View>
+        <>
+          <ScrollView
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+          >
+            {notice && (
+              <Card>
+                <View style={styles.stack}>
+                  <StatusChip
+                    label={notice.kind === 'error' ? 'Action needed' : 'Update'}
+                    tone={notice.kind === 'error' ? 'danger' : 'ok'}
+                  />
+                  <Text accessibilityRole="alert" style={styles.body}>{notice.text}</Text>
+                </View>
+              </Card>
             )}
-          </View>
 
-          {!profile.is_approved && (
-            <Text style={styles.plain}>You cannot take alerts until an admin approves your guardian application.</Text>
-          )}
+            {myAlert ? (
+              <Card>
+                <View style={styles.stack}>
+                  <StatusChip label={myAlert.stage === 'ACCEPTED' ? 'On the way' : 'Arrived'} tone="info" />
+                  <Text accessibilityRole="header" style={styles.title}>{myAlert.type}</Text>
+                  <IncidentMap
+                    pins={incidentPins(myAlert.latitude, myAlert.longitude, myAlert.type, myPos)}
+                    route={myAlertRoute(myAlert)}
+                  />
+                  {!!myAlertRouteText(myAlert) && <Text style={styles.body}>{myAlertRouteText(myAlert)}</Text>}
+                  <Button label="Open directions" variant="secondary" onPress={() => openNavigation(myAlert)} fullWidth />
+                </View>
+              </Card>
+            ) : (
+              <Card>
+                <View style={styles.stack}>
+                  <StatusChip
+                    label={!approved ? 'Awaiting approval' : profile.is_available ? 'Available' : 'Unavailable'}
+                    tone={!approved ? 'warn' : profile.is_available ? 'ok' : 'neutral'}
+                  />
+                  <Text accessibilityRole="header" style={styles.title}>{profile.certificate_type}</Text>
+                  <Text style={styles.body}>
+                    {profile.total_responses} taken · {profile.successful_responses} completed
+                  </Text>
+                  {approved ? (
+                    <>
+                      <Button
+                        label={profile.is_available ? 'Go unavailable' : 'Go available'}
+                        variant={profile.is_available ? 'secondary' : 'primary'}
+                        disabled={busy}
+                        onPress={() => changeAvailability(!profile.is_available)}
+                        fullWidth
+                      />
+                      <Button label="Share my location" variant="ghost" disabled={busy} onPress={onShareLocation} fullWidth />
+                    </>
+                  ) : (
+                    <Text style={styles.body}>You can respond once an admin approves your guardian application.</Text>
+                  )}
+                </View>
+              </Card>
+            )}
 
-          {notice && (
-            <View style={notice.kind === 'ok' ? styles.noticeOk : styles.noticeError}>
-              <Text style={styles.noticeText}>{notice.text}</Text>
-            </View>
-          )}
-
-          {myAlert && (
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>Your alert: {myAlert.type}</Text>
-              <Text style={styles.muted}>
-                {myAlert.stage === 'ACCEPTED' ? 'On your way.' : 'You have arrived.'}
-              </Text>
-              <IncidentMap pins={incidentPins(myAlert.latitude, myAlert.longitude, myAlert.type, myPos)} route={myAlertRoute(myAlert)} />
-              {myAlertRouteText(myAlert) !== '' && <Text style={styles.muted}>{myAlertRouteText(myAlert)}</Text>}
-              <View style={styles.row}>
-                {myAlert.stage === 'ACCEPTED' && (
-                  <TouchableOpacity disabled={busy} onPress={() => progress('ARRIVED')} style={styles.button}>
-                    <Text style={styles.buttonText}>I have arrived</Text>
-                  </TouchableOpacity>
+            {approved && !myAlert && (
+              <>
+                <Text accessibilityRole="header" style={styles.title}>Open alerts</Text>
+                <Text style={styles.body}>
+                  {live === 'live' ? 'Live updates on' : 'Checking for alerts every 10 seconds'}
+                </Text>
+                {listFailed && (
+                  <Text accessibilityRole="alert" style={styles.body}>
+                    Couldn’t refresh alerts. Showing the last available list.
+                  </Text>
                 )}
-                <TouchableOpacity
-                  onPress={() => {
-                    const url = navigationUrl(myAlert.latitude, myAlert.longitude);
-                    if (!url) {
-                      setNotice({ kind: 'error', text: 'This alert has no usable position to navigate to.' });
-                      return;
-                    }
-                    Linking.openURL(url).catch(() => setNotice({ kind: 'error', text: 'Could not open a maps app.' }));
-                  }}
-                  style={styles.buttonAlt}
-                >
-                  <Text style={styles.buttonAltText}>Navigate</Text>
-                </TouchableOpacity>
-                <TouchableOpacity disabled={busy} onPress={() => progress('COMPLETED')} style={styles.buttonAlt}>
-                  <Text style={styles.buttonAltText}>Completed</Text>
-                </TouchableOpacity>
-              </View>
+                {!listFailed && visible.length === 0 && (
+                  <Text style={styles.body}>No open alerts right now.</Text>
+                )}
+                {visible.map((incident) => {
+                  const ago = minutesAgo(incident.created_at, now);
+                  const distance = myPos
+                    ? distanceKm(myPos.lat, myPos.lng, incident.latitude, incident.longitude)
+                    : null;
+                  const details = [
+                    ago === null ? '' : String(ago) + ' min ago',
+                    distance === null ? '' : 'About ' + distance.toFixed(1) + ' km away',
+                    incident.creator ? 'Reported by ' + incident.creator : '',
+                  ].filter(Boolean).join(' · ');
+                  const reviewing = mapFor === incident.id;
+
+                  return (
+                    <Card key={incident.id}>
+                      <View style={styles.stack}>
+                        <Text style={styles.title}>{incident.type}</Text>
+                        {!!details && <Text style={styles.body}>{details}</Text>}
+                        {reviewing ? (
+                          <>
+                            <IncidentMap pins={incidentPins(incident.latitude, incident.longitude, incident.type, myPos)} />
+                            <Field
+                              label="Arrival estimate in minutes"
+                              value={arrivalText}
+                              onChangeText={setArrivalText}
+                              keyboardType="number-pad"
+                              maxLength={4}
+                              editable={!busy}
+                            />
+                            <Button label="Accept alert" disabled={busy} onPress={() => respond(incident, 'ACCEPTED')} fullWidth />
+                            <Button label="Decline alert" variant="secondary" disabled={busy} onPress={() => respond(incident, 'DECLINED')} fullWidth />
+                            <Button label="Close details" variant="ghost" disabled={busy} onPress={() => setMapFor(null)} fullWidth />
+                          </>
+                        ) : (
+                          <Button label="Review alert" variant="secondary" disabled={busy} onPress={() => reviewAlert(incident.id)} fullWidth />
+                        )}
+                      </View>
+                    </Card>
+                  );
+                })}
+              </>
+            )}
+          </ScrollView>
+          {myAlert && (
+            <View style={styles.footer}>
+              {myAlert.stage === 'ACCEPTED' ? (
+                <Button label="I have arrived" disabled={busy} onPress={() => progress('ARRIVED')} fullWidth />
+              ) : (
+                <Button label="Complete response" disabled={busy} onPress={() => progress('COMPLETED')} fullWidth />
+              )}
             </View>
           )}
-
-          {profile.is_approved && (
-            <>
-              <Text style={styles.sectionTitle}>Open alerts</Text>
-              <View style={styles.row}>
-                <Text style={styles.muted}>Arrival estimate (minutes):</Text>
-                <TextInput
-                  value={arrivalText}
-                  onChangeText={setArrivalText}
-                  keyboardType="number-pad"
-                  style={styles.input}
-                  maxLength={4}
-                />
-              </View>
-              <Text style={styles.muted}>{live === 'live' ? 'Live updates on.' : 'Live updates off, checking every 10 seconds.'}</Text>
-              {listFailed && <Text style={styles.muted}>Could not refresh the list. Showing the last one.</Text>}
-              {visible.length === 0 && <Text style={styles.plain}>No open alerts right now. The list refreshes every 10 seconds.</Text>}
-              {visible.map((incident) => {
-                const ago = minutesAgo(incident.created_at, now);
-                const dist = myPos
-                  ? distanceKm(myPos.lat, myPos.lng, incident.latitude, incident.longitude)
-                  : null;
-                return (
-                  <View key={incident.id} style={styles.card}>
-                    <Text style={styles.cardTitle}>{incident.type}</Text>
-                    <Text style={styles.muted}>
-                      {ago === null ? '' : `${ago} min ago`}
-                      {dist === null ? '' : ` - about ${dist.toFixed(1)} km from you`}
-                      {incident.creator ? ` - reported by ${incident.creator}` : ''}
-                    </Text>
-                    <View style={styles.row}>
-                      <TouchableOpacity
-                        disabled={busy || !!myAlert}
-                        onPress={() => respond(incident, 'ACCEPTED')}
-                        style={myAlert ? styles.buttonDisabled : styles.button}
-                      >
-                        <Text style={styles.buttonText}>Accept</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity disabled={busy} onPress={() => respond(incident, 'DECLINED')} style={styles.buttonAlt}>
-                        <Text style={styles.buttonAltText}>Decline</Text>
-                      </TouchableOpacity>
-                    </View>
-                    {myAlert && <Text style={styles.muted}>Finish your current alert first.</Text>}
-                    <TouchableOpacity onPress={() => setMapFor(mapFor === incident.id ? null : incident.id)}>
-                      <Text style={styles.linkText}>{mapFor === incident.id ? 'Hide map' : 'Show on map'}</Text>
-                    </TouchableOpacity>
-                    {mapFor === incident.id && (
-                      <IncidentMap pins={incidentPins(incident.latitude, incident.longitude, incident.type, myPos)} />
-                    )}
-                  </View>
-                );
-              })}
-            </>
-          )}
-        </ScrollView>
+        </>
       )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.backgroundLight },
-  header: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontFamily: 'PublicSans_700Bold', color: Colors.textPrimary },
-  loader: { marginTop: 40 },
-  pad: { padding: 16, gap: 12 },
-  plain: { fontSize: 14, color: Colors.textSecondary, padding: 16 },
-  muted: { fontSize: 13, color: Colors.textSecondary },
-  sectionTitle: { fontSize: 16, fontFamily: 'PublicSans_700Bold', color: Colors.textPrimary, marginTop: 8 },
-  card: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, gap: 8 },
-  cardTitle: { fontSize: 16, fontFamily: 'PublicSans_700Bold', color: Colors.textPrimary },
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
-  button: { backgroundColor: Colors.accentRed, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 18 },
-  buttonDisabled: { backgroundColor: Colors.textTertiaryAlt, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 18 },
-  buttonText: { color: Colors.white, fontSize: 14, fontFamily: 'PublicSans_600SemiBold' },
-  buttonAlt: { borderColor: Colors.accentRed, borderWidth: 1, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 18 },
-  buttonAltText: { color: Colors.accentRed, fontSize: 14, fontFamily: 'PublicSans_600SemiBold' },
-  input: { backgroundColor: Colors.white, borderColor: Colors.borderLight, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, width: 70, fontSize: 14 },
-  noticeOk: { backgroundColor: '#ECFDF5', borderColor: Colors.success, borderWidth: 1, borderRadius: 12, padding: 12 },
-  noticeError: { backgroundColor: '#FEF2F2', borderColor: Colors.accentRed, borderWidth: 1, borderRadius: 12, padding: 12 },
-  noticeText: { fontSize: 14, color: Colors.textPrimary },
-  linkText: { fontSize: 13, color: Colors.accentRed, fontFamily: 'PublicSans_600SemiBold' },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  loader: { margin: spacing.lg },
+  content: { padding: spacing.lg, gap: spacing.md },
+  stack: { gap: spacing.sm },
+  title: { ...typography.title, color: colors.text },
+  body: { ...typography.body, color: colors.text2 },
+  footer: {
+    padding: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
+    backgroundColor: colors.surface1,
+  },
 });
