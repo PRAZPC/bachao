@@ -198,3 +198,30 @@ def get_sos_status(
         "severity_level": severity_fields(incident)["severity_level"],
         "guardian": _guardian_summary(incident, db, share_position=is_creator),
     }
+
+
+@router.post("/{external_id}/safe")
+def mark_sos_safe(
+    external_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Close an app SOS when the reporter confirms they are safe."""
+    incident, changed = IncidentService.close_reporter_sos(external_id, current_user.id, db)
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+
+    status = incident.status.value
+    if changed:
+        publish(incident_ws, {
+            "event": "INCIDENT_STATUS_CHANGED",
+            "incident": {
+                "id": incident.id,
+                "external_id": incident.external_id,
+                "type": incident.type.value,
+                "status": status,
+            },
+            "changed_by": {"user_id": current_user.id},
+        })
+
+    return {"reference": incident.external_id, "status": status}

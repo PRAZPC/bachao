@@ -74,6 +74,54 @@ class IncidentService:
         return db.query(Incident).filter(Incident.external_id == external_id).first()
     
     @staticmethod
+    def close_reporter_sos(
+        external_id: str, reporter_id: int, db: Session
+    ) -> tuple[Optional[Incident], bool]:
+        """Resolve the reporter's app SOS and release its guardian in one transaction."""
+        incident = (
+            db.query(Incident)
+            .filter(
+                Incident.external_id == external_id,
+                Incident.creator_id == reporter_id,
+                Incident.source == "APP",
+            )
+            .with_for_update()
+            .first()
+        )
+        if incident is None:
+            return None, False
+        if incident.status not in (IncidentStatus.ACTIVE, IncidentStatus.IN_PROGRESS):
+            return incident, False
+
+        guardian = None
+        if incident.assigned_guardian_id is not None:
+            guardian = (
+                db.query(Guardian)
+                .filter(Guardian.id == incident.assigned_guardian_id)
+                .with_for_update()
+                .first()
+            )
+
+        incident.status = IncidentStatus.RESOLVED
+        incident.resolved_at = datetime.utcnow()
+        if guardian is not None:
+            other_response = (
+                db.query(Incident.id)
+                .filter(
+                    Incident.id != incident.id,
+                    Incident.assigned_guardian_id == guardian.id,
+                    Incident.status == IncidentStatus.IN_PROGRESS,
+                )
+                .first()
+            )
+            if other_response is None:
+                guardian.is_available = True
+
+        db.commit()
+        db.refresh(incident)
+        return incident, True
+
+    @staticmethod
     def get_all_incidents(db: Session, limit: int = 100) -> List[Incident]:
         """Get all incidents ordered by creation time"""
         return db.query(Incident).order_by(desc(Incident.created_at)).limit(limit).all()
@@ -161,10 +209,10 @@ class GuardianResponseService:
         if notes is not None and len(notes) > GuardianResponseService.MAX_NOTES_LENGTH:
             raise GuardianResponseError("notes are too long (at most 1000 characters)", 400)
 
-        incident = db.query(Incident).filter(Incident.id == incident_id).first()
+        incident = db.query(Incident).filter(Incident.id == incident_id).with_for_update().first()
         if incident is None:
             raise GuardianResponseError("Incident not found", 404)
-        guardian = db.query(Guardian).filter(Guardian.id == guardian_id).first()
+        guardian = db.query(Guardian).filter(Guardian.id == guardian_id).with_for_update().first()
         if guardian is None:
             raise GuardianResponseError("Guardian not found", 404)
 
