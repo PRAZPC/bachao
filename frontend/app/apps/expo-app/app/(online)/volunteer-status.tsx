@@ -1,9 +1,9 @@
 // Volunteer application status: the stage, and the reason if staff rejected it.
 import React, { useCallback, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, SafeAreaView, ScrollView, ActivityIndicator, StatusBar } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Colors } from '../config/colors';
+import { AppBar, Button, Card, StatusChip } from '../../components/ui';
+import { colors, spacing, typography } from '../config/theme';
 import { VolunteersService } from '../services/api/volunteer.service';
 import type { MyVolunteerApplication } from '../services/api/volunteer.service';
 import { formatDateTime } from '../services/organizationStatus';
@@ -51,56 +51,66 @@ export default function VolunteerStatusScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
-          <MaterialIcons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.title}>Volunteer status</Text>
-      </View>
+    <SafeAreaView style={styles.screen}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <AppBar title="Volunteer application" onBack={goBack} />
 
-      {gate === 'loading' && <ActivityIndicator size="large" color={Colors.primary} style={styles.loader} />}
-
-      {gate === 'none' && <Text style={[styles.plain, styles.pad]}>You have not applied to be a volunteer.</Text>}
-
+      {gate === 'loading' && <ActivityIndicator size="large" color={colors.text} style={styles.loader} />}
+      {gate === 'none' && (
+        <Text style={[styles.body, styles.loader]}>You have not applied to be a volunteer.</Text>
+      )}
       {gate === 'error' && (
-        <View style={styles.pad}>
-          <Text style={styles.plain}>Could not load your application.</Text>
-          <TouchableOpacity onPress={retry} style={styles.button}>
-            <Text style={styles.buttonText}>Try again</Text>
-          </TouchableOpacity>
+        <View style={styles.content}>
+          <Text accessibilityRole="alert" style={styles.body}>Could not load your application.</Text>
+          <Button label="Try again" onPress={retry} fullWidth />
         </View>
       )}
 
       {gate === 'ready' && application && (
-        <ScrollView contentContainerStyle={styles.pad}>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{application.specialization}</Text>
-            <Text style={styles.muted}>License {application.license_number}</Text>
-            {!!formatDateTime(application.created_at) && (
-              <Text style={styles.muted}>Applied on {formatDateTime(application.created_at).slice(0, 10)}</Text>
-            )}
-          </View>
-
-          <Text style={styles.message}>{stageMessage(application.stage)}</Text>
-
-          {stageSteps(application.stage).map((s) => (
-            <View key={s.key} style={styles.step}>
-              <MaterialIcons
-                name={s.reached ? 'check-circle' : 'radio-button-unchecked'}
-                size={22}
-                color={s.reached ? Colors.success : Colors.neutral[400]}
+        <ScrollView contentContainerStyle={styles.content}>
+          <Card>
+            <View style={styles.stack}>
+              <StatusChip
+                label={application.stage.replace(/_/g, ' ')}
+                tone={application.rejection_reason ? 'warn' : 'info'}
               />
-              <Text style={s.reached ? styles.plain : styles.muted}>{s.label}</Text>
+              <Text accessibilityRole="header" style={styles.title}>
+                {application.specialization || 'Volunteer application'}
+              </Text>
+              <Text style={styles.body}>{stageMessage(application.stage)}</Text>
             </View>
-          ))}
+          </Card>
 
           {!!application.rejection_reason && (
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>Reason for rejection</Text>
-              <Text style={styles.plain}>{application.rejection_reason}</Text>
-            </View>
+            <Card>
+              <View style={styles.stack}>
+                <Text accessibilityRole="header" style={styles.title}>Reason for rejection</Text>
+                <Text style={styles.body}>{application.rejection_reason}</Text>
+              </View>
+            </Card>
           )}
+
+          <Card>
+            <View style={styles.stack}>
+              <Text accessibilityRole="header" style={styles.title}>Application progress</Text>
+              {stageSteps(application.stage).map((step) => (
+                <View key={step.key} style={styles.progressRow}>
+                  <Text style={styles.stepLabel}>{step.label}</Text>
+                  <StatusChip label={step.reached ? 'Reached' : 'Pending'} tone={step.reached ? 'ok' : 'neutral'} />
+                </View>
+              ))}
+            </View>
+          </Card>
+
+          <Card>
+            <View style={styles.stack}>
+              <Text accessibilityRole="header" style={styles.title}>Application details</Text>
+              <Text selectable style={styles.body}>License {application.license_number || 'not provided'}</Text>
+              {!!formatDateTime(application.created_at) && (
+                <Text style={styles.body}>Applied on {formatDateTime(application.created_at).slice(0, 10)}</Text>
+              )}
+            </View>
+          </Card>
         </ScrollView>
       )}
     </SafeAreaView>
@@ -108,18 +118,12 @@ export default function VolunteerStatusScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.backgroundLight },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
-  backButton: { padding: 4 },
-  title: { fontSize: 20, fontWeight: '700', color: Colors.textPrimary },
-  loader: { marginTop: 40 },
-  pad: { padding: 16, gap: 12 },
-  card: { backgroundColor: Colors.white, borderRadius: 12, padding: 14, gap: 4 },
-  cardTitle: { fontSize: 16, fontWeight: '600', color: Colors.textPrimary },
-  message: { fontSize: 15, fontWeight: '600', color: Colors.textPrimary },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  plain: { fontSize: 14, color: Colors.textPrimary },
-  muted: { fontSize: 14, color: Colors.textTertiary },
-  button: { alignSelf: 'flex-start', backgroundColor: Colors.primary, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
-  buttonText: { color: Colors.white, fontWeight: '600' },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  loader: { margin: spacing.lg },
+  content: { padding: spacing.lg, gap: spacing.md },
+  stack: { gap: spacing.sm },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  title: { ...typography.title, color: colors.text },
+  body: { ...typography.body, color: colors.text2 },
+  stepLabel: { ...typography.body, color: colors.text, flex: 1 },
 });

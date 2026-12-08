@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
   StyleSheet,
   SafeAreaView,
   ScrollView,
@@ -12,15 +11,14 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from 'react-native-responsive-screen';
-import { Colors } from '../config/colors';
+import { UserRound } from 'lucide-react-native';
+import { AppBar, Button, Card, Row, StatusChip } from '../../components/ui';
+import { colors, radius, spacing, typography } from '../config/theme';
 import Session from '../services/session';
 import { UserService } from '../services/api/user.service';
 import { GuardiansService } from '../services/api/guardians.service';
+import { OrganizationsService } from '../services/api/organization.service';
+import { VolunteersService } from '../services/api/volunteer.service';
 import { ApiClientError } from '../services/api/client';
 import {
   textOrNotProvided,
@@ -33,17 +31,14 @@ import type { PhotoKind } from '../services/profile-photo';
 
 const USER_PROFILE_KEY = ['profile', 'user'] as const;
 const GUARDIAN_PROFILE_KEY = ['profile', 'guardian'] as const;
+const ORGANIZATION_PROFILE_KEY = ['profile', 'organization'] as const;
+const VOLUNTEER_PROFILE_KEY = ['profile', 'volunteer'] as const;
 
-type IconName = React.ComponentProps<typeof MaterialIcons>['name'];
-
-function InfoRow({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+function AccountDetail({ label, value }: { label: string; value: string }) {
   return (
-    <View style={styles.infoRow}>
-      <MaterialIcons name={icon} size={wp('5%')} color={Colors.textPrimary} />
-      <View style={styles.infoTextContainer}>
-        <Text style={styles.infoLabel}>{label}</Text>
-        <Text style={styles.infoValue}>{value}</Text>
-      </View>
+    <View style={styles.detail}>
+      <Text style={styles.caption}>{label}</Text>
+      <Text selectable style={styles.body}>{value}</Text>
     </View>
   );
 }
@@ -92,7 +87,7 @@ function ProfileAvatar({ userId }: { userId: number }) {
       {photo.status === 'ready' ? (
         <Image source={{ uri: photo.uri }} style={styles.avatarImage} accessibilityLabel="Your profile photo" />
       ) : (
-        <MaterialIcons name="person" size={wp('12%')} color={Colors.neutral[400]} />
+        <UserRound size={32} color={colors.text2} />
       )}
     </View>
   );
@@ -102,11 +97,11 @@ function DocumentPhoto({ kind, label, userId }: { kind: PhotoKind; label: string
   const photo = useOwnPhoto(kind, userId);
   return (
     <View style={styles.docBlock}>
-      <Text style={styles.infoLabel}>{label}</Text>
+      <Text style={styles.caption}>{label}</Text>
       {photo.status === 'ready' ? (
         <Image source={{ uri: photo.uri }} style={styles.docImage} resizeMode="contain" accessibilityLabel={label} />
       ) : (
-        <Text style={styles.infoValue}>
+        <Text style={styles.body}>
           {photo.status === 'loading' ? 'Loading...' : photo.status === 'none' ? 'Not uploaded' : 'Could not be loaded'}
         </Text>
       )}
@@ -138,378 +133,196 @@ export default function ProfilePage() {
     retry: false,
   });
 
-  const handleGoBack = () => {
-    router.back();
+  const [showDocuments, setShowDocuments] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+  const logoutInFlight = React.useRef(false);
+
+  const organizationQuery = useQuery({
+    queryKey: ORGANIZATION_PROFILE_KEY,
+    queryFn: () => OrganizationsService.getMine(),
+    enabled: !!userQuery.data,
+    retry: false,
+  });
+  const volunteerQuery = useQuery({
+    queryKey: VOLUNTEER_PROFILE_KEY,
+    queryFn: () => VolunteersService.getMine(),
+    enabled: !!userQuery.data,
+    retry: false,
+  });
+
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(online)/home');
   };
 
-  const handleLogout = async () => {
-    // No confirm dialog: Alert.alert does nothing on web.
-    await Session.logout();
-    router.replace('/(auth)/sign-up');
-    // Do not show this account's data to the next person who signs in.
-    queryClient.removeQueries({ queryKey: USER_PROFILE_KEY });
-    queryClient.removeQueries({ queryKey: GUARDIAN_PROFILE_KEY });
+  const logout = async () => {
+    if (logoutInFlight.current) return;
+    logoutInFlight.current = true;
+    setSigningOut(true);
+    setLogoutError('');
+    try {
+      await Session.logout();
+      router.replace('/(auth)/sign-up');
+      queryClient.removeQueries({ queryKey: ['profile'] });
+    } catch {
+      setLogoutError('Could not sign out. Try again.');
+    } finally {
+      logoutInFlight.current = false;
+      setSigningOut(false);
+    }
   };
-
-  if (userQuery.isLoading) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={styles.loadingText}>Loading profile...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (userQuery.error || !userQuery.data) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.errorContainer}>
-          <MaterialIcons name="error-outline" size={48} color={Colors.error} />
-          <Text style={styles.errorText}>Failed to load profile</Text>
-          <TouchableOpacity
-            style={styles.retryButton}
-            onPress={() => {
-              userQuery.refetch();
-              guardianQuery.refetch();
-            }}
-          >
-            <Text style={styles.retryButtonText}>Retry</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} accessibilityRole="button">
-            <MaterialIcons name="logout" size={wp('5%')} color={Colors.accentRed} />
-            <Text style={styles.logoutText}>Log out</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
 
   const user = userQuery.data;
   const guardian = guardianQuery.data;
+  const organization = organizationQuery.data?.organization;
+  const volunteer = volunteerQuery.data?.volunteer;
+  const rolesFailed = guardianQuery.isError || organizationQuery.isError || volunteerQuery.isError;
+  const rolesLoading = guardianQuery.isLoading || organizationQuery.isLoading || volunteerQuery.isLoading;
+
+  const signOutControls = confirmLogout ? (
+    <View style={styles.stack}>
+      <Text style={styles.body}>You’ll need to sign in again to use this account.</Text>
+      {!!logoutError && <Text accessibilityRole="alert" style={styles.body}>{logoutError}</Text>}
+      <Button label={signingOut ? 'Signing out...' : 'Confirm sign out'} variant="danger" onPress={logout} disabled={signingOut} fullWidth />
+      <Button label="Stay signed in" variant="ghost" onPress={() => setConfirmLogout(false)} disabled={signingOut} fullWidth />
+    </View>
+  ) : (
+    <Button label="Sign out" variant="ghost" onPress={() => setConfirmLogout(true)} fullWidth />
+  );
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
-
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={handleGoBack}>
-          <MaterialIcons name="arrow-back" size={wp('6%')} color={Colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Profile</Text>
-        <View style={styles.editButton}>
-          <View style={{ width: wp('5%') }} />
-        </View>
-      </View>
-
-      <View style={styles.profileHeader}>
-        <View style={styles.avatarContainer}>
-          <ProfileAvatar userId={user.id} />
-        </View>
-        <Text style={styles.profileName}>{textOrNotProvided(user.name)}</Text>
-        <Text style={styles.profilePhone}>{textOrNotProvided(user.phone_number)}</Text>
-      </View>
-
-      <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-        <View style={styles.tabContent}>
-          <Text style={styles.sectionTitle}>Personal</Text>
-          <View style={styles.infoCard}>
-            <InfoRow icon="person" label="Full Name" value={textOrNotProvided(user.name)} />
-            <InfoRow icon="phone" label="Phone Number" value={textOrNotProvided(user.phone_number)} />
-            <InfoRow icon="email" label="Email Address" value={textOrNotProvided(user.email)} />
-            <InfoRow icon="cake" label="Age" value={textOrNotProvided(user.age)} />
-            <InfoRow icon="contact-phone" label="Emergency contact" value={textOrNotProvided([user.emergency_contact_name, user.emergency_contact_phone].filter(Boolean).join(', '))} />
-            <InfoRow icon="bloodtype" label="Blood group" value={textOrNotProvided(user.blood_group)} />
-          </View>
-
-          <Text style={styles.sectionTitle}>Account</Text>
-          <View style={styles.infoCard}>
-            <InfoRow icon="shield" label="Role" value={formatRole(user.role)} />
-            <InfoRow icon="verified-user" label="Phone verified" value={user.is_verified ? 'Yes' : 'No'} />
-            <InfoRow icon="calendar-today" label="Joined" value={formatMemberSince(user.created_at)} />
-          </View>
-
-          <Text style={styles.sectionTitle}>Documents</Text>
-          <View style={styles.infoCard}>
-            <DocumentPhoto kind="citizenship_front" label="Citizenship front" userId={user.id} />
-            <DocumentPhoto kind="citizenship_back" label="Citizenship back" userId={user.id} />
-          </View>
-
-          {guardian ? (
-            <>
-              <Text style={styles.sectionTitle}>Guardian</Text>
-              <View style={styles.infoCard}>
-                <InfoRow icon="badge" label="Certificate" value={textOrNotProvided(guardian.certificate_type)} />
-                <InfoRow icon="diversity-3" label="Status" value={guardianStatusLabel(guardian)} />
-              </View>
-              <View style={styles.statsContainer}>
-                <View style={styles.statCard}>
-                  <Text style={styles.statNumber}>{guardian.total_responses}</Text>
-                  <Text style={styles.statLabel}>Responses</Text>
-                </View>
-                <View style={styles.statCard}>
-                  <Text style={styles.statNumber}>{guardian.successful_responses}</Text>
-                  <Text style={styles.statLabel}>Successful</Text>
-                </View>
-              </View>
-            </>
-          ) : guardianQuery.error ? (
-            <View style={styles.infoCard}>
-              <InfoRow icon="error-outline" label="Guardian" value="Guardian status could not be loaded" />
+    <SafeAreaView style={styles.screen}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <AppBar title="Profile" onBack={signingOut ? undefined : goBack} />
+      {userQuery.isLoading ? (
+        <ActivityIndicator color={colors.text} size="large" style={styles.loader} />
+      ) : (
+        <ScrollView contentContainerStyle={styles.content}>
+          {!user ? (
+            <View style={styles.stack}>
+              <Text accessibilityRole="alert" style={styles.body}>Could not load your profile.</Text>
+              <Button label="Try again" onPress={() => userQuery.refetch()} fullWidth />
             </View>
-          ) : null}
-        </View>
+          ) : (
+            <>
+              <View style={styles.identity}>
+                <ProfileAvatar userId={user.id} />
+                <View style={styles.identityCopy}>
+                  <Text accessibilityRole="header" style={styles.title}>{textOrNotProvided(user.name)}</Text>
+                  <Text style={styles.body}>{textOrNotProvided(user.phone_number)}</Text>
+                  <StatusChip label={formatRole(user.role)} tone="neutral" />
+                </View>
+              </View>
 
-        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} accessibilityRole="button">
-          <MaterialIcons name="logout" size={wp('5%')} color={Colors.accentRed} />
-          <Text style={styles.logoutText}>Log out</Text>
-        </TouchableOpacity>
-      </ScrollView>
+              {(guardian || organization || volunteer || rolesFailed || rolesLoading) && (
+                <View style={styles.stack}>
+                  <Text accessibilityRole="header" style={styles.title}>Roles and applications</Text>
+                  {(guardian || organization || volunteer) && (
+                    <Card flush>
+                      {organization && (
+                        <Row
+                          title="Organization status"
+                          subtitle={organization.name}
+                          onPress={() => router.push('/(online)/organization-status' as any)}
+                        />
+                      )}
+                      {volunteer && (
+                        <Row
+                          title="Volunteer application"
+                          subtitle={volunteer.stage.replace(/_/g, ' ')}
+                          onPress={() => router.push('/(online)/volunteer-status' as any)}
+                        />
+                      )}
+                      {guardian && (
+                        <Row
+                          title="Guardian alerts"
+                          subtitle={guardianStatusLabel(guardian)}
+                          onPress={() => router.push('/(online)/guardian-incidents')}
+                        />
+                      )}
+                    </Card>
+                  )}
+                  {guardian && (
+                    <Text style={styles.body}>
+                      {textOrNotProvided(guardian.certificate_type)} · {guardian.total_responses} responses · {guardian.successful_responses} successful
+                    </Text>
+                  )}
+                  {rolesLoading && <Text style={styles.caption}>Checking roles and applications...</Text>}
+                  {rolesFailed && (
+                    <Button
+                      label="Retry roles and applications"
+                      variant="secondary"
+                      onPress={() => {
+                        if (guardianQuery.isError) void guardianQuery.refetch();
+                        if (organizationQuery.isError) void organizationQuery.refetch();
+                        if (volunteerQuery.isError) void volunteerQuery.refetch();
+                      }}
+                      fullWidth
+                    />
+                  )}
+                </View>
+              )}
+
+              <Card>
+                <View style={styles.stack}>
+                  <Text accessibilityRole="header" style={styles.title}>Personal details</Text>
+                  <AccountDetail label="Email" value={textOrNotProvided(user.email)} />
+                  <AccountDetail label="Age" value={textOrNotProvided(user.age)} />
+                  <AccountDetail label="Blood group" value={textOrNotProvided(user.blood_group)} />
+                  <AccountDetail label="Emergency contact" value={textOrNotProvided([user.emergency_contact_name, user.emergency_contact_phone].filter(Boolean).join(', '))} />
+                </View>
+              </Card>
+              <Card>
+                <View style={styles.stack}>
+                  <Text accessibilityRole="header" style={styles.title}>Account</Text>
+                  <AccountDetail label="Phone verified" value={user.is_verified ? 'Yes' : 'No'} />
+                  <AccountDetail label="Joined" value={formatMemberSince(user.created_at)} />
+                  <Button
+                    label={showDocuments ? 'Hide documents' : 'View documents'}
+                    variant="secondary"
+                    onPress={() => setShowDocuments(!showDocuments)}
+                    fullWidth
+                  />
+                  {showDocuments && (
+                    <>
+                      <DocumentPhoto kind="citizenship_front" label="Citizenship front" userId={user.id} />
+                      <DocumentPhoto kind="citizenship_back" label="Citizenship back" userId={user.id} />
+                    </>
+                  )}
+                </View>
+              </Card>
+            </>
+          )}
+          {signOutControls}
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  sectionTitle: {
-    fontSize: wp('3.6%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.neutral[500],
-    marginBottom: hp('1%'),
-    textTransform: 'uppercase',
-  },
-  container: {
-    flex: 1,
-    backgroundColor: Colors.backgroundLight,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: wp('4%'),
-    paddingVertical: hp('2%'),
-    backgroundColor: Colors.surfaceLight,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral[200],
-  },
-  backButton: {
-    padding: wp('2%'),
-  },
-  headerTitle: {
-    fontSize: wp('4.5%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-  },
-  editButton: {
-    padding: wp('2%'),
-  },
-  profileHeader: {
-    alignItems: 'center',
-    paddingVertical: hp('3%'),
-    backgroundColor: Colors.surfaceLight,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral[200],
-  },
-  avatarContainer: {
-    marginBottom: hp('1.5%'),
-  },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  loader: { margin: spacing.lg },
+  content: { padding: spacing.lg, gap: spacing.lg },
+  stack: { gap: spacing.sm },
+  detail: { gap: spacing.xxs },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  identityCopy: { flex: 1, alignItems: 'flex-start', gap: spacing.xs },
+  title: { ...typography.title, color: colors.text },
+  body: { ...typography.body, color: colors.text },
+  caption: { ...typography.caption, color: colors.text2 },
   avatar: {
-    width: wp('20%'),
-    height: wp('20%'),
-    borderRadius: wp('10%'),
-    backgroundColor: Colors.neutral[100],
+    width: 64,
+    height: 64,
+    borderRadius: radius.full,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: Colors.primary,
+    backgroundColor: colors.surface2,
   },
-  avatarImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: wp('10%'),
-  },
-  docBlock: {
-    paddingVertical: hp('1.5%'),
-  },
-  docImage: {
-    width: '100%',
-    height: hp('22%'),
-    borderRadius: 8,
-    backgroundColor: Colors.neutral[100],
-  },
-  profileName: {
-    fontSize: wp('5%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-    marginBottom: hp('0.5%'),
-  },
-  profilePhone: {
-    fontSize: wp('3.5%'),
-    fontFamily: 'PublicSans_400Regular',
-    color: Colors.neutral[500],
-  },
-  tabContainer: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surfaceLight,
-    paddingHorizontal: wp('4%'),
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral[200],
-  },
-  tabButton: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: hp('1.5%'),
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-  },
-  activeTabButton: {
-    borderBottomColor: Colors.primary,
-  },
-  tabText: {
-    fontSize: wp('3.2%'),
-    fontFamily: 'PublicSans_400Regular',
-    color: Colors.neutral[400],
-    marginTop: hp('0.3%'),
-  },
-  activeTabText: {
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.primary,
-  },
-  scrollContainer: {
-    flex: 1,
-    backgroundColor: Colors.backgroundLight,
-  },
-  tabContent: {
-    padding: wp('4%'),
-  },
-  infoCard: {
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: 12,
-    padding: wp('4%'),
-    marginBottom: hp('2%'),
-    borderWidth: 1,
-    borderColor: Colors.neutral[200],
-  },
-  infoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: hp('1.5%'),
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral[100],
-  },
-  infoTextContainer: {
-    flex: 1,
-    marginLeft: wp('3%'),
-  },
-  infoLabel: {
-    fontSize: wp('3.2%'),
-    fontFamily: 'PublicSans_400Regular',
-    color: Colors.neutral[500],
-    marginBottom: hp('0.3%'),
-  },
-  infoValue: {
-    fontSize: wp('3.8%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-  },
-  statsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: hp('2%'),
-  },
-  statCard: {
-    backgroundColor: Colors.surfaceLight,
-    borderRadius: 12,
-    padding: wp('4%'),
-    alignItems: 'center',
-    flex: 0.48,
-    borderWidth: 1,
-    borderColor: Colors.neutral[200],
-  },
-  statIcon: {
-    width: wp('12%'),
-    height: wp('12%'),
-    borderRadius: wp('6%'),
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: hp('1%'),
-  },
-  statNumber: {
-    fontSize: wp('6%'),
-    fontFamily: 'PublicSans_700Bold',
-    color: Colors.textPrimary,
-    marginBottom: hp('0.3%'),
-  },
-  statLabel: {
-    fontSize: wp('3%'),
-    fontFamily: 'PublicSans_400Regular',
-    color: Colors.neutral[500],
-    textAlign: 'center',
-  },
-  logoutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: wp('2%'),
-    marginHorizontal: wp('4%'),
-    marginVertical: hp('3%'),
-    paddingVertical: hp('1.6%'),
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.accentRed,
-    backgroundColor: Colors.surfaceLight,
-  },
-  logoutText: {
-    fontSize: wp('4%'),
-    fontFamily: 'PublicSans_600SemiBold',
-    color: Colors.accentRed,
-  },
-  editInput: {
-    fontSize: wp('3.8%'),
-    fontFamily: 'PublicSans_400Regular',
-    color: Colors.textPrimary,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    borderRadius: 8,
-    paddingHorizontal: wp('3%'),
-    paddingVertical: hp('1%'),
-    backgroundColor: Colors.backgroundLight,
-    marginTop: hp('0.5%'),
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: Colors.backgroundLight,
-  },
-  loadingText: {
-    marginTop: hp('2%'),
-    fontSize: wp('4%'),
-    color: Colors.textSecondary,
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: Colors.backgroundLight,
-    paddingHorizontal: wp('8%'),
-  },
-  errorText: {
-    marginTop: hp('2%'),
-    fontSize: wp('4%'),
-    color: Colors.error,
-    textAlign: 'center',
-  },
-  retryButton: {
-    marginTop: hp('3%'),
-    backgroundColor: Colors.primary,
-    paddingHorizontal: wp('6%'),
-    paddingVertical: hp('1.5%'),
-    borderRadius: wp('3%'),
-  },
-  retryButtonText: {
-    color: Colors.white,
-    fontSize: wp('4%'),
-    fontWeight: '600',
-  },
+  avatarImage: { width: '100%', height: '100%' },
+  docBlock: { gap: spacing.xs },
+  docImage: { width: '100%', height: 180, borderRadius: radius.md, backgroundColor: colors.surface2 },
 });
