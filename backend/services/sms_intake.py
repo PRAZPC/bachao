@@ -67,3 +67,26 @@ def find_repeat(db, note: Optional[str], sender: Optional[str], data) -> Optiona
         if age < REPEAT_WINDOW and _key(incident.type.value) == _key(data.type):
             return incident
     return None
+
+
+def find_owned_receipt(db, owner_id: int, note: Optional[str], data) -> Optional[str]:
+    """Confirm only a single stored SMS matching the account and decoded packet."""
+    if not note:
+        return None
+    candidates = (
+        db.query(Incident.external_id, Incident.type)
+        .filter(
+            Incident.creator_id == owner_id,
+            Incident.source == "SMS",
+            Incident.description == note,
+            Incident.latitude == data.lat,
+            Incident.longitude == data.lng,
+            Incident.sub_type == data.sub_type,
+        )
+        .all()
+    )
+    references = [
+        reference for reference, incident_type in candidates
+        if _key(incident_type.value) == _key(data.type)
+    ]
+    return references[0] if len(references) == 1 else None

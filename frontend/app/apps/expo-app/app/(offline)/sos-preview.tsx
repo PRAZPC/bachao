@@ -16,6 +16,8 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { AppBar, Button, Card, StatusChip } from '../../components/ui';
 import SosSendControl from '../../components/SosSendControl';
+import SmsReceiptPanel from '../../components/SmsReceiptPanel';
+import { rememberSmsHandoff } from '../services/smsHandoffStorage';
 import { colors, fonts, spacing, typography } from '../config/theme';
 import { setStringAsync } from 'expo-clipboard';
 import { 
@@ -96,6 +98,7 @@ const SOSPreviewScreen = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [smsMessage, setSmsMessage] = useState('');
   const [smsHandoff, setSmsHandoff] = useState<{ body: string; receiver: string } | null>(null);
+  const [receivedPacket, setReceivedPacket] = useState('');
   const [smsFeedback, setSmsFeedback] = useState('');
   const openingMessages = React.useRef(false);
   const sendAttempt = React.useRef(false);
@@ -268,6 +271,7 @@ const SOSPreviewScreen = () => {
     openingMessages.current = true;
     setSmsFeedback('');
     try {
+      await rememberSmsHandoff(smsHandoff.body);
       const receiver = smsHandoff.receiver.replace(/\s+/g, '');
       const separator = Platform.OS === 'ios' ? '&' : '?';
       await Linking.openURL(`sms:${receiver}${separator}body=${encodeURIComponent(smsHandoff.body)}`);
@@ -282,6 +286,7 @@ const SOSPreviewScreen = () => {
   const copySms = async () => {
     if (!smsHandoff) return;
     try {
+      await rememberSmsHandoff(smsHandoff.body);
       const copied = await setStringAsync(smsHandoff.body);
       setSmsFeedback(copied ? 'Message copied.' : 'Could not copy the message.');
     } catch {
@@ -290,6 +295,7 @@ const SOSPreviewScreen = () => {
   };
 
   const closeSmsHandoff = () => {
+    setReceivedPacket('');
     setSmsHandoff(null);
     setSmsFeedback('');
   };
@@ -384,34 +390,36 @@ const SOSPreviewScreen = () => {
   };
 
   if (smsHandoff) {
+    const received = receivedPacket === smsHandoff.body;
     const emergencyNumber = getEmergencyNumber(emergencyTypeId);
     return (
       <SafeAreaView style={smsStyles.screen}>
         <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-        <AppBar title="Send by SMS" onBack={closeSmsHandoff} />
+        <AppBar title={received ? 'SMS report status' : 'Send by SMS'} onBack={closeSmsHandoff} />
         <ScrollView contentContainerStyle={smsStyles.content}>
           <View style={smsStyles.summary}>
-            <StatusChip label="Ready to send" tone="warn" />
             <Text style={smsStyles.title}>{emergencyType?.title ?? 'Emergency alert'}</Text>
             <Text style={smsStyles.body}>
-              Open Messages, then tap Send there to submit your report.
+              {received ? 'Bachao received your SMS report.' :
+                'Open Messages, then tap Send there to submit your report.'}
             </Text>
           </View>
-          <Card>
+          {!received && <Card>
             <View style={smsStyles.packet}>
               <Text style={smsStyles.body}>Recipient</Text>
               <Text selectable style={smsStyles.value}>{smsHandoff.receiver}</Text>
               <Text style={smsStyles.body}>Emergency message</Text>
               <Text selectable style={smsStyles.message}>{smsHandoff.body}</Text>
             </View>
-          </Card>
-          {!!smsFeedback && (
+          </Card>}
+          <SmsReceiptPanel key={smsHandoff.body} packet={smsHandoff.body} online={!!canReachInternet} onReceiptChange={setReceivedPacket} />
+          {!received && !!smsFeedback && (
             <Text accessibilityRole="alert" style={smsStyles.body}>{smsFeedback}</Text>
           )}
         </ScrollView>
         <View style={smsStyles.actions}>
-          <Button label="Open Messages" onPress={openMessages} fullWidth />
-          <Button label="Copy message" variant="secondary" onPress={copySms} fullWidth />
+          {!received && <Button label="Open Messages" onPress={openMessages} fullWidth />}
+          {!received && <Button label="Copy message" variant="secondary" onPress={copySms} fullWidth />}
           <Button
             label={'Call ' + emergencyNumber}
             variant="ghost"

@@ -32,6 +32,7 @@ export const API_ENDPOINTS = {
   },
 
   // SOS
+  SMS_RECEIPT: '/sms/receipt',
   SOS: {
     CREATE: '/sos',
     // What happened to an alert; reference is the incident_id (UUID) that POST /sos returns.

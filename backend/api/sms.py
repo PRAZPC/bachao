@@ -5,9 +5,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from model.sms import SMSPayload
 from services.decoder import decode_sms
-from services.sms_intake import clean_sender, find_repeat, phone_variants, reference_note
+from services.sms_intake import clean_sender, find_repeat, find_owned_receipt, phone_variants, reference_note
 from services.incident_service import IncidentService
 from services.user_service import UserService
+from core.auth import get_current_user
+from model.database_models import User
 from core.database import get_db
 from core.sms_auth import require_gateway_secret
 from ws.incidents import manager as incident_ws
@@ -119,3 +121,21 @@ def sms_ingress(
         "incident_id": incident.external_id,
         "database_id": incident.id
     }
+
+
+@router.post("/receipt")
+def get_sms_receipt(
+    payload: SMSPayload,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Look up an existing gateway incident for the signed-in reporter."""
+    try:
+        data = decode_sms(payload.body, source="SMS")
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid emergency SMS packet")
+
+    reference = find_owned_receipt(db, current_user.id, reference_note(payload.body), data)
+    if reference is None:
+        return {"status": "unconfirmed"}
+    return {"status": "received", "reference": reference}

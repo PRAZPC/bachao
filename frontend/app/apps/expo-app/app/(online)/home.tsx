@@ -32,6 +32,7 @@ import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../config/colors';
 import IncidentMap from '../../components/IncidentMap';
+import RecoveredSmsReceipt from '../../components/RecoveredSmsReceipt';
 import type { MapPin } from '../services/mapHtml';
 import { LocationService } from '../services/locationService';
 import {
@@ -115,7 +116,7 @@ const getRandomImage = (emergencyTypeId: EmergencyTypeId, index: number) => {
 
 const CombinedHomeScreen = () => {
   const router = useRouter();
-  const { isOnline } = useNetworkStatus();
+  const { isOnline, canReachInternet } = useNetworkStatus();
   
   // State for both home and sub-emergency
   const [userLocation, setUserLocation] = useState<{latitude: number, longitude: number}>({
@@ -609,6 +610,8 @@ const CombinedHomeScreen = () => {
                     </View>
                   ))}
                 </View>
+
+                <RecoveredSmsReceipt online={!!canReachInternet} />
 
                 {(hasOrganization || hasVolunteer || canOrgAlerts || canManageMembers || isGuardian) && (
                   <View style={reportPanel.roles}>
