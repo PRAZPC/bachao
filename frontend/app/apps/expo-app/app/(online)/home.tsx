@@ -1,4 +1,7 @@
 // frontend/app/expo-apps/app/(online)/index.tsx - COMBINED HOME & SUB-EMERGENCY SCREEN
+import { House, Phone, Siren, UserRound } from 'lucide-react-native';
+import { Card, Chip, StatusChip, TabBar } from '../../components/ui';
+import { colors, radius, spacing, typography, zIndex } from '../config/theme';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -46,6 +49,13 @@ import { OrganizationsService } from '../services/api/organization.service';
 import { VolunteersService } from '../services/api/volunteer.service';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+const homeTabs = [
+  { key: 'home', label: 'Home', icon: House },
+  { key: 'services', label: 'Services', icon: Phone },
+  { key: 'report', label: 'Report', icon: Siren, highlight: true },
+  { key: 'profile', label: 'Profile', icon: UserRound },
+];
 
 const BOTTOM_SHEET_MAX_HEIGHT = hp('75%');
 const BOTTOM_SHEET_MIN_HEIGHT = hp('28%');
@@ -340,6 +350,13 @@ const CombinedHomeScreen = () => {
     setSearchQuery(''); // Clear search when selecting new emergency type
   };
 
+  const openReportReview = (typeId: EmergencyTypeId) => {
+    router.push({
+      pathname: '/(offline)/sos-preview',
+      params: { type: typeId },
+    });
+  };
+
   // Sub-emergency selection
   const handleSubEmergencySelect = (subTypeId: string) => {
     if (selectedEmergencyType) {
@@ -507,12 +524,13 @@ const CombinedHomeScreen = () => {
       <Animated.View
         style={[
           styles.bottomSheet,
+          reportPanel.sheet,
           {
             height: animatedHeight,
           },
         ]}
       >
-        <View style={styles.expandButtonContainer}>
+        <View {...panResponder.panHandlers} style={styles.expandButtonContainer}>
           <TouchableOpacity style={styles.expandToggle} onPress={toggleSheet}>
             <MaterialIcons 
               name={isExpanded ? "keyboard-arrow-down" : "keyboard-arrow-up"} 
@@ -522,13 +540,13 @@ const CombinedHomeScreen = () => {
           </TouchableOpacity>
         </View>
 
-        <View {...panResponder.panHandlers} style={styles.sheetContent}>
+        <View  style={styles.sheetContent}>
           
           <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>
+            <Text accessibilityRole="header" style={reportPanel.label}>
               {selectedEmergencyType 
                 ? `Select ${emergencyType?.title} Emergency` 
-                : 'Where do you need help?'
+                : 'What kind of help do you need?'
               }
             </Text>
             <View style={styles.locationRow}>
@@ -537,7 +555,7 @@ const CombinedHomeScreen = () => {
                 size={wp('3.5%')}
                 color={Colors.neutral[500]}
               />
-              <Text style={styles.locationText}>{currentAddress}</Text>
+              <Text style={reportPanel.description}>{currentAddress}</Text>
             </View>
           </View>
 
@@ -566,60 +584,53 @@ const CombinedHomeScreen = () => {
           <ScrollView 
             style={styles.emergencyScrollView}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.emergencyScrollContent}
+            contentContainerStyle={[styles.emergencyScrollContent, reportPanel.scrollContent]}
           >
-            {/* Main Emergency Types Grid */}
             {!selectedEmergencyType && (
               <>
-                <View style={styles.emergencyGrid}>
-                  {emergencyTypes.map((type) => (
-                    <TouchableOpacity
-                      key={type.id}
-                      style={styles.emergencyCard}
-                      onPress={() => handleEmergencySelect(type.id)}
-                      activeOpacity={0.9}
-                    >
-                      <View style={[styles.emergencyIcon, { backgroundColor: type.lightColor }]}>
-                        <MaterialIcons
-                          name={type.icon as any}
-                          size={wp('7%')}
-                          color={type.color}
-                        />
-                      </View>
-                      <View style={styles.emergencyTextContainer}>
-                        <Text style={styles.emergencyTitle}>{type.title}</Text>
-                        <Text style={styles.emergencySubtitle}>{type.subtitle}</Text>
-                      </View>
-                    </TouchableOpacity>
+                {!isOnline && (
+                  <View style={reportPanel.offline}>
+                    <StatusChip label="Offline" tone="warn" />
+                    <Text style={reportPanel.description}>
+                      Review your report here, then send it from Messages.
+                    </Text>
+                  </View>
+                )}
+                <View style={reportPanel.grid}>
+                  {EMERGENCY_TYPES.map((type) => (
+                    <View key={type.id} style={reportPanel.tile}>
+                      <Card onPress={() => openReportReview(type.id)} style={reportPanel.tileCard}>
+                        <View style={reportPanel.tileContent}>
+                          <MaterialIcons name={type.icon as any} size={24} color={colors.text} />
+                          <Text style={reportPanel.label}>{type.title}</Text>
+                          <Text style={reportPanel.description}>{type.subtitle}</Text>
+                        </View>
+                      </Card>
+                    </View>
                   ))}
                 </View>
-                
-                {EMERGENCY_TYPES.length > 6 && (
-                  <>
-                    <Text style={styles.sectionTitle}>More Services</Text>
-                    <View style={styles.emergencyGrid}>
-                      {EMERGENCY_TYPES.slice(6).map((type) => (
-                        <TouchableOpacity
-                          key={type.id}
-                          style={styles.emergencyCard}
-                          onPress={() => handleEmergencySelect(type.id)}
-                          activeOpacity={0.9}
-                        >
-                          <View style={[styles.emergencyIcon, { backgroundColor: type.lightColor }]}>
-                            <MaterialIcons
-                              name={type.icon as any}
-                              size={wp('7%')}
-                              color={type.color}
-                            />
-                          </View>
-                          <View style={styles.emergencyTextContainer}>
-                            <Text style={styles.emergencyTitle}>{type.title}</Text>
-                            <Text style={styles.emergencySubtitle}>{type.subtitle}</Text>
-                          </View>
-                        </TouchableOpacity>
-                      ))}
+
+                {(hasOrganization || hasVolunteer || canOrgAlerts || canManageMembers || isGuardian) && (
+                  <View style={reportPanel.roles}>
+                    <Text accessibilityRole="header" style={reportPanel.label}>Your roles</Text>
+                    <View style={reportPanel.roleLinks}>
+                      {hasOrganization && (
+                        <Chip label="Organization status" onPress={() => router.push('/(online)/organization-status' as any)} />
+                      )}
+                      {hasVolunteer && (
+                        <Chip label="Volunteer status" onPress={() => router.push('/(online)/volunteer-status' as any)} />
+                      )}
+                      {canOrgAlerts && (
+                        <Chip label="Organization alerts" onPress={() => router.push('/(online)/organization-alerts' as any)} />
+                      )}
+                      {canManageMembers && (
+                        <Chip label="Members" onPress={() => router.push('/(online)/organization-members' as any)} />
+                      )}
+                      {isGuardian && (
+                        <Chip label="Guardian alerts" onPress={() => router.push('/(online)/guardian-incidents')} />
+                      )}
                     </View>
-                  </>
+                  </View>
                 )}
               </>
             )}
@@ -774,82 +785,6 @@ const CombinedHomeScreen = () => {
           </ScrollView>
         </View>
 
-        {/* Bottom Navigation */}
-        <View style={styles.bottomNav}>
-          <TouchableOpacity style={styles.navItem}>
-            <MaterialIcons name="home" size={wp('6%')} color={Colors.textPrimary} />
-            <Text style={styles.navTextActive}>Home</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={styles.navItem}
-            onPress={handleGoToServices}
-          >
-            <MaterialIcons name="phone" size={wp('6%')} color={Colors.neutral[400]} />
-            <Text style={styles.navText}>Services</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.navItem}>
-            <MaterialIcons name="history" size={wp('6%')} color={Colors.neutral[400]} />
-            <Text style={styles.navText}>Activity</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={styles.navItem}
-            onPress={() => router.push('/(online)/profile')}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons name="person" size={wp('6%')} color={Colors.neutral[400]} />
-            <Text style={styles.navText}>Profile</Text>
-          </TouchableOpacity>
-          {hasOrganization && (
-            <TouchableOpacity
-              style={styles.navItem}
-              onPress={() => router.push('/(online)/organization-status' as any)}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="assignment" size={wp('6%')} color={Colors.neutral[400]} />
-              <Text style={styles.navText}>Status</Text>
-            </TouchableOpacity>
-          )}
-          {hasVolunteer && (
-            <TouchableOpacity
-              style={styles.navItem}
-              onPress={() => router.push('/(online)/volunteer-status' as any)}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="assignment-ind" size={wp('6%')} color={Colors.neutral[400]} />
-              <Text style={styles.navText}>Volunteer</Text>
-            </TouchableOpacity>
-          )}
-          {canOrgAlerts && (
-            <TouchableOpacity
-              style={styles.navItem}
-              onPress={() => router.push('/(online)/organization-alerts' as any)}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="local-hospital" size={wp('6%')} color={Colors.neutral[400]} />
-              <Text style={styles.navText}>Org alerts</Text>
-            </TouchableOpacity>
-          )}
-          {canManageMembers && (
-            <TouchableOpacity
-              style={styles.navItem}
-              onPress={() => router.push('/(online)/organization-members' as any)}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="groups" size={wp('6%')} color={Colors.neutral[400]} />
-              <Text style={styles.navText}>Members</Text>
-            </TouchableOpacity>
-          )}
-          {isGuardian && (
-            <TouchableOpacity
-              style={styles.navItem}
-              onPress={() => router.push('/(online)/guardian-incidents')}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="shield" size={wp('6%')} color={Colors.neutral[400]} />
-              <Text style={styles.navText}>Alerts</Text>
-            </TouchableOpacity>
-          )}
-        </View>
       </Animated.View>
 
       {/* Search Modal */}
@@ -1094,9 +1029,50 @@ const CombinedHomeScreen = () => {
           </KeyboardAvoidingView>
         </SafeAreaView>
       </Modal>
+      <TabBar
+        items={homeTabs}
+        activeKey={isExpanded && !selectedEmergencyType ? 'report' : 'home'}
+        onSelect={(key) => {
+          switch (key) {
+            case 'report':
+              handleBackToMain();
+              if (!isExpanded) toggleSheet();
+              break;
+            case 'home':
+              handleBackToMain();
+              if (isExpanded) toggleSheet();
+              break;
+            case 'services':
+              handleGoToServices();
+              break;
+            case 'profile':
+              router.push('/(online)/profile');
+              break;
+          }
+        }}
+      />
     </SafeAreaView>
   );
 };
+
+const reportPanel = StyleSheet.create({
+  sheet: {
+    backgroundColor: colors.surface1,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    zIndex: zIndex.sheet,
+  },
+  scrollContent: { paddingBottom: 96 },
+  offline: { alignItems: 'flex-start', gap: spacing.xs, marginBottom: spacing.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.sm },
+  tile: { width: '50%', paddingHorizontal: spacing.xxs },
+  tileCard: { flex: 1 },
+  tileContent: { gap: spacing.xs },
+  label: { ...typography.label, color: colors.text },
+  description: { ...typography.caption, color: colors.text2 },
+  roles: { gap: spacing.sm, marginTop: spacing.lg },
+  roleLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+});
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.backgroundLight },
