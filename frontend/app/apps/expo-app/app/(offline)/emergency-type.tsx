@@ -110,7 +110,7 @@ const EmergencyTypeScreen = () => {
 
   const handleEmergencySelect = (typeId: EmergencyTypeId) => {
     router.push({
-      pathname: '/(offline)/sub-emergency',
+      pathname: '/(offline)/sos-preview',
       params: { type: typeId }
     });
   };
@@ -275,7 +275,7 @@ const EmergencyTypeScreen = () => {
 
         {/* Emergency Types */}
         <View style={styles.searchSection}>
-          <Text style={styles.sectionTitle}>Select Emergency</Text>
+          <Text style={styles.sectionTitle}>Choose an emergency type</Text>
           <SearchBar
             placeholder="Search emergency types..."
             value={searchQuery}
@@ -298,6 +298,9 @@ const EmergencyTypeScreen = () => {
               ]}
               onPressIn={() => setIsPressingCard(type.id)}
               onPressOut={() => setIsPressingCard(null)}
+              accessibilityRole="button"
+              accessibilityLabel={type.title}
+              accessibilityHint="Opens your report for review"
               onPress={() => handleEmergencySelect(type.id)}
               activeOpacity={1}
             >
