@@ -3,7 +3,7 @@
 // something an <Image> can show: a blob URL on web, a cache file on native.
 // The caller must call release() when the picture is no longer on screen.
 import { Platform } from 'react-native';
-import { File, Paths } from 'expo-file-system';
+import * as FileSystem from 'expo-file-system';
 
 import { API_CONFIG } from '../config/api.config';
 import { ApiClient } from './api/client';
@@ -33,6 +33,24 @@ const EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
 };
+
+function readPhotoBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the photo'));
+    reader.onload = () => {
+      const result = reader.result;
+      const marker = ';base64,';
+      const offset = typeof result === 'string' ? result.indexOf(marker) : -1;
+      if (typeof result !== 'string' || offset < 0) {
+        reject(new Error('Could not encode the photo'));
+        return;
+      }
+      resolve(result.slice(offset + marker.length));
+    };
+    reader.readAsDataURL(blob);
+  });
+}
 
 export function defaultPhotoDeps(): PhotoDeps {
   return {
@@ -95,23 +113,21 @@ export async function fetchOwnPhoto(
     };
   }
 
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  const file = new File(Paths.cache, `own-photo-${userId}-${kind}.${ext}`);
-  try {
-    if (file.exists) file.delete();
-    file.create();
-    file.write(bytes);
-  } catch (e: any) {
-    throw new PhotoError(e?.message || 'Could not store the photo', 0);
-  }
-  return {
-    uri: file.uri,
-    release: () => {
-      try {
-        file.delete();
-      } catch {
-        // Nothing to do: the cache folder may be emptied by the system.
-      }
-    },
+  const cache = FileSystem.cacheDirectory;
+  if (!cache) throw new PhotoError('Photo cache is unavailable', 0);
+  const nonce = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const uri = `${cache}own-photo-${userId}-${kind}-${nonce}.${ext}`;
+  const release = () => {
+    void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
   };
+  try {
+    const base64 = await readPhotoBase64(await response.blob());
+    await FileSystem.writeAsStringAsync(uri, base64, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+  } catch (error) {
+    release();
+    throw new PhotoError(error instanceof Error ? error.message : 'Could not store the photo', 0);
+  }
+  return { uri, release };
 }
