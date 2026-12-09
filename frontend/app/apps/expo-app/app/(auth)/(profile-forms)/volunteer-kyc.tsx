@@ -14,7 +14,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { AppBar } from '../../../components/ui';
 import * as ImagePicker from 'expo-image-picker';
 import {
   ArrowRight,
@@ -113,6 +114,12 @@ function DocRow({
 
 const VolunteerKYCScreen = () => {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+
+  const leaveApplication = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(online)/profile');
+  };
   const [formData, setFormData] = useRegistrationField('volunteer-kyc.formData', {
     fullName: '',
     email: '',
@@ -243,7 +250,11 @@ const VolunteerKYCScreen = () => {
         phone: formData.phoneNumber,
         documents,
       });
-      router.replace('/(auth)/(profile-forms)/v-application-submitted');
+      if (from === 'profile') {
+        router.replace('/(online)/volunteer-status');
+      } else {
+        router.replace('/(auth)/(profile-forms)/v-application-submitted');
+      }
     } catch (e: any) {
       const detail = e?.data?.detail;
       setError(typeof detail === 'string' ? detail : e?.message || 'Could not send your application.');
@@ -268,6 +279,7 @@ const VolunteerKYCScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <AppBar title="Volunteer application" onBack={submitting ? undefined : leaveApplication} />
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
         <ScrollView

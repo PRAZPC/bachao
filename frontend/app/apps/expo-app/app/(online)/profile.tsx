@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserRound } from 'lucide-react-native';
 import { AppBar, Button, Card, Row, StatusChip } from '../../components/ui';
@@ -19,7 +19,7 @@ import { UserService } from '../services/api/user.service';
 import { GuardiansService } from '../services/api/guardians.service';
 import { OrganizationsService } from '../services/api/organization.service';
 import { VolunteersService } from '../services/api/volunteer.service';
-import { ApiClientError } from '../services/api/client';
+import ApiClient, { ApiClientError } from '../services/api/client';
 import {
   textOrNotProvided,
   formatMemberSince,
@@ -112,16 +112,25 @@ function DocumentPhoto({ kind, label, userId }: { kind: PhotoKind; label: string
 export default function ProfilePage() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const session = useSyncExternalStore(
+    ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion,
+  );
+
+  useFocusEffect(useCallback(() => {
+    for (const key of [GUARDIAN_PROFILE_KEY, VOLUNTEER_PROFILE_KEY, ORGANIZATION_PROFILE_KEY]) {
+      void queryClient.invalidateQueries({ queryKey: [...key, session], exact: true });
+    }
+  }, [queryClient, session]));
 
   const userQuery = useQuery({
-    queryKey: USER_PROFILE_KEY,
+    queryKey: [...USER_PROFILE_KEY, session],
     queryFn: () => UserService.getUserProfile(),
     retry: false,
   });
 
   // A 404 here only means the user is not a guardian, which is normal.
   const guardianQuery = useQuery({
-    queryKey: GUARDIAN_PROFILE_KEY,
+    queryKey: [...GUARDIAN_PROFILE_KEY, session],
     queryFn: async () => {
       try {
         return await GuardiansService.getMyProfile();
@@ -140,13 +149,13 @@ export default function ProfilePage() {
   const logoutInFlight = React.useRef(false);
 
   const organizationQuery = useQuery({
-    queryKey: ORGANIZATION_PROFILE_KEY,
+    queryKey: [...ORGANIZATION_PROFILE_KEY, session],
     queryFn: () => OrganizationsService.getMine(),
     enabled: !!userQuery.data,
     retry: false,
   });
   const volunteerQuery = useQuery({
-    queryKey: VOLUNTEER_PROFILE_KEY,
+    queryKey: [...VOLUNTEER_PROFILE_KEY, session],
     queryFn: () => VolunteersService.getMine(),
     enabled: !!userQuery.data,
     retry: false,
@@ -179,7 +188,7 @@ export default function ProfilePage() {
   const organization = organizationQuery.data?.organization;
   const volunteer = volunteerQuery.data?.volunteer;
   const rolesFailed = guardianQuery.isError || organizationQuery.isError || volunteerQuery.isError;
-  const rolesLoading = guardianQuery.isLoading || organizationQuery.isLoading || volunteerQuery.isLoading;
+  const rolesLoading = guardianQuery.isFetching || organizationQuery.isFetching || volunteerQuery.isFetching;
 
   const signOutControls = confirmLogout ? (
     <View style={styles.stack}>
@@ -216,34 +225,56 @@ export default function ProfilePage() {
                 </View>
               </View>
 
-              {(guardian || organization || volunteer || rolesFailed || rolesLoading) && (
-                <View style={styles.stack}>
+              <View style={styles.stack}>
                   <Text accessibilityRole="header" style={styles.title}>Roles and applications</Text>
-                  {(guardian || organization || volunteer) && (
-                    <Card flush>
-                      {organization && (
-                        <Row
-                          title="Organization status"
-                          subtitle={organization.name}
-                          onPress={() => router.push('/(online)/organization-status' as any)}
-                        />
-                      )}
-                      {volunteer && (
-                        <Row
-                          title="Volunteer application"
-                          subtitle={volunteer.stage.replace(/_/g, ' ')}
-                          onPress={() => router.push('/(online)/volunteer-status' as any)}
-                        />
-                      )}
-                      {guardian && (
-                        <Row
-                          title="Guardian alerts"
-                          subtitle={guardianStatusLabel(guardian)}
-                          onPress={() => router.push('/(online)/guardian-incidents')}
-                        />
-                      )}
-                    </Card>
-                  )}
+                  <Card flush>
+                    <Row
+                      title="Guardian"
+                      subtitle="Respond to emergency alerts in your community."
+                      divider
+                    />
+                    {guardian ? (
+                      <Row
+                        title={guardian.is_approved ? 'Open Guardian alerts' : 'Guardian application status'}
+                        subtitle={guardianStatusLabel(guardian)}
+                        onPress={guardian.is_approved
+                          ? () => router.push('/(online)/guardian-incidents')
+                          : undefined}
+                      />
+                    ) : guardianQuery.isSuccess && !guardianQuery.isFetching ? (
+                      <Row title="Apply to be a guardian"
+                        onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/guardian', params: { from: 'profile' } })} />
+                    ) : null}
+                  </Card>
+                  <Card flush>
+                    <Row
+                      title="Volunteer"
+                      subtitle="Provide medical or logistics support."
+                      divider
+                    />
+                    {volunteer ? (
+                      <Row title="View volunteer application"
+                        subtitle={volunteer.stage.replace(/_/g, ' ')}
+                        onPress={() => router.push('/(online)/volunteer-status')} />
+                    ) : volunteerQuery.isSuccess && !volunteerQuery.isFetching ? (
+                      <Row title="Apply to volunteer"
+                        onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params: { from: 'profile' } })} />
+                    ) : null}
+                  </Card>
+                  <Card flush>
+                    <Row
+                      title="Organization"
+                      subtitle="Apply on behalf of an NGO or emergency service provider."
+                      divider
+                    />
+                    {organization ? (
+                      <Row title="View organization status" subtitle={organization.name}
+                        onPress={() => router.push('/(online)/organization-status')} />
+                    ) : organizationQuery.isSuccess && !organizationQuery.isFetching ? (
+                      <Row title="Apply as an organization"
+                        onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } })} />
+                    ) : null}
+                  </Card>
                   {guardian && (
                     <Text style={styles.body}>
                       {textOrNotProvided(guardian.certificate_type)} · {guardian.total_responses} responses · {guardian.successful_responses} successful
@@ -262,8 +293,7 @@ export default function ProfilePage() {
                       fullWidth
                     />
                   )}
-                </View>
-              )}
+              </View>
 
               <Card>
                 <View style={styles.stack}>

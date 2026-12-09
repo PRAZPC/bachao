@@ -15,7 +15,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { AppBar } from '../../../components/ui';
 import * as ImagePicker from 'expo-image-picker';
 import { ArrowRight, CalendarDays, Check, ChevronDown, ShieldCheck, Upload, User, X } from 'lucide-react-native';
 import { Button, Card, Field, IconButton, ProgressBars, StatusChip } from '../../../components/ui';
@@ -56,6 +57,12 @@ function SelectBox({
 
 const GuardianApplicationScreen = () => {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+
+  const leaveApplication = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(online)/profile');
+  };
   const [formData, setFormData] = useRegistrationField('guardian.formData', {
     fullName: '',
     age: '',
@@ -179,7 +186,11 @@ const GuardianApplicationScreen = () => {
         shiftPreference: formData.shiftPreference,
         specialization: formData.specialization,
       });
-      router.replace('/(auth)/(profile-forms)/application-submitted');
+      if (from === 'profile') {
+        leaveApplication();
+      } else {
+        router.replace('/(auth)/(profile-forms)/application-submitted');
+      }
     } catch (e: any) {
       const detail = e?.data?.detail;
       setError(typeof detail === 'string' ? detail : e?.message || 'Could not send your application.');
@@ -204,6 +215,7 @@ const GuardianApplicationScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <AppBar title="Guardian application" onBack={submitting ? undefined : leaveApplication} />
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
         <ScrollView
