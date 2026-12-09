@@ -178,7 +178,7 @@ Keep three terminals available for checks, Expo and the backend. Complete the Qu
    corepack pnpm@9.12.0 exec expo start --go --localhost --port 8081
    ```
 
-6. Open `exp://127.0.0.1:8081` in Expo Go. From PowerShell you can also run `& $adb shell am start -a android.intent.action.VIEW -d 'exp://127.0.0.1:8081' -p host.exp.exponent`. If the connection drops, check `adb devices` and reapply the two reverse commands.
+6. Open `exp://127.0.0.1:8081` in Expo Go. From PowerShell you can also run `& $adb shell am start -a android.intent.action.VIEW -d 'exp://127.0.0.1:8081' -p host.exp.exponent`. If Expo Go stops connecting after a break, check `adb devices` and `adb reverse --list`. The phone can still show as `device` after the port forwards disappear. Reapply the forwards for ports `8000` and `8081`, then reopen the local Expo Go URL. If Windows can still reach both servers, Metro and the backend can keep running.
 
 The Android launch was verified after aligning the filesystem dependency with SDK 52. Screen rendering and end-to-end device flows are still under review in the [UX rebuild backlog](docs/ux-issues.md). Use a dedicated test SMS receiver and gateway when testing offline sending.
 
