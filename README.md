@@ -124,6 +124,64 @@ Other scripts in the app: `typecheck`, `lint`, `test`. On an Android emulator th
 
 > The repository root has convenience scripts, but several still point at an old folder layout (see [Known limits](#known-limits)). Use the commands above.
 
+### Choose a development target
+
+- **Web** is the lightest local path. Start the backend and use `corepack pnpm@9.12.0 web` from `frontend/app/apps/expo-app`. The browser and backend can use `localhost`. This path skips Android tooling and is useful for reviewing layout and navigation.
+- **Physical Android with Expo Go** is the path for device layout, gestures and the Messages handoff. Use standalone Windows Platform-Tools for wireless ADB. This setup works without installing Android Studio.
+- **Android emulator or native builds** require additional Android SDK tools. An emulator uses `10.0.2.2` to reach a backend exposed on the development PC.
+
+#### Prerequisites and disk space
+
+Use Git, Python with `venv`, and Node.js with Corepack. This workspace uses pnpm 9.12.0. Measurements below are from one Windows and WSL development machine. Downloads, package stores and additional caches can vary.
+
+| Item | Download size | Installed size on the test machine | Needed for |
+|---|---:|---:|---|
+| Frontend dependencies | Varies by package cache | 864 MiB for `frontend/app/node_modules` | Web and Android |
+| Python backend dependencies | Varies by wheel and cache | 94 MiB for `backend/venv` | Local backend |
+| Windows Platform-Tools 37.0.3 | 7.8 MiB | 17.0 MiB extracted | Android wireless ADB |
+| Expo Go 2.32.20 | Varies by distribution | Varies by device and cached bundles | Physical Android using Expo Go |
+
+These measurements exclude the base Python and Node.js installations, WSL, pnpm store, Metro cache, and test data.
+
+#### Run on a physical Android phone from Windows and WSL
+
+Keep three terminals available for checks, Expo and the backend. Complete the Quickstart above. Use a local test database and test accounts for device testing. From `backend/`, start a fresh test database with `test_dir=$(mktemp -d)` followed by `DATABASE_URL="sqlite:///$test_dir/bachao.db" ./venv/bin/python run_server.py`.
+
+1. Bachao uses **Expo SDK 52**. Install [Expo Go 2.32.20 for Android](https://expo.dev/go?device=true&platform=android&sdkVersion=52). Expo Go for SDK 57 reports a version mismatch with this project.
+2. Download [Windows SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools#downloads). Extract `platform-tools` under `%LOCALAPPDATA%\Android\Sdk`. On your phone, open **Developer options → Wireless debugging → Pair device with QR code**.
+3. In Windows PowerShell, pair and check the connection. QR pairing succeeded with the test PC on Ethernet and the phone on Wi-Fi.
+
+   ```powershell
+   $adb = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe'
+   & $adb pair --qr
+   & $adb devices
+   ```
+
+   A row ending in `device` confirms the connection. If pairing succeeds but the list is empty, run `& $adb connect 'PHONE_IP:DEBUGGING_PORT'` using the address on the main Wireless debugging screen. For [pairing by code](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi), enter the pairing dialog's IP and port in `adb pair` and enter the six-digit code at the prompt.
+
+4. From Windows PowerShell, verify the backend and forward both ports over wireless ADB.
+
+   ```powershell
+   curl.exe -fsS http://127.0.0.1:8000/api/health
+   & $adb reverse tcp:8000 tcp:8000
+   & $adb reverse tcp:8081 tcp:8081
+   ```
+
+5. In WSL, start Expo from `frontend/app/apps/expo-app`. Load nvm first if you use it. If you just changed Expo dependencies, add `--clear` on the first restart.
+
+   ```bash
+   EXPO_NO_DOTENV=1 \
+   EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 \
+   EXPO_PUBLIC_API_PREFIX=/api \
+   EXPO_PUBLIC_WS_URL=ws://127.0.0.1:8000 \
+   EXPO_PUBLIC_SMS_FORWARDING_RECEIVER='' \
+   corepack pnpm@9.12.0 exec expo start --go --localhost --port 8081
+   ```
+
+6. Open `exp://127.0.0.1:8081` in Expo Go. From PowerShell you can also run `& $adb shell am start -a android.intent.action.VIEW -d 'exp://127.0.0.1:8081' -p host.exp.exponent`. If the connection drops, check `adb devices` and reapply the two reverse commands.
+
+The Android launch was verified after aligning the filesystem dependency with SDK 52. Screen rendering and end-to-end device flows are still under review in the [UX rebuild backlog](docs/ux-issues.md). Use a dedicated test SMS receiver and gateway when testing offline sending.
+
 ## Configuration
 
 **Backend** (`backend/.env`; names from [`backend/.env.example`](backend/.env.example)):
