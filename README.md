@@ -120,7 +120,7 @@ cp .env.template .env   # then set the EXPO_PUBLIC_* values below
 corepack pnpm@9.12.0 web                    # also: start, android, ios
 ```
 
-Other scripts in the app: `typecheck`, `lint`, `test`. On an Android emulator the backend is reachable at `http://10.0.2.2:8000`; on a real phone use the computer's LAN address.
+Other scripts in the app: `typecheck`, `lint`, `test`. On an Android emulator the backend is reachable at `http://10.0.2.2:8000`; for a phone connected through ADB, use the localhost setup below.
 
 > The repository root has convenience scripts, but several still point at an old folder layout (see [Known limits](#known-limits)). Use the commands above.
 
@@ -145,42 +145,103 @@ These measurements exclude the base Python and Node.js installations, WSL, pnpm 
 
 #### Run on a physical Android phone from Windows and WSL
 
-Keep three terminals available for checks, Expo and the backend. Complete the Quickstart above. Use a local test database and test accounts for device testing. From `backend/`, start a fresh test database with `test_dir=$(mktemp -d)` followed by `DATABASE_URL="sqlite:///$test_dir/bachao.db" ./venv/bin/python run_server.py`.
+Complete the Quickstart first. Keep two WSL terminals for the backend and Expo, and use a Windows PowerShell terminal for ADB. Keep the phone unlocked for pairing and turn on **Settings → Developer options → Wireless debugging**. The phone must be on Wi-Fi and able to reach the PC on the local network. The PC can use Ethernet.
 
-1. Bachao uses **Expo SDK 52**. Install [Expo Go 2.32.20 for Android](https://expo.dev/go?device=true&platform=android&sdkVersion=52). Expo Go for SDK 57 reports a version mismatch with this project.
-2. Download [Windows SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools#downloads). Extract `platform-tools` under `%LOCALAPPDATA%\Android\Sdk`. On your phone, open **Developer options → Wireless debugging → Pair device with QR code**.
-3. In Windows PowerShell, pair and check the connection. QR pairing succeeded with the test PC on Ethernet and the phone on Wi-Fi.
+Install [Expo Go for Android SDK 52](https://expo.dev/go?device=true&platform=android&sdkVersion=52) on the phone.
 
-   ```powershell
-   $adb = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe'
-   & $adb pair --qr
-   & $adb devices
-   ```
+**Terminal 1 · WSL backend**
 
-   A row ending in `device` confirms the connection. If pairing succeeds but the list is empty, run `& $adb connect 'PHONE_IP:DEBUGGING_PORT'` using the address on the main Wireless debugging screen. For [pairing by code](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi), enter the pairing dialog's IP and port in `adb pair` and enter the six-digit code at the prompt.
+From the repository root, start the backend with a fresh local test database:
 
-4. From Windows PowerShell, verify the backend and forward both ports over wireless ADB.
+```bash
+cd backend
+test_dir=$(mktemp -d)
+DATABASE_URL="sqlite:///$test_dir/bachao.db" ./venv/bin/python run_server.py
+```
 
-   ```powershell
-   curl.exe -fsS http://127.0.0.1:8000/api/health
-   & $adb reverse tcp:8000 tcp:8000
-   & $adb reverse tcp:8081 tcp:8081
-   ```
+**Terminal 2 · WSL Expo**
 
-5. In WSL, start Expo from `frontend/app/apps/expo-app`. Load nvm first if you use it. If you just changed Expo dependencies, add `--clear` on the first restart.
+From the repository root, start Metro. Load your Node version manager first if you use one. The app uses port 8000 through ADB, so keep the loopback URLs for this setup.
 
-   ```bash
-   EXPO_NO_DOTENV=1 \
-   EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 \
-   EXPO_PUBLIC_API_PREFIX=/api \
-   EXPO_PUBLIC_WS_URL=ws://127.0.0.1:8000 \
-   EXPO_PUBLIC_SMS_FORWARDING_RECEIVER='' \
-   corepack pnpm@9.12.0 exec expo start --go --localhost --port 8081
-   ```
+```bash
+cd frontend/app/apps/expo-app
+EXPO_NO_DOTENV=1 \
+EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 \
+EXPO_PUBLIC_API_PREFIX=/api \
+EXPO_PUBLIC_WS_URL=ws://127.0.0.1:8000 \
+EXPO_PUBLIC_SMS_FORWARDING_RECEIVER='' \
+corepack pnpm@9.12.0 run start --go --localhost --port 8081
+```
 
-6. Open `exp://127.0.0.1:8081` in Expo Go. From PowerShell you can also run `& $adb shell am start -a android.intent.action.VIEW -d 'exp://127.0.0.1:8081' -p host.exp.exponent`. If Expo Go stops connecting after a break, check `adb devices` and `adb reverse --list`. The phone can still show as `device` after the port forwards disappear. Reapply the forwards for ports `8000` and `8081`, then reopen the local Expo Go URL. If Windows can still reach both servers, Metro and the backend can keep running.
+**Terminal 3 · Windows PowerShell**
 
-The Android launch was verified after aligning the filesystem dependency with SDK 52. Screen rendering and end-to-end device flows are still under review in the [UX rebuild backlog](docs/ux-issues.md). Use a dedicated test SMS receiver and gateway when testing offline sending.
+On a new Windows setup, download [SDK Platform-Tools for Windows](https://developer.android.com/tools/releases/platform-tools#downloads) to Downloads. Run this in your own PowerShell to extract it if needed and make `adb` available in this terminal and future ones:
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
+    $adbDir = Join-Path $sdk 'platform-tools'
+    if (-not (Test-Path -LiteralPath (Join-Path $adbDir 'adb.exe'))) {
+        $zip = Join-Path $env:USERPROFILE 'Downloads\platform-tools-latest-windows.zip'
+        Expand-Archive -LiteralPath $zip -DestinationPath $sdk
+    }
+
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    if (($userPath -split ';') -notcontains $adbDir) {
+        $newPath = (@($userPath, $adbDir) | Where-Object { $_ }) -join ';'
+        [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
+    }
+    if (($env:Path -split ';') -notcontains $adbDir) {
+        $env:Path += ";$adbDir"
+    }
+
+    adb version
+}
+```
+
+If this PC has never paired with the phone, choose **Pair device with QR code** on the phone and scan the output of `adb pair --qr`. You can also [pair using a six-digit code](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi). The pairing dialog uses a temporary port. Use the address on the **main Wireless debugging screen** when prompted to connect.
+
+Run the following from Windows PowerShell. You can rerun this same block after reconnecting.
+
+```powershell
+& {
+    curl.exe -fsS http://127.0.0.1:8000/api/health
+    if ($LASTEXITCODE) { throw 'Windows cannot reach the backend on port 8000.' }
+
+    curl.exe -fsS http://127.0.0.1:8081/status
+    if ($LASTEXITCODE) { throw 'Windows cannot reach Metro on port 8081.' }
+
+    if ((adb get-state 2>$null) -ne 'device') {
+        $address = Read-Host 'Enter the IP address and port on the main Wireless debugging screen'
+        adb connect $address
+    }
+    if ((adb get-state 2>$null) -ne 'device') {
+        throw 'The phone is not connected. Check adb devices and Wireless debugging.'
+    }
+
+    foreach ($port in 8000, 8081) {
+        adb reverse "tcp:$port" "tcp:$port"
+        if ($LASTEXITCODE) { throw "Could not forward port $port." }
+    }
+
+    adb reverse --list
+    adb shell am start -a android.intent.action.VIEW -d 'exp://127.0.0.1:8081' -p host.exp.exponent
+}
+```
+
+Windows should report `{"status":"ok"}` and `packager-status:running` before the phone opens Expo Go. The forward list should include `tcp:8000 tcp:8000` for the backend and `tcp:8081 tcp:8081` for Metro. To test sign-in with a fresh local database, use `9800000000` and the development code from [`backend/core/dev_otp.py`](backend/core/dev_otp.py). A successful check opens **Add your identity photos**. This development flow sends no SMS.
+
+**Recover after a disconnect**
+
+| What you see | What to check |
+|---|---|
+| PowerShell says `adb` is not recognized | Run the Platform-Tools setup in your own PowerShell and confirm `adb version` works there. |
+| `adb reverse --list` says there are no devices | Turn Wireless debugging back on, unlock the phone, and reconnect using the current address on the main Wireless debugging screen. The port can change. |
+| Expo Go opens, but verification says to check your connection | Check the backend health URL from Windows and reapply the forward for port 8000. A phone can appear in `adb devices` even after its forwards disappear. |
+| Expo Go shows **Something went wrong** | Confirm Metro responds on port 8081, reapply both forwards, and reopen the project using the launch command above. If it still fails, stop Metro with Ctrl+C in the Expo terminal, rerun the Expo command, then reopen the project. Add `--clear` if dependencies changed or you need to reset the Metro cache. |
+
+Use a dedicated test SMS receiver and gateway when testing offline sending.
 
 ## Configuration
 

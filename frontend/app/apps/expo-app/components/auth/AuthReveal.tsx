@@ -1,0 +1,44 @@
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { Animated, Easing, type StyleProp, type ViewStyle } from 'react-native';
+
+export function AuthReveal({
+  active,
+  reduced,
+  delay,
+  children,
+  style,
+}: {
+  active: boolean;
+  reduced: boolean;
+  delay: number;
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const progress = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+
+  useLayoutEffect(() => {
+    progress.setValue(reduced ? 1 : 0);
+    if (!active || reduced) return;
+
+    const enter = Animated.timing(progress, {
+      toValue: 1,
+      delay,
+      duration: 800,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
+      useNativeDriver: true,
+    });
+    enter.start();
+    return () => enter.stop();
+  }, [active, delay, progress, reduced]);
+
+  return (
+    <Animated.View style={[style, {
+      opacity: progress,
+      transform: [{
+        translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [22, 0] }),
+      }],
+    }]}>
+      {children}
+    </Animated.View>
+  );
+}
