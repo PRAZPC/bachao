@@ -2,6 +2,11 @@ import * as Font from 'expo-font';
 
 export const loadFonts = async () => {
   await Font.loadAsync({
+    BricolageGrotesque_700Bold: require('../../assets/fonts/entry/BricolageGrotesque_700Bold.ttf'),
+    BricolageGrotesque_800ExtraBold: require('../../assets/fonts/entry/BricolageGrotesque_800ExtraBold.ttf'),
+    Figtree_400Regular: require('../../assets/fonts/entry/Figtree_400Regular.ttf'),
+    Figtree_600SemiBold: require('../../assets/fonts/entry/Figtree_600SemiBold.ttf'),
+    Figtree_700Bold: require('../../assets/fonts/entry/Figtree_700Bold.ttf'),
     PublicSans_300Light: require('../../assets/fonts/PublicSans-Light.ttf'),
     PublicSans_400Regular: require('../../assets/fonts/PublicSans-Regular.ttf'),
     PublicSans_500Medium: require('../../assets/fonts/PublicSans-Medium.ttf'),

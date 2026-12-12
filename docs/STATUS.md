@@ -4,6 +4,7 @@
 |---|---|---|
 | Backend starts, creates tables, /api/health | verified | HTTP 200 |
 | Expo web bundle compiles | verified | "Web Bundled 13547ms (3109 modules)" after `--clear` |
+| Splash and guided onboarding (#119) | verified on Galaxy S21+ 5G and web | Galaxy checked the three English screens, translucent cards, swipes, Android Back, Continue, and Get started. Web also checked Skip, reduced motion, and returning sessions. |
 | App renders in browser | verified | phone, OTP, document, type and profile screens load (operator-confirmed) |
 | Register (phone, OTP, photos, citizen profile) | verified | operator-confirmed in the browser: phone + OTP via /users/verify-phone, photos, citizen step2 and step3, token stored (the two citizenship slots and the emergency contact and blood group fields came later and are not browser-checked) |
 | Login (existing number + OTP 123456 via verify-phone) | verified | operator-confirmed: registered number reaches home; unknown number returns to the phone screen; reload on /home stays signed in |
@@ -31,7 +32,7 @@ Note: the app is a UI prototype. "unverified" mostly means "screen exists, not w
 
 Backups: database and file backups exist in `bak/` in the working copy (git-ignored, never committed), for example `bak/post-merge-sanity-check/`. For the current state of master, use `git log origin/master`.
 
-Planned for later: the UI/UX will be redesigned from scratch in a second pass once the functionality works. The current screens are not polished.
+Current UI work is tracked in #104. Splash and onboarding are in #119, with phone sign-in and account setup tracked in #113.
 
 SMS gateway: one real text forwarded by an Android phone over the local network was stored as an incident. The text was typed by hand. The app now refuses to open the SMS fallback when the gateway number is missing or invalid (function-tested number check); the fallback itself is not tested on a device (I-60).
 
