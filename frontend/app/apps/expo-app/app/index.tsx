@@ -1,30 +1,32 @@
-import { Redirect } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Session } from './services/session';
+import { Redirect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { useReducedMotion } from 'react-native-reanimated';
 
-/**
- * App entry: restore the session if the stored token is still accepted by
- * the backend, otherwise start at the phone screen.
- */
+import { LaunchSplash } from '../components/onboarding/LaunchSplash';
+import { OnboardingScreen } from '../components/onboarding/OnboardingScreen';
+import { Session, type SessionStatus } from './services/session';
+
 export default function Index() {
-  const [target, setTarget] = useState<string | null>(null);
+  const router = useRouter();
+  const reduceMotion = useReducedMotion();
+  const [session, setSession] = useState<SessionStatus | null>(null);
+  const [splashDone, setSplashDone] = useState(false);
+  const finishSplash = useCallback(() => setSplashDone(true), []);
+  const openSignIn = useCallback(() => router.replace('/(auth)/sign-up'), [router]);
 
   useEffect(() => {
     let alive = true;
     Session.check().then((status) => {
-      if (!alive) return;
-      setTarget(
-        status === 'valid' || status === 'unverified'
-          ? '/(online)/home'
-          : '/(auth)/sign-up',
-      );
+      if (alive) setSession(status);
     });
     return () => {
       alive = false;
     };
   }, []);
 
-  if (!target) return null;
-  // @ts-ignore
-  return <Redirect href={target} />;
+  if (session === 'valid' || session === 'unverified') return <Redirect href="/(online)/home" />;
+  if (!reduceMotion && !splashDone) return <LaunchSplash onDone={finishSplash} />;
+  if (!session) return null;
+
+  return <OnboardingScreen onExit={openSignIn} reduceMotion={reduceMotion} />;
 }

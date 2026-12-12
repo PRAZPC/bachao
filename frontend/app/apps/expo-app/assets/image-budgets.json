@@ -1,0 +1,22 @@
+{
+  "assets/images/onboarding": {
+    "help.jpg": {
+      "format": "jpg",
+      "width": 895,
+      "height": 1120,
+      "maxBytes": 262144
+    },
+    "guardian.jpg": {
+      "format": "jpg",
+      "width": 895,
+      "height": 1120,
+      "maxBytes": 262144
+    },
+    "phone-offline.jpg": {
+      "format": "jpg",
+      "width": 895,
+      "height": 1120,
+      "maxBytes": 262144
+    }
+  }
+}
