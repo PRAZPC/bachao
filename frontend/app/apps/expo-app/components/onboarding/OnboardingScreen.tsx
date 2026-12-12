@@ -7,6 +7,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { entryColors, entryFonts } from '../../app/config/entryTheme';
+import { EnglishLanguageIndicator } from './EnglishLanguageIndicator';
 import { EntryButton } from './EntryButton';
 import { OnboardingSlide } from './OnboardingSlide';
 import { introSlides } from './slides';
@@ -136,10 +137,7 @@ export function OnboardingScreen({
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         <View style={[styles.layout, { width: pageWidth, paddingBottom: bottom }]}>
           <View style={[styles.toolbar, { top: top - 39 }]}>
-            <View style={styles.languages} accessibilityLabel="Language: English">
-              <Text style={[styles.language, styles.selectedLanguage]}>EN</Text>
-              <Text style={styles.language} accessibilityElementsHidden importantForAccessibility="no">ने</Text>
-            </View>
+            <EnglishLanguageIndicator />
             <Pressable accessibilityRole="button" onPress={() => setLeaving(true)} hitSlop={12} style={styles.skipButton}>
               <Text style={styles.skip}>Skip</Text>
             </Pressable>
@@ -196,15 +194,6 @@ const styles = StyleSheet.create({
     position: 'absolute', left: 24, right: 24, zIndex: 1,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
-  languages: {
-    backgroundColor: entryColors.soft, minHeight: 34, borderRadius: 17, borderWidth: 1,
-    borderColor: entryColors.line, padding: 3, flexDirection: 'row', alignItems: 'center',
-  },
-  language: {
-    minWidth: 40, borderRadius: 13, textAlign: 'center', color: entryColors.muted,
-    fontFamily: entryFonts.bold, fontSize: 12, lineHeight: 26,
-  },
-  selectedLanguage: { backgroundColor: entryColors.white, color: entryColors.ink },
   skipButton: { paddingHorizontal: 6, paddingVertical: 1, transform: [{ translateY: 0.75 }] },
   skip: { color: entryColors.ink, opacity: 0.6, fontFamily: entryFonts.semibold, fontSize: 13, lineHeight: 19.5 },
   track: { flexGrow: 1, overflow: 'hidden' },

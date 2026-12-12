@@ -6,19 +6,26 @@ import RolePicker from '../../app/(auth)/user-type-select';
 import RegistrationDraft from '../../app/services/registrationDraft';
 import { UserService } from '../../app/services/api';
 
+let mockParams;
 const mockRouter = {
   push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(),
 };
 jest.mock('expo-router', () => ({
   Redirect: 'Redirect',
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({ phoneNumber: 'test-phone' }),
+  useLocalSearchParams: () => mockParams,
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+jest.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('../onboarding/EntryButton', () => ({ EntryButton: 'EntryButton' }));
 jest.mock('../ui', () => ({
   AppBar: 'AppBar', Button: 'Button', Card: 'Card', ProgressBars: 'ProgressBars',
 }));
-jest.mock('../../app/services/api', () => ({ UserService: { verifyPhone: jest.fn() } }));
+jest.mock('../../app/services/api', () => ({ UserService: { verifyPhone: jest.fn(), registerStep1: jest.fn() } }));
 jest.mock('../../app/services/registrationDraft', () => ({
   __esModule: true,
   default: { start: jest.fn(), clear: jest.fn(), hasSession: jest.fn() },
@@ -27,6 +34,7 @@ jest.mock('../../app/services/registrationDraft', () => ({
 let tree;
 beforeEach(() => {
   jest.clearAllMocks();
+  mockParams = { phoneNumber: 'test-phone' };
   RegistrationDraft.hasSession.mockReturnValue(true);
   mockRouter.canGoBack.mockReturnValue(true);
   jest.spyOn(Animated, 'timing').mockReturnValue({ start: jest.fn(), stop: jest.fn() });
@@ -46,7 +54,7 @@ function enterCode() {
   }
 }
 function verifyButton() {
-  return tree.root.findByType('Button').props;
+  return tree.root.findByType('EntryButton').props;
 }
 
 test('a rejected code clears the inputs and a corrected code can complete sign-in', async () => {
@@ -93,6 +101,25 @@ test('verification without a registration session leaves retry available', async
   expect(RegistrationDraft.start).not.toHaveBeenCalled();
   expect(mockRouter.push).not.toHaveBeenCalled();
   expect(verifyButton().disabled).toBe(false);
+});
+
+test('pasting a full code fills all six cells', () => {
+  mount(<Verification />);
+  act(() => { tree.root.findAllByType(TextInput)[2].props.onChangeText('246810'); });
+  expect(tree.root.findAllByType(TextInput).map(input => input.props.value).join('')).toBe('246810');
+  expect(verifyButton().disabled).toBe(false);
+});
+
+test('explicit sign-up starts a new registration through the existing registration endpoint', async () => {
+  mockParams.intent = 'sign-up';
+  UserService.registerStep1.mockResolvedValueOnce({ session_id: 'sign-up-session' });
+  mount(<Verification />);
+  enterCode();
+  await act(async () => { await verifyButton().onPress(); });
+  expect(UserService.verifyPhone).not.toHaveBeenCalled();
+  expect(UserService.registerStep1).toHaveBeenCalledWith({ phone_number: 'test-phone', otp: 246810 });
+  expect(RegistrationDraft.start).toHaveBeenCalledWith('test-phone', 'sign-up-session');
+  expect(mockRouter.push).toHaveBeenCalledWith('/(auth)/document-upload');
 });
 
 test.each([

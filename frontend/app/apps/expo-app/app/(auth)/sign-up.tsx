@@ -1,124 +1,184 @@
-import React, { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  SafeAreaView,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  View,
+  Animated, Easing, Keyboard, KeyboardAvoidingView, Platform,
+  ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
-import { ArrowRight, ShieldCheck, Wifi, WifiOff } from 'lucide-react-native';
-import { BeaconMark, Button, Field, StatusChip } from '../../components/ui';
-import { colors, fonts, typography } from '../config/theme';
-import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { StatusBar } from 'expo-status-bar';
+import { useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { AuthReveal } from '../../components/auth/AuthReveal';
+import { EmergencyEntryCard } from '../../components/auth/EmergencyEntryCard';
+import { SignInHeader } from '../../components/auth/SignInHeader';
+import { EntryButton } from '../../components/onboarding/EntryButton';
+import { Wave } from '../../components/onboarding/Wave';
+import { authColors, authFonts } from '../config/authTheme';
 import { cleanPhoneInput } from '../services/phoneInput';
 
-const SignInScreen = () => {
+export default function SignInScreen() {
   const router = useRouter();
-  const { canReachInternet } = useNetworkStatus();
+  const active = useIsFocused();
+  const reduced = useReducedMotion();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const panelWidth = Math.min(width, 440);
+
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [phoneFocused, setPhoneFocused] = useState(false);
+  const [showSignUp, setShowSignUp] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [canvas, setCanvas] = useState({ width, height });
+  const signUp = useRef(false);
+  const moving = useRef(false);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>();
+  const wipe = useRef<Animated.CompositeAnimation | null>(null);
+  const rise = useRef(new Animated.Value(0)).current;
+  const drift = useRef(new Animated.Value(0)).current;
 
-  const handlePhoneChange = (text: string) => {
-    setPhoneNumber(cleanPhoneInput(text));
-  };
+  useEffect(() => {
+    if (!active) return;
+    signUp.current = false;
+    moving.current = false;
+    rise.setValue(0);
+    drift.setValue(0);
+    setLeaving(false);
+    setShowSignUp(false);
+    return () => {
+      clearTimeout(noticeTimer.current);
+      wipe.current?.stop();
+    };
+  }, [active, drift, rise]);
 
-  const handleContinue = () => {
-    if (!phoneNumber || phoneNumber.length < 10) {
+  function chooseSignUp() {
+    if (moving.current) return;
+    signUp.current = true;
+    setShowSignUp(true);
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setShowSignUp(false), 2200);
+  }
+
+  function openCode() {
+    if (phoneNumber.length !== 10 || moving.current) return;
+    moving.current = true;
+    Keyboard.dismiss();
+
+    const navigate = () => router.push({
+      pathname: '/(auth)/otp-verify',
+      params: { phoneNumber, ...(signUp.current ? { intent: 'sign-up' } : {}) },
+    });
+
+    if (reduced) {
+      navigate();
       return;
     }
-    // Navigate to OTP screen with phone number
-    router.push({
-      pathname: '/(auth)/otp-verify',
-      params: { phoneNumber },
+
+    setLeaving(true);
+    wipe.current = Animated.parallel([
+      Animated.timing(rise, {
+        toValue: 1, duration: 900, easing: Easing.bezier(0.5, 0.05, 0.25, 1), useNativeDriver: false,
+      }),
+      Animated.timing(drift, { toValue: 900 / 1100, duration: 900, easing: Easing.linear, useNativeDriver: false }),
+    ]);
+    wipe.current.start(({ finished }) => {
+      if (finished) navigate();
     });
-  };
+  }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          <View style={styles.topRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Report an emergency without signing in"
-              onPress={() => router.push('/(offline)/emergency-type')}
-            >
-              <StatusChip
-                label={canReachInternet ? 'Online' : 'Offline ready'}
-                tone={canReachInternet ? 'ok' : 'warn'}
-                icon={canReachInternet ? Wifi : WifiOff}
-              />
-            </Pressable>
-          </View>
-
-          <View style={styles.brandBlock}>
-            <BeaconMark size={44} />
-            <Text style={styles.brand}>Bachau</Text>
-            <Text style={styles.tagline}>Emergency Sharing Response Network</Text>
-          </View>
-
-          <View style={styles.form}>
-            <Field
-              label="Mobile Number"
-              placeholder="98XXXXXXXX"
-              keyboardType="phone-pad"
-              value={phoneNumber}
-              onChangeText={handlePhoneChange}
-              maxLength={25}
-              autoFocus
-              left={
-                <View style={styles.codeBox}>
-                  <Text style={styles.codeText}>+977</Text>
-                </View>
-              }
+    <View
+      style={styles.screen}
+      onLayout={({ nativeEvent: { layout } }) => setCanvas({ width: layout.width, height: layout.height })}
+    >
+      <StatusBar style="dark" />
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={styles.flex} contentContainerStyle={styles.scroll}>
+          <View style={[styles.panel, { width: panelWidth }]}>
+            <SignInHeader
+              width={panelWidth} top={Math.max(54, insets.top + 20)}
+              active={active} reduced={reduced} onSignUp={chooseSignUp}
             />
-            <View style={styles.helper}>
-              <ShieldCheck size={14} color={colors.beaconText} strokeWidth={1.75} />
-              <Text style={styles.helperText}>Continue to enter your 6-digit verification code.</Text>
+            <View style={styles.form}>
+              <AuthReveal active={active} reduced={reduced} delay={590}>
+                <Text style={styles.label}>Phone number</Text>
+              </AuthReveal>
+              <AuthReveal active={active} reduced={reduced} delay={670}>
+                <View style={[styles.field, phoneFocused && styles.fieldFocused]}>
+                  <Text style={styles.prefix}>+977</Text>
+                  <TextInput
+                    accessibilityLabel="Phone number"
+                    autoComplete="tel-national"
+                    keyboardType="phone-pad"
+                    returnKeyType="go"
+                    style={styles.input}
+                    value={phoneNumber}
+                    onChangeText={(text) => setPhoneNumber(cleanPhoneInput(text))}
+                    onFocus={() => setPhoneFocused(true)}
+                    onBlur={() => setPhoneFocused(false)}
+                    onSubmitEditing={openCode}
+                    editable={!leaving}
+                  />
+                </View>
+              </AuthReveal>
+              <AuthReveal active={active} reduced={reduced} delay={750} style={styles.action}>
+                <EntryButton variant="send-code" title="Send code" onPress={openCode} disabled={phoneNumber.length !== 10 || leaving} />
+              </AuthReveal>
+              <AuthReveal active={active} reduced={reduced} delay={830} style={styles.help}>
+                <Text style={styles.label}>
+                  We'll text you a 6-digit code. No password needed.
+                </Text>
+              </AuthReveal>
             </View>
-
-            <View style={styles.action}>
-              <Button
-                label="Continue"
-                icon={ArrowRight}
-                iconPosition="right"
-                disabled={phoneNumber.length < 10}
-                onPress={handleContinue}
-              />
-            </View>
-
-            <Text style={styles.terms}>
-              By continuing, you agree to our <Text style={styles.link}>Terms of Service</Text> and{' '}
-              <Text style={styles.link}>Privacy Policy</Text>.
-            </Text>
+            <AuthReveal
+              active={active} reduced={reduced} delay={910}
+              style={[styles.footer, { paddingBottom: Math.max(34, insets.bottom + 14) }]}
+            >
+              <EmergencyEntryCard onPress={() => router.push('/(offline)/emergency-type')} />
+            </AuthReveal>
+            {showSignUp && (
+              <View pointerEvents="none" style={styles.notice}>
+                <Text accessibilityRole="alert" style={styles.noticeText}>Creating a new account</Text>
+              </View>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+      {leaving && (
+        <View style={StyleSheet.absoluteFill} pointerEvents="auto">
+          <Wave width={canvas.width} height={canvas.height} rise={rise} drift={drift} color={authColors.paper} />
+        </View>
+      )}
+    </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1, backgroundColor: authColors.dark },
   flex: { flex: 1 },
-  scrollContent: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 },
-  topRow: { flexDirection: 'row', justifyContent: 'flex-end' },
-  brandBlock: { alignItems: 'center', marginTop: 40, marginBottom: 40, gap: 10 },
-  brand: { ...typography.display, color: colors.text, fontSize: 34, lineHeight: 40 },
-  tagline: { ...typography.body, color: colors.text2, textAlign: 'center' },
-  form: { width: '100%', maxWidth: 420, alignSelf: 'center' },
-  codeBox: { paddingRight: 10, borderRightWidth: 1, borderRightColor: colors.border, height: 24, justifyContent: 'center' },
-  codeText: { color: colors.text, fontFamily: fonts.medium, fontSize: 14 },
-  helper: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
-  helperText: { ...typography.caption, color: colors.text2, flex: 1 },
-  action: { marginTop: 24 },
-  terms: { ...typography.caption, color: colors.text3, textAlign: 'center', marginTop: 16 },
-  link: { color: colors.text, fontFamily: fonts.medium, textDecorationLine: 'underline' },
+  scroll: { flexGrow: 1, alignItems: 'center' },
+  panel: { flexGrow: 1, backgroundColor: authColors.dark },
+  form: { paddingHorizontal: 22, marginTop: 76 },
+  label: {
+    color: authColors.darkMuted, fontFamily: authFonts.body, fontSize: 12, lineHeight: 18, textAlign: 'center',
+  },
+  field: {
+    marginTop: 6, minHeight: 50, borderRadius: 25, backgroundColor: authColors.darkField,
+    borderWidth: 1, borderColor: 'transparent', paddingHorizontal: 20,
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+  },
+  fieldFocused: { borderColor: authColors.darkFocus },
+  prefix: { color: authColors.darkMuted, fontFamily: authFonts.semibold, fontSize: 14, lineHeight: 21 },
+  input: {
+    flex: 1, minWidth: 0, color: authColors.white, fontFamily: authFonts.semibold, fontSize: 16,
+    letterSpacing: 0.32, minHeight: 42, paddingHorizontal: 0, paddingVertical: 0,
+  },
+  action: { marginTop: 16 },
+  help: { marginTop: 22 },
+  footer: { marginTop: 'auto', paddingHorizontal: 22, paddingTop: 32 },
+  notice: {
+    position: 'absolute', top: 108, left: 16, right: 16, borderRadius: 22, zIndex: 2,
+    paddingVertical: 14, paddingHorizontal: 18, backgroundColor: authColors.ink,
+  },
+  noticeText: { color: authColors.white, fontFamily: authFonts.semibold, fontSize: 14, lineHeight: 21 },
 });
-
-export default SignInScreen;
