@@ -1,21 +1,34 @@
-import { cleanView } from './mapHtml';
+import { cleanRoute, cleanView } from './mapHtml';
 
 export const homeMapDefault = { lat: 27.7154, lng: 85.3123, zoom: 15.8 };
 export const homeMapShellReady = 'bachao-home-map-shell-ready';
 const mapLibre = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl';
 
+export type TrackingMapState = {
+  reference: string;
+  point: { lat: number; lng: number } | null;
+  guardian: { lat: number; lng: number } | null;
+  route: [number, number][];
+};
+
 export type HomeMapState = {
   point: { lat: number; lng: number } | null;
   bottom: number;
   activity: boolean;
+  tracking?: TrackingMapState | null;
   recenter: number;
   reducedMotion: boolean;
 };
 
 export function homeMapUpdate(state: HomeMapState) {
   const point = cleanView(state.point ? { ...state.point, zoom: homeMapDefault.zoom } : null);
+  const tracking = state.tracking && {
+    reference: state.tracking.reference,
+    guardian: state.tracking.guardian && cleanView({ ...state.tracking.guardian, zoom: homeMapDefault.zoom }),
+    route: cleanRoute(state.tracking.route),
+  };
   return 'window.updateHomeMap && window.updateHomeMap(' +
-    JSON.stringify({ ...state, point }) + '); true;';
+    JSON.stringify({ ...state, point, tracking }) + '); true;';
 }
 
 export function buildHomeMapHtml(android: boolean) {
@@ -34,6 +47,7 @@ body.activity #map-scene{filter:blur(6px);transform:scale(1.08);pointer-events:n
 body.activity .location{visibility:hidden}
 body.activity .location::before{animation:none}
 .fallback svg{width:100%;height:100%}
+.guardian-pin{width:20px;height:20px;border-radius:50%;background:#0E8F7E;border:3px solid #fff;box-shadow:0 2px 6px #0003}
 .location{width:18px;height:18px;box-sizing:border-box;border:3px solid #fff;border-radius:50%;background:#2d6cff}
 .location::before{content:'';position:absolute;inset:-22px;border-radius:50%;background:rgba(45,108,255,.18);animation:pulse 2.4s infinite}
 @keyframes pulse{from{transform:scale(.4);opacity:1}to{transform:scale(1.5);opacity:0}}
@@ -85,6 +99,14 @@ function initializeHomeMap() {
     const markerElement = document.createElement('div');
     markerElement.className = 'location';
     const marker = new maplibregl.Marker({ element: markerElement });
+    const guardianElement = document.createElement('div');
+    guardianElement.className = 'guardian-pin';
+    const guardianMarker = new maplibregl.Marker({ element: guardianElement });
+    let guardianVisible = false;
+    let previousGuardian = null;
+    let lastRoute = '';
+    let lastReport = null;
+    let framedGuardian = false;
     let manual = false;
     let lastRecenter = -1;
     let previousPoint = null;
@@ -99,7 +121,45 @@ function initializeHomeMap() {
       if (!element.classList.contains('ready')) console.warn('Base map:', event.error?.message);
     });
 
-    updateCamera = ({ point, bottom, recenter, reducedMotion }) => {
+    function drawRoute(points) {
+      if (!map.isStyleLoaded()) return;
+      const serialized = JSON.stringify(points);
+      if (serialized === lastRoute) return;
+      const data = { type: 'FeatureCollection', features: points.length < 2 ? [] : [{
+        type: 'Feature', properties: {},
+        geometry: { type: 'LineString', coordinates: points.map(([lat, lng]) => [lng, lat]) },
+      }] };
+      const source = map.getSource('reporter-tracking-route');
+      if (source) source.setData(data);
+      else if (points.length >= 2) {
+        map.addSource('reporter-tracking-route', { type: 'geojson', data });
+        map.addLayer({
+          id: 'reporter-tracking-route', source: 'reporter-tracking-route', type: 'line',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#2D6CFF', 'line-width': 5, 'line-opacity': 0.9 },
+        });
+      }
+      lastRoute = serialized;
+    }
+
+    map.once('load', () => drawRoute(latestState?.tracking?.route || []));
+
+    updateCamera = ({ point, bottom, recenter, reducedMotion, tracking }) => {
+      const report = tracking?.reference ?? null;
+      const trackingChanged = report !== lastReport;
+      if (trackingChanged) framedGuardian = false;
+      lastReport = report;
+      const guardian = tracking?.guardian ?? null;
+      if (guardian && (guardian.lat !== previousGuardian?.lat || guardian.lng !== previousGuardian?.lng)) {
+        guardianMarker.setLngLat([guardian.lng, guardian.lat]);
+        if (!guardianVisible) guardianMarker.addTo(map);
+        guardianVisible = true;
+      } else if (!guardian && guardianVisible) {
+        guardianMarker.remove();
+        guardianVisible = false;
+      }
+      previousGuardian = guardian;
+      drawRoute(tracking?.route || []);
       const center = point || base;
       const moved = point?.lat !== previousPoint?.lat || point?.lng !== previousPoint?.lng;
       if (moved) {
@@ -112,9 +172,16 @@ function initializeHomeMap() {
         previousPoint = point;
       }
       const recentered = lastRecenter !== recenter;
-      if (recentered) manual = false;
+      if (recentered || trackingChanged) manual = false;
       lastRecenter = recenter;
-      if (!manual && (moved || recentered)) {
+      if (!manual && point && guardian && (!framedGuardian || recentered)) {
+        framedGuardian = true;
+        const availableHeight = element.clientHeight || 700;
+        map.fitBounds(new maplibregl.LngLatBounds([point.lng, point.lat], [guardian.lng, guardian.lat]), {
+          padding: { top: 90, left: 48, right: 48, bottom: Math.min(bottom + 35, availableHeight * 0.60) },
+          maxZoom: 16, duration: reducedMotion || !element.classList.contains('ready') ? 0 : 550,
+        });
+      } else if (!manual && (moved || recentered || trackingChanged)) {
         const offset = (175 - (Math.min(bottom, 560) + 30)) / 2;
         map.easeTo({
           center: [center.lng, center.lat], zoom: center.zoom, offset: [0, offset],

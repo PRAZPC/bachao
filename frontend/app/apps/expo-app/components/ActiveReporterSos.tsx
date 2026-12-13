@@ -10,7 +10,7 @@ import ReporterTracking from './ReporterTracking';
 import { smsStyles } from './reportScreenStyles';
 import { AppBar, Button, Card } from './ui';
 
-type Props = { online: boolean; requested?: string };
+type Props = { online: boolean; requested?: string; onResume?: (report: ActiveReporterReport) => void };
 type Result =
   | { kind: 'loading' | 'empty' | 'error' }
   | { kind: 'active'; report: ActiveReporterReport; status?: SOSStatusResponse };
@@ -22,7 +22,7 @@ export default function ActiveReporterSos(props: Props) {
     {...props} session={session} />;
 }
 
-function ReportLookup({ online, requested, session }: Props & { session: number }) {
+function ReportLookup({ online, requested, onResume, session }: Props & { session: number }) {
   const router = useRouter();
   const [result, setResult] = useState<Result>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -75,9 +75,10 @@ function ReportLookup({ online, requested, session }: Props & { session: number 
       <Card>
         <Text accessibilityRole="header" style={smsStyles.value}>Active online SOS</Text>
         <Text style={smsStyles.body}>{report.type}</Text>
-        <Button label="Resume tracking" fullWidth onPress={() => router.push({
-          pathname: '/(online)/active-report', params: { reference: report.reference },
-        })} />
+        <Button label="Resume tracking" fullWidth onPress={() => {
+          if (onResume) onResume(report);
+          else router.push({ pathname: '/(online)/active-report', params: { reference: report.reference } });
+        }} />
       </Card>
     );
   }

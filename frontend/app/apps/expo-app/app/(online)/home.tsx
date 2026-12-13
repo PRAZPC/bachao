@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import ReporterTracking, { type ReporterTrack } from '../../components/ReporterTracking';
 import ActiveReporterSos from '../../components/ActiveReporterSos';
 import RecoveredSmsReceipt from '../../components/RecoveredSmsReceipt';
 import { EmergencySheet, emergencySheetHeight, type EmergencySheetState } from '../../components/home/EmergencySheet';
@@ -14,6 +15,10 @@ import { HomeActivity } from '../../components/home/HomeActivity';
 import { SOSReview } from '../../components/reporting/SOSReview';
 import { useHomeTileEntrance } from '../../components/home/useHomeTileEntrance';
 import { type HomeCategory, type HomeProblem } from '../data/homeEmergencies';
+import { EMERGENCY_TYPES } from '../data/emergencyData';
+import { getIncidentType } from '../utils/smsEncoder';
+import type { ActiveReporterReport } from '../services/api/sos.service';
+import type { TrackingMapState } from '../services/homeMapHtml';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { GuardiansService } from '../services/api/guardians.service';
 import { OrganizationsService } from '../services/api/organization.service';
@@ -63,6 +68,33 @@ export default function HomeScreen() {
   const [showActivity, setShowActivity] = useState(false);
   const [review, setReview] = useState<{ category: HomeCategory; problem?: HomeProblem } | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
+  const [tracking, setTracking] = useState<ReporterTrack | null>(null);
+  const [trackingMap, setTrackingMap] = useState<TrackingMapState | null>(null);
+  const [trackingHeight, setTrackingHeight] = useState(340);
+  const [returnToActivity, setReturnToActivity] = useState(false);
+
+  const startTracking = useCallback((next: ReporterTrack, fromActivity = false) => {
+    setReview(null);
+    setShowActivity(false);
+    setTrackingMap(null);
+    setTrackingHeight(340);
+    setReturnToActivity(fromActivity);
+    setTracking(next);
+  }, []);
+  const closeTracking = useCallback(() => {
+    setTracking(null);
+    setTrackingMap(null);
+    setShowActivity(returnToActivity);
+  }, [returnToActivity]);
+
+  function resumeTracking(report: ActiveReporterReport, fromActivity = false) {
+    const emergency = EMERGENCY_TYPES.find(item => getIncidentType(item.backendCode).apiType === report.type);
+    startTracking({
+      reference: report.reference,
+      kindText: report.type,
+      emergencyNumber: emergency?.emergencyNumber ?? '112',
+    }, fromActivity);
+  }
   const closeReview = useCallback(() => setReview(null), []);
   const changeReview = useCallback(() => {
     setReview(null);
@@ -82,7 +114,7 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (review) return false;
+      if (tracking || review) return false;
       if (showActivity) { setShowActivity(false); return true; }
       if (state.kind === 'idle') return false;
       Keyboard.dismiss();
@@ -90,7 +122,7 @@ export default function HomeScreen() {
       return true;
     });
     return () => subscription.remove();
-  }, [review, showActivity, state.kind]));
+  }, [review, showActivity, state.kind, tracking]));
 
   const offline = manualOffline || !canReachInternet;
   const top = Math.max(58, insets.top + 12);
@@ -100,12 +132,14 @@ export default function HomeScreen() {
   const latitude = where?.latitude;
   const longitude = where?.longitude;
   const mapState = useMemo(() => ({
-    point: latitude === undefined || longitude === undefined ? null : { lat: latitude, lng: longitude },
-    bottom: sheetBottom + (review ? 487 : collapsed ? 40 : sheetHeight),
+    point: tracking ? trackingMap?.point ?? null :
+      latitude === undefined || longitude === undefined ? null : { lat: latitude, lng: longitude },
+    tracking: tracking ? trackingMap ?? { reference: tracking.reference, point: null, guardian: null, route: [] } : null,
+    bottom: tracking ? trackingHeight : sheetBottom + (review ? 487 : collapsed ? 40 : sheetHeight),
     recenter,
     activity: showActivity,
     reducedMotion: reduced,
-  }), [collapsed, latitude, longitude, recenter, reduced, review, sheetBottom, sheetHeight, showActivity]);
+  }), [collapsed, latitude, longitude, recenter, reduced, review, sheetBottom, sheetHeight, showActivity, tracking, trackingHeight, trackingMap]);
   const place = where ? where.address || 'Current location' : refreshing ? 'Finding your location' : 'Location unavailable';
   const accuracy = where && Number.isFinite(where.accuracy) && where.accuracy > 0
     ? (where.accuracy > 50 ? 'Approximate' : 'Current position') + ' \u00b7 \u00b1' + Math.round(where.accuracy) + ' m'
@@ -154,22 +188,24 @@ export default function HomeScreen() {
         <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
           reduced={reduced} canAlert={guardian || organization} onAlerts={showAlerts} showRecenter={!!review || state.kind !== 'search'}
           onRecenter={() => { setRecenter(value => value + 1); void load(canReachInternet); }} />
-        {review ? (
+        {!tracking && (review ? (
           <SOSReview
             key={review.category.key + ':' + (review.problem?.key ?? '')}
             params={{ homeCategory: review.category.key, homeProblem: review.problem?.key }}
-            home={{ bottom: sheetBottom, offline, mapLocation: where, onBack: closeReview, onChange: changeReview, onBusyChange: setReviewBusy }}
+            home={{ bottom: sheetBottom, offline, mapLocation: where, onBack: closeReview, onChange: changeReview, onBusyChange: setReviewBusy, onTrack: startTracking }}
           />
         ) : (
           <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
             reduced={reduced} tileEntrance={tileEntrance} onCollapse={setCollapsed} onState={setState} onReport={report}>
-            <ActiveReporterSos online={canReachInternet} />
+            <ActiveReporterSos online={canReachInternet} onResume={resumeTracking} />
             <RecoveredSmsReceipt online={canReachInternet} />
           </EmergencySheet>
-        )}
+        ))}
       </>)}
-      {showActivity && <HomeActivity reduced={reduced} />}
-      <HomeNavigation selected={showActivity ? "activity" : "home"} bottom={navBottom} reduced={reduced} onSelect={selectTab} />
+      {showActivity && <HomeActivity reduced={reduced} onResume={report => resumeTracking(report, true)} />}
+      {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
+        onDone={closeTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
+        <HomeNavigation selected={showActivity ? "activity" : "home"} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
     </View>
   );
 }
