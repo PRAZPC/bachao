@@ -5,6 +5,8 @@ from typing import List, Optional
 from datetime import datetime
 import math
 
+DEFAULT_DISPATCH_RADIUS_KM = 50.0
+
 class GuardianService:
     
     @staticmethod
@@ -72,9 +74,10 @@ class GuardianService:
     def find_nearest_guardians(
         latitude: float, 
         longitude: float, 
-        limit: int = 5,
-        max_distance_km: float = 50.0,
-        db: Session = None
+        limit: Optional[int] = 5,
+        max_distance_km: float = DEFAULT_DISPATCH_RADIUS_KM,
+        db: Session = None,
+        exclude_user_id: Optional[int] = None,
     ) -> List[Guardian]:
         """Find nearest available guardians using Haversine formula"""
         
@@ -83,6 +86,8 @@ class GuardianService:
         guardians_with_distance = []
         
         for guardian in available_guardians:
+            if guardian.user_id == exclude_user_id:
+                continue
             if guardian.current_lat is not None and guardian.current_lng is not None:
                 distance = GuardianService.calculate_distance(
                     latitude, longitude,
@@ -94,7 +99,7 @@ class GuardianService:
         
         # Sort by distance and return top N
         guardians_with_distance.sort(key=lambda x: x[1])
-        return [guardian for guardian, distance in guardians_with_distance[:limit]]
+        return [guardian for guardian, _ in guardians_with_distance[:limit]]
     
     @staticmethod
     def calculate_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> float:

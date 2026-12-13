@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from model.sos import SOSRequest
+from model.sos import DispatchPreviewRequest, SOSRequest
 from services.incident_service import IncidentService
 from services.guardian_service import GuardianService
 from core.database import get_db
@@ -18,6 +18,7 @@ from services.organization_alerts import notify_organizations
 from services.severity import score_and_escalate, severity_fields
 from services.sub_types import normalize_sub_type
 from services.reporter_activity import reporter_activity, reporter_alerts
+from services.dispatch_preview import dispatch_preview
 
 router = APIRouter()
 
@@ -39,6 +40,15 @@ def _existing_sos_response(incident, current_user: User):
         },
         "duplicate": True,
     }
+
+@router.post("/dispatch-preview")
+def preview_dispatch(
+    payload: DispatchPreviewRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return dispatch_preview(db, current_user.id, payload.type, payload.lat, payload.lng)
+
 
 @router.post("")
 @router.post("/", include_in_schema=False)
@@ -72,7 +82,7 @@ def create_sos(
             longitude=payload.lng,
             source="APP",
             creator_id=current_user.id,
-            description=f"SOS request from device: {payload.device_id}",
+            description=(payload.description or "").strip() or f"SOS request from device: {payload.device_id}",
             sub_type=normalize_sub_type(payload.sub_type),
             location_accuracy_m=assessment["accuracy_m"],
             location_age_s=assessment["age_s"],
@@ -96,7 +106,7 @@ def create_sos(
     
     # Find nearest guardians
     guardians = GuardianService.find_nearest_guardians(
-        incident.latitude, incident.longitude, db=db
+        incident.latitude, incident.longitude, db=db, exclude_user_id=current_user.id
     )
     
     # Broadcast to WebSocket connections
