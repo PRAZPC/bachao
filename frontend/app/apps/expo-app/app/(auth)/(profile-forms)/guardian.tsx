@@ -61,7 +61,7 @@ const GuardianApplicationScreen = () => {
 
   const leaveApplication = () => {
     if (router.canGoBack()) router.back();
-    else router.replace('/(online)/profile');
+    else router.replace('/(online)/account-details');
   };
   const [formData, setFormData] = useRegistrationField('guardian.formData', {
     fullName: '',

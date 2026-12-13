@@ -38,7 +38,7 @@ const ApplicationSubmittedScreen = () => {
       <View style={styles.bottom}>
         <View style={styles.bottomInner}>
           <Button label="Go to Home" icon={House} iconPosition="right" onPress={handleGoHome} />
-          <Button label="View Status on Profile" variant="ghost" onPress={() => router.push('/(online)/profile' as any)} />
+          <Button label="View Status on Profile" variant="ghost" onPress={() => router.push('/(online)/account-details')} />
         </View>
       </View>
     </SafeAreaView>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
@@ -71,7 +71,7 @@ export function HomeNavigation({ selected = 'home', bottom, reduced, onSelect }:
   const position = useRef(new Animated.Value(selectedIndex)).current;
   const [slotWidth, setSlotWidth] = useState(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (reduced) {
       position.setValue(selectedIndex);
       return;
@@ -87,7 +87,7 @@ export function HomeNavigation({ selected = 'home', bottom, reduced, onSelect }:
     <HomeGlass style={[styles.navigation, { bottom }]}>
       <View style={styles.navRow} onLayout={event => setSlotWidth(event.nativeEvent.layout.width / tabs.length)}>
         {slotWidth > 0 && (
-          <Animated.View pointerEvents="none" style={[styles.knobRing, {
+          <Animated.View testID="home-tab-indicator" pointerEvents="none" style={[styles.knobRing, {
             left: (slotWidth - 62) / 2,
             transform: [{ translateX: position.interpolate({ inputRange: [0, 1], outputRange: [0, slotWidth] }) }],
           }]}>

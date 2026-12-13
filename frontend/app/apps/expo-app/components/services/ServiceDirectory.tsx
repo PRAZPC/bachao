@@ -11,10 +11,11 @@ import {
   type ServiceFilter, type ServiceKind, type ServiceLocation,
 } from './serviceDirectory';
 
-export function ServiceDirectory({ top, bottom, reduced, location, locating, demo = false, onReport }: {
-  top: number; bottom: number; reduced: boolean; location: ServiceLocation | null; locating: boolean;
+export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true, location, locating, demo = false, onReport }: {
+  top: number; bottom: number; reduced: boolean; animateEntrance?: boolean; location: ServiceLocation | null; locating: boolean;
   demo?: boolean; onReport: (kind: ServiceKind) => void;
 }) {
+  const reduceEntrance = reduced || !animateEntrance;
   const [selected, setSelected] = useState<ServiceFilter>('All');
   const places = useMemo(() => location ? nearbyPlaces(location) : [], [location]);
   const matching = demo ? demoServicePlaces(selected) : places
@@ -47,10 +48,10 @@ export function ServiceDirectory({ top, bottom, reduced, location, locating, dem
       </View>
       <ScrollView accessibilityLabel="Services directory" showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingTop: top, paddingBottom: bottom }]}>
-        <AuthReveal active reduced={reduced} delay={0} duration={800}>
+        <AuthReveal active reduced={reduceEntrance} delay={0} duration={800}>
           <HomeGlass panel style={styles.titlePanel}><Text accessibilityRole="header" style={styles.title}>Services</Text></HomeGlass>
         </AuthReveal>
-        <Panel title="Call now" detail="Free, one tap" reduced={reduced} order={1}>
+        <Panel title="Call now" detail="Free, one tap" reduced={reduceEntrance} order={1}>
           <View style={styles.callTiles}>
             {callNow.map(({ name, number, art, scale }) => (
               <ServiceButton key={number} accessibilityRole="button" accessibilityLabel={'Call ' + name + ', ' + number}
@@ -65,7 +66,7 @@ export function ServiceDirectory({ top, bottom, reduced, location, locating, dem
             ))}
           </View>
         </Panel>
-        <Panel title="More helplines" detail="Tap to call" reduced={reduced} order={2}>
+        <Panel title="More helplines" detail="Tap to call" reduced={reduceEntrance} order={2}>
           <View style={styles.list}>
             {helplines.map(({ name, number, detail }, index) => (
               <ServiceButton key={number} accessibilityRole="button" accessibilityLabel={'Call ' + name + ', ' + number}
@@ -79,7 +80,7 @@ export function ServiceDirectory({ top, bottom, reduced, location, locating, dem
             ))}
           </View>
         </Panel>
-        <Panel title="Nearby" reduced={reduced} order={3}>
+        <Panel title="Nearby" reduced={reduceEntrance} order={3}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail}
             contentContainerStyle={styles.filterRail}>
             {serviceFilters.map(filter => (
@@ -130,7 +131,7 @@ export function ServiceDirectory({ top, bottom, reduced, location, locating, dem
           {!demo && <Text accessibilityRole="link" onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {})}
             style={styles.attribution}>© OpenStreetMap contributors</Text>}
         </Panel>
-        <Panel title="First aid" detail="Works offline" reduced={reduced} order={4}>
+        <Panel title="First aid" detail="Works offline" reduced={reduceEntrance} order={4}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail}
             contentContainerStyle={styles.aidRail} decelerationRate="fast" snapToInterval={150} disableIntervalMomentum>
             {firstAid.map(item => <View key={item.title} style={styles.aidCard}>
@@ -140,7 +141,7 @@ export function ServiceDirectory({ top, bottom, reduced, location, locating, dem
             </View>)}
           </ScrollView>
         </Panel>
-        <AuthReveal active reduced={reduced} delay={350} duration={800}>
+        <AuthReveal active reduced={reduceEntrance} delay={350} duration={800}>
           <HomeGlass panel style={[styles.panel, styles.sharePanel]}>
             <View style={styles.rowCopy}>
               <Text style={styles.rowTitle}>Share live location</Text>
