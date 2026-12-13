@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from model.sos import SOSRequest
 from services.incident_service import IncidentService
@@ -17,6 +17,7 @@ from core.location_confidence import assess_location, location_fields
 from services.organization_alerts import notify_organizations
 from services.severity import score_and_escalate, severity_fields
 from services.sub_types import normalize_sub_type
+from services.reporter_activity import reporter_activity, reporter_alerts
 
 router = APIRouter()
 
@@ -198,6 +199,26 @@ def get_active_reporter_sos(
         "type": report.type.value,
         "status": report.status.value,
     }}
+
+
+@router.get("/activity")
+def get_reporter_activity(
+    limit: int = Query(20, ge=1, le=50),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read activity calculated from the signed-in reporter's own reports."""
+    return reporter_activity(db, current_user.id, limit)
+
+
+@router.get("/alerts")
+def get_reporter_alerts(
+    limit: int = Query(20, ge=1, le=50),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read recorded lifecycle updates for the reporter's own incidents."""
+    return {"alerts": reporter_alerts(db, current_user.id, limit)}
 
 
 @router.get("/{external_id}/status")
