@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  Image, Keyboard, Platform, Pressable,
+  Image, Keyboard, Pressable,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -13,6 +13,7 @@ import {
   findHomeCategory, homeCategories, searchHomeProblems, type HomeCategory, type HomeProblem,
 } from '../../app/data/homeEmergencies';
 import { AuthReveal } from '../auth/AuthReveal';
+import { EmergencyTile } from './EmergencyTile';
 import { HomeGlass } from './HomeGlass';
 import { HomeIcon } from './HomeIcon';
 
@@ -217,18 +218,8 @@ export function EmergencySheet({ bottom, height, state, collapsed, reduced, onCo
                           {tileRows.map((row, rowIndex) => (
                             <View key={row[0].key} style={styles.tileRow}>
                               {row.map((category, index) => (
-                                <AuthReveal key={category.key} active reduced={reduced}
-                                  delay={(rowIndex * 2 + index) * 50} duration={700} style={styles.tileWrap}>
-                                  <Pressable accessibilityRole="button" accessibilityLabel={category.title}
-                                    onPress={() => go({ kind: 'category', category })}>
-                                    {({ pressed }) => (
-                                      <View style={[styles.tile, pressed && styles.tilePressed]}>
-                                        <Image source={category.tile} style={styles.tileImage} resizeMode="contain" fadeDuration={0} />
-                                        <Text style={styles.tileLabel}>{category.title}</Text>
-                                      </View>
-                                    )}
-                                  </Pressable>
-                                </AuthReveal>
+                                <EmergencyTile key={category.key} category={category} reduced={reduced}
+                                  index={rowIndex * 2 + index} onPress={() => go({ kind: 'category', category })} />
                               ))}
                             </View>
                           ))}
@@ -292,20 +283,6 @@ const styles = StyleSheet.create({
   searchButton: { height: 46, width: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
   grid: { gap: 12, paddingBottom: 5 },
   tileRow: { flexDirection: 'row', gap: 12 },
-  tileWrap: { flex: 1, minWidth: 0 },
-  tile: {
-    height: 102, borderRadius: 20, borderWidth: 1.5, borderColor: 'rgba(17,17,19,0.10)',
-    justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 14, backgroundColor: '#fff', overflow: 'hidden',
-    ...Platform.select({
-      web: { boxShadow: '0 2px 0 rgba(17,17,19,0.07), 0 8px 18px rgba(17,17,19,0.07)' },
-      default: { elevation: 2, shadowColor: authColors.ink, shadowRadius: 9, shadowOpacity: 0.14,
-        shadowOffset: { width: 0, height: 5 } },
-    }),
-  },
-  tilePressed: { backgroundColor: authColors.soft, transform: [{ scale: 0.97 }],
-    ...Platform.select({ web: { boxShadow: 'none' }, default: { elevation: 0, shadowOpacity: 0 } }) },
-  tileImage: { position: 'absolute', right: -12, top: -44, width: 160, height: 160 },
-  tileLabel: { fontFamily: authFonts.bold, fontSize: 16, color: authColors.ink, lineHeight: 24, includeFontPadding: false },
   categoryHeader: { height: categoryHeaderHeight, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   categoryTitle: { flex: 1 },
   groupHeading: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 20 },
