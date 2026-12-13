@@ -1,7 +1,7 @@
 /**
  * Follows what happens to an alert after it was sent over the internet.
  * Asks the status route every few seconds until the alert is resolved or cancelled.
- * A failed check changes nothing on screen: the "sent" banner stays as it was.
+ * The last confirmed report state survives failed checks.
  */
 import type { SOSStatusResponse } from './api/types';
 
@@ -17,10 +17,13 @@ export function isFinalSOSStatus(status: unknown): boolean {
   return s === 'resolved' || s === 'cancelled' || s === 'canceled';
 }
 
+export type SOSConnection = 'connected' | 'retrying' | 'unavailable';
+
 export interface SOSStatusPollerOptions {
   reference: string;
   fetchStatus: (reference: string) => Promise<SOSStatusResponse>;
   onStatus: (status: SOSStatusResponse) => void;
+  onConnection?: (state: SOSConnection) => void;
   intervalMs?: number;
   // Timer functions can be replaced so the logic can be tested without waiting.
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -51,15 +54,18 @@ export function startSOSStatusPolling(opts: SOSStatusPollerOptions): () => void 
     try {
       status = await opts.fetchStatus(opts.reference);
     } catch (error: any) {
-      if (error && error.statusCode === 404) {
+      if (stopped) return;
+      if (error?.statusCode === 404) {
         stopped = true;
+        opts.onConnection?.('unavailable');
         return;
       }
     }
     if (stopped) return;
 
     // An empty or odd answer counts as a failed check.
-    if (status && typeof status.status === 'string') {
+    if (status && status.reference === opts.reference && typeof status.status === 'string') {
+      opts.onConnection?.('connected');
       try {
         opts.onStatus(status);
       } catch {
@@ -69,6 +75,8 @@ export function startSOSStatusPolling(opts: SOSStatusPollerOptions): () => void 
         stopped = true;
         return;
       }
+    } else {
+      opts.onConnection?.('retrying');
     }
     handle = setTimer(poll, intervalMs);
   };

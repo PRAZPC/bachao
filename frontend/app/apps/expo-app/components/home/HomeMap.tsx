@@ -1,8 +1,10 @@
-import { createElement, memo, useCallback, useEffect, useRef } from 'react';
+import { createElement, memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { buildHomeMapHtml, homeMapShellReady, homeMapUpdate, type HomeMapState } from '../../app/services/homeMapHtml';
+
+import { loadMapAmbulance } from '../../app/services/homeMapVehicles';
 
 const html = buildHomeMapHtml(Platform.OS === 'android');
 const source = { html };
@@ -12,8 +14,19 @@ const allowMapDocument = ({ url }: { url: string }) => url === 'about:blank';
 export const HomeMap = memo(function HomeMap({ state }: { state: HomeMapState }) {
   const native = useRef<WebView>(null);
   const browser = useRef<HTMLIFrameElement>(null);
+  const [ambulanceImage, setAmbulanceImage] = useState<string>();
+  const wantsAmbulance = state.tracking?.vehicle === 'ambulance';
   const latest = useRef(state);
-  latest.current = state;
+  latest.current = state.tracking && wantsAmbulance && ambulanceImage
+    ? { ...state, tracking: { ...state.tracking, ambulanceImage } }
+    : state;
+
+  useEffect(() => {
+    if (!wantsAmbulance || ambulanceImage) return;
+    let active = true;
+    void loadMapAmbulance().then(image => { if (active) setAmbulanceImage(image); }).catch(() => {});
+    return () => { active = false; };
+  }, [wantsAmbulance, ambulanceImage]);
 
   const update = useCallback(() => {
     if (Platform.OS === 'web') {
@@ -35,7 +48,7 @@ export const HomeMap = memo(function HomeMap({ state }: { state: HomeMapState })
     return () => window.removeEventListener('message', onShellReady);
   }, [update]);
 
-  useEffect(() => { update(); }, [state, update]);
+  useEffect(() => { update(); }, [state, ambulanceImage, update]);
   return (
     <View style={styles.map} pointerEvents={state.activity ? 'none' : 'auto'}>
       {Platform.OS === 'web' ? createElement('iframe', {

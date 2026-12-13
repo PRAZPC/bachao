@@ -1,62 +1,107 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, Linking, SafeAreaView, ScrollView, StatusBar, Text, View } from 'react-native';
-import { AppBar, Button, Card, StatusChip } from './ui';
-import { colors } from '../app/config/theme';
-import { smsStyles } from './reportScreenStyles';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, BackHandler, Linking, StyleSheet, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { SOSService } from '../app/services/api/sos.service';
 import type { SOSStatusResponse } from '../app/services/api/types';
-import {
-  startSOSStatusPolling,
-  describeSOSStatus,
-  describeGuardianDistance,
-} from '../app/services/sosStatusPoller';
-import IncidentMap from './IncidentMap';
-import {
-  reporterPins,
-  reporterRoute,
-  reporterNote,
-  routeSummary,
-  reporterStep,
-  reporterStepLabel,
-  minutesAwayText,
-  locationLine,
-  severityLine,
-} from '../app/services/reporterLive';
+import { homeCategories } from '../app/data/homeEmergencies';
+import { startSOSStatusPolling, type SOSConnection } from '../app/services/sosStatusPoller';
+import { reporterPins, reporterRoute, reporterStep, routeSummary } from '../app/services/reporterLive';
+import type { TrackingMapState } from '../app/services/homeMapHtml';
+import { getIncidentType } from '../app/utils/smsEncoder';
+import { HomeMap } from './home/HomeMap';
+import { ReportClosed, ReportClosureConfirmation } from './reporting/ReportClosure';
+import { TrackingPanel } from './reporting/TrackingPanel';
 
-
-type Props = {
+export type ReporterTrack = {
   reference: string;
   kindText: string;
   emergencyNumber: string;
   guardians?: number;
   initialStatus?: SOSStatusResponse | null;
   fallbackLocation?: { latitude: number; longitude: number } | null;
+};
+
+type Props = ReporterTrack & {
   onDone: () => void;
+  onReturnHome?: () => void;
+  onMapChange?: (map: TrackingMapState) => void;
+  onSheetHeight?: (height: number) => void;
 };
 
 export default function ReporterTracking({
   reference, kindText, emergencyNumber, guardians, initialStatus = null,
-  fallbackLocation = null, onDone,
+  fallbackLocation = null, onDone, onReturnHome, onMapChange, onSheetHeight,
 }: Props) {
-  // What the server last said about the sent alert (null until the first check works).
+  const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const bottom = Math.max(22, insets.bottom + 8);
   const [alertStatus, setAlertStatus] = useState<SOSStatusResponse | null>(initialStatus);
+  const [connection, setConnection] = useState<SOSConnection>('connected');
   const [confirmedClosure, setConfirmedClosure] = useState<'resolved' | 'cancelled' | null>(null);
   const [confirmingSafe, setConfirmingSafe] = useState(false);
   const [closingReport, setClosingReport] = useState(false);
   const [closeError, setCloseError] = useState('');
-  const closeInFlight = React.useRef(false);
+  const [height, setHeight] = useState(320);
+  const closeInFlight = useRef(false);
+  const updateSheetHeight = useCallback((next: number) => {
+    setHeight(next);
+    onSheetHeight?.(next + bottom);
+  }, [bottom, onSheetHeight]);
 
-  useEffect(() => {
-    if (confirmedClosure) return undefined;
+  useFocusEffect(useCallback(() => {
+    if (confirmedClosure) return;
     return startSOSStatusPolling({
       reference,
-      fetchStatus: (reference) => SOSService.getStatus(reference),
+      fetchStatus: (id) => SOSService.getStatus(id),
       onStatus: setAlertStatus,
+      onConnection: setConnection,
     });
-  }, [reference, confirmedClosure]);
+  }, [reference, confirmedClosure]));
 
-  const markSafe = async (reference: string) => {
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!closeInFlight.current) onDone();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onDone]));
+
+  const step = confirmedClosure ?? reporterStep(alertStatus);
+  const finished = step === 'resolved' || step === 'cancelled';
+  const guardian = alertStatus?.guardian;
+  const route = routeSummary(alertStatus);
+  const etaValue = route ? guardian?.route?.minutes : guardian?.estimated_arrival_min;
+  const eta = typeof etaValue === 'number' && Number.isFinite(etaValue) && etaValue >= 0
+    ? Math.max(1, Math.round(etaValue)) : undefined;
+
+  const map = useMemo<TrackingMapState>(() => {
+    const pins = reporterPins(alertStatus, fallbackLocation);
+    const point = pins.find(pin => pin.kind === 'me');
+    const responder = pins.find(pin => pin.kind === 'guardian');
+    return {
+      reference,
+      point: point ? { lat: point.lat, lng: point.lng } : null,
+      guardian: responder ? { lat: responder.lat, lng: responder.lng } : null,
+      route: reporterRoute(alertStatus),
+      vehicle: responder && (alertStatus?.type === 'Medical' || alertStatus?.type === 'Accident')
+        ? 'ambulance' : undefined,
+    };
+  }, [alertStatus, fallbackLocation, reference]);
+
+  useEffect(() => { onMapChange?.(map); }, [map, onMapChange]);
+
+  const closeConfirmation = () => {
     if (closeInFlight.current) return;
+    setConfirmingSafe(false);
+    setCloseError('');
+  };
+
+  const markSafe = async () => {
+    if (closeInFlight.current || finished) return;
     closeInFlight.current = true;
     setClosingReport(true);
     setCloseError('');
@@ -76,137 +121,43 @@ export default function ReporterTracking({
     }
   };
 
-  const statusView = guardians === undefined ? null : describeSOSStatus(alertStatus, reference, guardians);
-  const step = confirmedClosure ?? reporterStep(alertStatus);
-  const pins = reporterPins(
-    alertStatus,
-    fallbackLocation,
-  );
-  const guardianNow = alertStatus ? alertStatus.guardian : null;
-  const onTheWay = step === 'on_the_way';
-  const arrival =
-    guardianNow && typeof guardianNow.estimated_arrival_min === 'number'
-      ? `The guardian estimated about ${guardianNow.estimated_arrival_min} min.`
-      : '';
-  const detailLines = [
-    onTheWay ? (routeSummary(alertStatus) || minutesAwayText(guardianNow ? guardianNow.minutes_away : null)) : '',
-    onTheWay && !routeSummary(alertStatus) ? describeGuardianDistance(guardianNow).trim() : '',
-    step === 'accepted' || onTheWay ? arrival : '',
-    step === 'sent' && statusView ? statusView.text : '',
-    locationLine(alertStatus),
-    severityLine(alertStatus),
-  ].filter((line) => line !== '');
-  const reportFinished = step === 'resolved' || step === 'cancelled';
-  const milestones = [
-    { id: 'sent', label: 'Alert sent' },
-    { id: 'accepted', label: 'Guardian accepted' },
-    { id: 'on_the_way', label: 'Guardian on the way' },
-    { id: 'arrived', label: 'Guardian arrived' },
-  ];
-  const activeMilestone = milestones.findIndex((milestone) => milestone.id === step);
   const callEmergencyNumber = () => {
     Linking.openURL('tel:' + emergencyNumber).catch(() =>
       Alert.alert('Could not start the call', 'Call ' + emergencyNumber + ' directly.'),
     );
   };
 
-  return (
-    <SafeAreaView style={smsStyles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <AppBar onBack={closingReport ? undefined : onDone} title={reportFinished ? 'Report status' : 'Track your report'} />
-      <ScrollView contentContainerStyle={smsStyles.content}>
-        <View style={smsStyles.summary}>
-          <StatusChip
-            label={reportFinished ? 'Report closed' : 'SOS submitted'}
-            tone={step === 'resolved' ? 'ok' : reportFinished ? 'neutral' : 'info'}
-          />
-          <Text accessibilityRole="header" style={smsStyles.title}>
-            {confirmedClosure === 'resolved' ? 'You’re marked safe' : reporterStepLabel(step)}
-          </Text>
-          <Text style={smsStyles.body}>{kindText}</Text>
-          <Text selectable style={smsStyles.body}>
-            Reference {reference}
-          </Text>
-        </View>
+  const category = homeCategories.find(item => getIncidentType(item.code).apiType === (alertStatus?.type ?? kindText));
+  const panel = finished ? <ReportClosed reference={reference} state={step}
+    markedSafe={confirmedClosure === 'resolved'} onDone={onReturnHome ?? onDone} /> : (
+    <>
+      <TrackingPanel
+        bottom={bottom} reduced={reduced} onHeightChange={updateSheetHeight}
+        step={step} connection={connection} reference={reference}
+        category={category?.title || kindText} art={category?.image}
+        responder={guardian ? { name: guardian.name || 'Guardian', role: guardian.certificate_type } : undefined}
+        eta={eta} estimateDetail={route ? 'Driving estimate without traffic.' :
+          guardian?.estimated_arrival_min != null ? 'Arrival estimate shared by your responder.' : undefined}
+        detail={guardians === 0 ? 'No guardian has been notified yet.' : undefined}
+        emergencyNumber={emergencyNumber} onCall={callEmergencyNumber}
+        onSafe={() => setConfirmingSafe(true)} onBack={onDone}
+      />
+      <ReportClosureConfirmation visible={confirmingSafe} pending={closingReport}
+        error={closeError} onKeepTracking={closeConfirmation} onConfirm={markSafe} />
+    </>
+  );
 
-        {reportFinished ? (
-          <Card>
-            <Text style={smsStyles.body}>
-              {step === 'resolved'
-                ? 'This report is resolved. If you need help again, start a new report.'
-                : 'This report was cancelled. If you still need help, start a new report.'}
-            </Text>
-          </Card>
-        ) : (
-          <>
-            {pins.length > 0 && (
-              <Card flush>
-                <IncidentMap pins={pins} height={280} route={reporterRoute(alertStatus)} />
-              </Card>
-            )}
-            <Card>
-              <View style={smsStyles.packet}>
-                <Text accessibilityRole="header" style={smsStyles.value}>Response progress</Text>
-                {milestones.map((milestone, index) => (
-                  <Text
-                    key={milestone.id}
-                    style={index === activeMilestone ? smsStyles.value : smsStyles.body}
-                  >
-                    {index < activeMilestone ? 'Passed: ' : index === activeMilestone ? 'Current: ' : 'Pending: '}
-                    {milestone.label}
-                  </Text>
-                ))}
-                {detailLines.map((line, index) => (
-                  <Text key={index} style={smsStyles.body}>{line}</Text>
-                ))}
-                {onTheWay && <Text style={smsStyles.body}>{reporterNote(alertStatus)}</Text>}
-              </View>
-            </Card>
-          </>
-        )}
-      </ScrollView>
-      <View style={smsStyles.actions}>
-        {reportFinished ? (
-          <Button label="Done" onPress={onDone} fullWidth />
-        ) : (
-          <>
-            {confirmingSafe ? (
-              <>
-                <Text style={smsStyles.body}>
-                  Closing this report ends the active response. Only confirm if you no longer need help.
-                </Text>
-                {!!closeError && (
-                  <Text accessibilityRole="alert" style={smsStyles.body}>{closeError}</Text>
-                )}
-                <Button
-                  label={closingReport ? 'Closing report...' : 'Confirm I’m safe'}
-                  onPress={() => markSafe(reference)}
-                  disabled={closingReport}
-                  fullWidth
-                />
-                <Button
-                  label="Keep tracking"
-                  variant="secondary"
-                  onPress={() => {
-                    setConfirmingSafe(false);
-                    setCloseError('');
-                  }}
-                  disabled={closingReport}
-                  fullWidth
-                />
-              </>
-            ) : (
-              <Button label="I’m safe now" onPress={() => setConfirmingSafe(true)} fullWidth />
-            )}
-            <Button
-              label={'Call ' + emergencyNumber}
-              variant="ghost"
-              onPress={callEmergencyNumber}
-              fullWidth
-            />
-          </>
-        )}
-      </View>
-    </SafeAreaView>
+  if (onMapChange) return panel;
+  return (
+    <View style={styles.root}>
+      <StatusBar style={finished ? 'light' : 'dark'} />
+      <HomeMap state={{ point: map.point, tracking: map, bottom: height + bottom,
+        recenter: 0, activity: false, reducedMotion: reduced }} />
+      {panel}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#ECE9E2' },
+});

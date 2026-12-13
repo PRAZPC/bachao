@@ -12,7 +12,7 @@ import { AuthReveal } from '../auth/AuthReveal';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { homeCategories } from '../../app/data/homeEmergencies';
 import { useNetworkStatus } from '../../app/hooks/useNetworkStatus';
-import { SOSService, type ReporterActivityEntry, type ReporterActivity } from '../../app/services/api/sos.service';
+import { SOSService, type ReporterActivityEntry, type ReporterActivity, type ActiveReporterReport } from '../../app/services/api/sos.service';
 import { getIncidentType } from '../../app/utils/smsEncoder';
 
 const filters = ['All', 'Medical', 'Accident', 'Fire'] as const;
@@ -24,7 +24,9 @@ function reportStatus(report: ReporterActivityEntry) {
   return report.status === 'in_progress' ? 'In progress' : 'Active';
 }
 
-export function HomeActivity({ reduced }: { reduced: boolean }) {
+export function HomeActivity({ reduced, onResume }: {
+  reduced: boolean; onResume: (report: ActiveReporterReport) => void;
+}) {
   const insets = useSafeAreaInsets();
   const { canReachInternet } = useNetworkStatus();
   const [filter, setFilter] = useState<typeof filters[number]>('All');
@@ -109,7 +111,7 @@ export function HomeActivity({ reduced }: { reduced: boolean }) {
           </View>
         )}
         {data && !reports?.length && <Text style={styles.copy}>No reports to show.</Text>}
-        <ActiveReporterSos online={canReachInternet} />
+        <ActiveReporterSos online={canReachInternet} onResume={onResume} />
         <RecoveredSmsReceipt online={canReachInternet} />
       </ScrollView>
     </View>

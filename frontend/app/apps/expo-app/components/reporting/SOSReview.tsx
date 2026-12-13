@@ -20,7 +20,7 @@ import * as SMS from 'expo-sms';
 import { ReviewAndSendPanel } from './ReviewAndSendPanel';
 import { SmsDraftPanel } from './SmsDraftPanel';
 import { HomeIcon } from '../home/HomeIcon';
-import ReporterTracking from '../ReporterTracking';
+import ReporterTracking, { type ReporterTrack } from '../ReporterTracking';
 import { smsStyles } from '../reportScreenStyles';
 import { AppBar, Button, Card, StatusChip } from '../ui';
 import SosSendControl from '../SosSendControl';
@@ -82,6 +82,7 @@ type HomeReview = {
   onBack: () => void;
   onChange: () => void;
   onBusyChange: (busy: boolean) => void;
+  onTrack: (report: ReporterTrack) => void;
 };
 
 export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeReview }) {
@@ -354,6 +355,16 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       ).apiType;
       const result = await sendOnlineSOS({ type: apiType, fix: sosLocation, subType: reportSubType, description });
       if (result.ok) {
+        if (home) {
+          home.onTrack({
+            reference: result.response.incident_id,
+            guardians: result.response.guardians_notified,
+            kindText: details || reportTitle,
+            emergencyNumber,
+            fallbackLocation: currentLocation,
+          });
+          return;
+        }
         setSendStatus({
           kind: 'sent',
           reference: result.response.incident_id,
@@ -459,7 +470,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
     const tracking = <ReporterTracking key={sendStatus.reference} reference={sendStatus.reference}
       guardians={sendStatus.guardians} kindText={kindText}
       emergencyNumber={emergencyNumber} fallbackLocation={currentLocation} onDone={goHomeAfterSend} />;
-    return home ? <View style={styles.tracking}>{tracking}</View> : tracking;
+    return tracking;
   }
 
   const approximate = sosLocation?.kind === 'last_known' ||
@@ -671,7 +682,6 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
 }
 
 const styles = StyleSheet.create({
-  tracking: { ...StyleSheet.absoluteFillObject, zIndex: 15, backgroundColor: colors.bg },
   disabledHold: { minHeight: 64, borderRadius: 32, backgroundColor: '#D8381E', opacity: 0.55,
     flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
   disabledLabel: { color: '#fff', fontSize: 16, fontWeight: '700' },
