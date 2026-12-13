@@ -42,7 +42,31 @@ export type ActiveReporterReport = {
     status: 'active' | 'in_progress';
 };
 
+export type ReporterActivityEntry = {
+    reference: string;
+    type: string;
+    sub_type: string | null;
+    status: 'active' | 'in_progress' | 'resolved' | 'cancelled';
+    created_at: string;
+    closed_at: string | null;
+    reply_minutes: number | null;
+};
+
+export type ReporterActivity = {
+    reports_this_year: number;
+    average_reply_minutes: number | null;
+    days_since_last_report: number | null;
+    guardians_met: number;
+    neighbours_helped: number;
+    week: { reports: number; replies: number }[];
+    recent: ReporterActivityEntry[];
+};
+
 export class SOSService {
+    static getActivity() {
+        return ApiClient.get<ReporterActivity>(API_ENDPOINTS.SOS.ACTIVITY, undefined, SOS_STATUS_REQUEST_OPTIONS);
+    }
+
     static async getActiveReport(): Promise<ActiveReporterReport | null> {
         const result = await ApiClient.get<{ report: ActiveReporterReport | null }>(
             API_ENDPOINTS.SOS.ACTIVE, undefined, SOS_STATUS_REQUEST_OPTIONS,
