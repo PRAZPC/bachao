@@ -1,5 +1,6 @@
 from typing import Optional
 from pydantic import BaseModel, Field
+from model.database_models import IncidentType
 
 class SOSRequest(BaseModel):
     type: str
@@ -13,3 +14,11 @@ class SOSRequest(BaseModel):
     request_id: Optional[str] = Field(default=None, min_length=8, max_length=50, pattern=r"^[A-Za-z0-9-]+$")
     # Optional: the more exact kind the person picked, as type id, a dot and kind id, for example medical.cardiac_arrest. Older apps omit it.
     sub_type: Optional[str] = Field(default=None, max_length=40, pattern=r"^[a-z0-9_]+(\.[a-z0-9_]+)?$")
+
+    description: Optional[str] = Field(default=None, max_length=500)
+
+
+class DispatchPreviewRequest(BaseModel):
+    type: IncidentType
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)

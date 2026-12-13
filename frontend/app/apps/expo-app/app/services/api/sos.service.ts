@@ -62,7 +62,19 @@ export type ReporterActivity = {
     recent: ReporterActivityEntry[];
 };
 
+export type DispatchPreview = {
+    guardians_nearby: number;
+    radius_km: number;
+    estimated_reply_min: number | null;
+};
+
 export class SOSService {
+    static getDispatchPreview(type: string, fix: SOSFix) {
+        return ApiClient.post<DispatchPreview>(API_ENDPOINTS.SOS.DISPATCH_PREVIEW, {
+            type, lat: fix.latitude, lng: fix.longitude,
+        }, SOS_STATUS_REQUEST_OPTIONS);
+    }
+
     static getActivity() {
         return ApiClient.get<ReporterActivity>(API_ENDPOINTS.SOS.ACTIVITY, undefined, SOS_STATUS_REQUEST_OPTIONS);
     }
@@ -97,6 +109,7 @@ export class SOSService {
         deviceId: string;
         requestId?: string;
         subType?: string;
+        description?: string;
         now?: number;
     }): CreateSOSRequest {
         const now = args.now ?? Date.now();
@@ -122,6 +135,7 @@ export class SOSService {
         if (args.subType) {
             request.sub_type = args.subType;
         }
+        if (args.description) request.description = args.description;
         return request;
     }
 

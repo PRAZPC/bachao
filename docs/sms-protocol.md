@@ -53,7 +53,7 @@ The encoder is `app/utils/smsEncoder.ts` (`encodeSMS`).
 - The ID is the one given or 6 random upper-case letters and digits.
 - The kind code is looked up from the kind key (such as `medical.heart`) with `getSubTypeCode`; when the key is missing or unknown the kind field is left out.
 - It throws `SMSEncodeError` when the text is longer than 320 characters (two joined SMS). A normal text is 23 to 26 characters.
-- The send screen `(offline)/sos-preview.tsx` calls `encodeSMS` and opens the phone's SMS app with an `sms:` link. The gateway number comes from `EXPO_PUBLIC_SMS_FORWARDING_RECEIVER`; `getForwardingReceiver` returns `null` unless it is 7 to 15 digits with an optional `+`. The user presses send in their own SMS app.
+- Review and send prepares the gateway packet and opens the phone’s Messages app with the recipient and text filled in. The user taps Send in Messages. Review notes and quick details are sent with online alerts. The SMS packet carries the emergency type, problem, and location.
 
 ## How the backend reads it
 

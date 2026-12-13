@@ -2,6 +2,8 @@ import React, { useCallback, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Button } from './ui';
+import { HomeIcon } from './home/HomeIcon';
+import { authColors, authFonts } from '../app/config/authTheme';
 import { colors, radius, spacing, typography } from '../app/config/theme';
 
 type Phase = 'idle' | 'holding' | 'confirm' | 'queued' | 'submitting';
@@ -13,7 +15,11 @@ function foreground() {
   return AppState.currentState === 'active';
 }
 
-export default function SosSendControl({ onSend }: { onSend: () => Promise<void> }) {
+export default function SosSendControl({ onSend, appearance, prepareSms = false }: {
+  onSend: () => Promise<void>; appearance?: 'home'; prepareSms?: boolean;
+}) {
+  const home = appearance === 'home';
+  const holdLabel = prepareSms ? 'Hold to prepare SMS' : 'Hold to send SOS';
   const [phase, setPhase] = useState<Phase>('idle');
   const current = useRef<Phase>('idle');
   const focused = useRef(false);
@@ -51,6 +57,14 @@ export default function SosSendControl({ onSend }: { onSend: () => Promise<void>
   function queue() {
     if (!focused.current || !foreground()) return cancel();
     if (current.current !== 'holding' && current.current !== 'confirm') return;
+    if (prepareSms) {
+      transition('submitting');
+      const submission = generation.current;
+      void onSend().finally(() => {
+        if (submission === generation.current) cancel();
+      });
+      return;
+    }
     transition('queued');
     setSeconds(5);
     const ticket = generation.current;
@@ -94,27 +108,30 @@ export default function SosSendControl({ onSend }: { onSend: () => Promise<void>
   );
   if (phase === 'confirm') return (
     <View style={styles.stack}>
-      <Text style={styles.text}>Send this SOS? You’ll have five seconds to cancel.</Text>
-      <Button label="Confirm SOS" onPress={queue} fullWidth />
+      <Text style={styles.text}>{prepareSms ? 'Prepare this report in Messages?' : 'Send this SOS? You’ll have five seconds to cancel.'}</Text>
+      <Button label={prepareSms ? 'Prepare SMS' : 'Confirm SOS'} onPress={queue} fullWidth />
       <Button label="Keep reviewing" variant="ghost" onPress={cancel} fullWidth />
     </View>
   );
-  if (phase === 'submitting') return <Text style={styles.text}>Submitting SOS…</Text>;
+  if (phase === 'submitting') return <Text style={styles.text}>{prepareSms ? 'Preparing SMS…' : 'Submitting SOS…'}</Text>;
   return (
     <View style={styles.stack}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Hold for one second to send SOS"
+        accessibilityLabel={prepareSms ? 'Hold for one second to prepare SMS' : 'Hold for one second to send SOS'}
+        accessibilityHint={home ? 'Tap for a confirmation button' : undefined}
         onPressIn={startHold}
         onPressOut={() => { if (current.current === 'holding') cancel(); }}
-        style={styles.hold}
+        onPress={home ? () => { if (current.current === 'idle') transition('confirm'); } : undefined}
+        style={[styles.hold, home && styles.homeHold]}
       >
-        <View pointerEvents="none" style={[styles.fill, { width: `${phase === 'holding' ? progress * 100 : 0}%` }]} />
-        <Text style={styles.label}>Hold to send SOS</Text>
+        <View pointerEvents="none" style={[styles.fill, home && styles.homeFill, { width: `${phase === 'holding' ? progress * 100 : 0}%` }]} />
+        {home && <HomeIcon name="warning" size={20} color="#fff" />}
+        <Text style={home ? styles.homeLabel : styles.label}>{holdLabel}</Text>
       </Pressable>
-      <Button label="Confirm without holding" variant="secondary" onPress={() => {
+      {!home && <Button label="Confirm without holding" variant="secondary" onPress={() => {
         if (current.current === 'idle') transition('confirm');
-      }} fullWidth />
+      }} fullWidth />}
     </View>
   );
 }
@@ -125,6 +142,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden', minHeight: 52, borderRadius: radius.full,
     backgroundColor: colors.beacon, justifyContent: 'center', alignItems: 'center',
   },
+  homeHold: { height: 64, flexDirection: 'row', gap: 10, backgroundColor: authColors.red,
+    shadowColor: authColors.red, shadowOffset: { width: 0, height: 12 }, shadowRadius: 12, shadowOpacity: 0.28, elevation: 4 },
+  homeFill: { backgroundColor: '#AA2518' },
+  homeLabel: { fontFamily: authFonts.bold, color: '#fff', fontSize: 16 },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.beaconPressed },
   label: { ...typography.label, color: colors.text },
   text: { ...typography.body, color: colors.text },
