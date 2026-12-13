@@ -1,19 +1,24 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
+import AccountDetails from '../../app/(online)/account-details';
 import Profile from '../../app/(online)/profile';
 
 const mockPush = jest.fn();
+const mockBack = jest.fn();
+let mockAction;
 const mockQueries = {};
 const mockClient = { invalidateQueries: jest.fn() };
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({ push: mockPush, canGoBack: () => true, back: mockBack }),
+  useLocalSearchParams: () => ({ action: mockAction }),
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => mockClient,
   useQuery: ({ queryKey }) => mockQueries[queryKey[1]],
 }));
+jest.mock('../profile/ProfileLanding', () => ({ ProfileLanding: 'ProfileLanding' }));
 jest.mock('../ui', () => ({
   AppBar: 'AppBar', Button: 'Button', Card: 'Card', Row: 'Row', StatusChip: 'StatusChip',
 }));
@@ -35,6 +40,7 @@ const ready = data => ({ data, isSuccess: true, refetch: jest.fn() });
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAction = 'account';
   Object.assign(mockQueries, {
     user: ready({ id: 1, name: 'Test user', role: 'user' }),
     guardian: ready(null),
@@ -48,8 +54,8 @@ afterEach(() => {
   tree = undefined;
 });
 
-async function mount() {
-  await act(async () => { tree = create(<Profile />); });
+async function mount(Screen = AccountDetails) {
+  await act(async () => { tree = create(<Screen />); });
 }
 
 function row(title) {
@@ -100,4 +106,22 @@ test('a failed or refreshing lookup does not offer a new application', async () 
   );
   act(() => { retry.props.onPress(); });
   expect(mockQueries.guardian.refetch).toHaveBeenCalledTimes(1);
+});
+
+
+test('the public Profile entry renders the redesigned tab and leaves account details on their own path', async () => {
+  mockAction = undefined;
+  await mount(Profile);
+  expect(tree.root.findByType('ProfileLanding').props.demo).toBe(false);
+  expect(row('Guardian')).toBeUndefined();
+});
+
+test('the Profile sign-out path opens confirmation and can go back without signing out', async () => {
+  mockAction = 'sign-out';
+  await mount();
+  const buttons = tree.root.findAllByType('Button');
+  expect(buttons.some(button => button.props.label === 'Confirm sign out')).toBe(true);
+  const cancel = buttons.find(button => button.props.label === 'Stay signed in');
+  act(() => cancel.props.onPress());
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });

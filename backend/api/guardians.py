@@ -1,5 +1,7 @@
 import logging
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from typing import Dict, Optional
 from services.guardian_service import GuardianService
@@ -7,7 +9,7 @@ from services.incident_service import GuardianResponseService, GuardianResponseE
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
-from services.guardian_tracking import record_tracking, valid_position
+from services.guardian_tracking import STALE_AFTER_S, record_tracking, valid_position
 from services.routing import road_route
 from core.database import get_db
 from core.auth import get_current_user
@@ -118,6 +120,30 @@ async def get_guardian_profile(
         "successful_responses": guardian.successful_responses,
         "created_at": guardian.created_at.isoformat()
     }
+
+PROFILE_NEARBY_RADIUS_KM = 2.0
+
+
+class NearbyCountRequest(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+
+@router.post('/nearby-count')
+def get_nearby_guardian_count(
+    location: NearbyCountRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Report the aggregate only, using the same approved and available guardians as dispatch."""
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=STALE_AFTER_S)
+    guardians = GuardianService.find_nearest_guardians(
+        round(location.latitude, 2), round(location.longitude, 2),
+        limit=None, max_distance_km=PROFILE_NEARBY_RADIUS_KM,
+        db=db, exclude_user_id=current_user.id, location_since=cutoff,
+    )
+    return {'count': len(guardians), 'radius_km': PROFILE_NEARBY_RADIUS_KM}
+
 
 @router.get('/my-alert')
 def get_my_alert(

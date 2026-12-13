@@ -61,15 +61,15 @@ class GuardianService:
         return db.query(Guardian).all()
     
     @staticmethod
-    def get_available_guardians(db: Session) -> List[Guardian]:
-        """Get all available and approved guardians"""
-        return db.query(Guardian).filter(
-            and_(
-                Guardian.is_available == True,
-                Guardian.is_approved == True
-            )
-        ).all()
-    
+    def get_available_guardians(db: Session, location_since: Optional[datetime] = None) -> List[Guardian]:
+        """Get available and approved guardians, optionally with a recent position."""
+        query = db.query(Guardian).filter(
+            and_(Guardian.is_available == True, Guardian.is_approved == True)
+        )
+        if location_since is not None:
+            query = query.filter(Guardian.last_location_update >= location_since)
+        return query.all()
+
     @staticmethod
     def find_nearest_guardians(
         latitude: float, 
@@ -78,10 +78,11 @@ class GuardianService:
         max_distance_km: float = DEFAULT_DISPATCH_RADIUS_KM,
         db: Session = None,
         exclude_user_id: Optional[int] = None,
+        location_since: Optional[datetime] = None,
     ) -> List[Guardian]:
         """Find nearest available guardians using Haversine formula"""
         
-        available_guardians = GuardianService.get_available_guardians(db)
+        available_guardians = GuardianService.get_available_guardians(db, location_since)
         
         guardians_with_distance = []
         

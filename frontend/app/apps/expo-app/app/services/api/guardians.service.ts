@@ -39,6 +39,13 @@ export class GuardiansService {
         });
     }
 
+    static async getNearbyCount(latitude: number, longitude: number): Promise<{ count: number; radius_km: number }> {
+        return ApiClient.post(API_ENDPOINTS.GUARDIANS.NEARBY_COUNT, { latitude, longitude }, {
+            timeoutMs: 8000,
+            retries: 0,
+        });
+    }
+
     /**
      * Open alerts a guardian can answer (GET /dispatch/incidents/active).
      */

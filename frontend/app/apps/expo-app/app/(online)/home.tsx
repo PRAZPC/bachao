@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -181,6 +181,17 @@ export default function HomeScreen() {
     setCollapsed(false);
     setReview({ category, problem });
   }
+
+  const { profileDestination, profileVisit } = useLocalSearchParams<{
+    profileDestination?: string; profileVisit?: string;
+  }>();
+  const selectFromProfile = useRef(selectTab);
+  selectFromProfile.current = selectTab;
+  useEffect(() => {
+    if (profileVisit && (profileDestination === 'home' || profileDestination === 'services' || profileDestination === 'activity')) {
+      selectFromProfile.current(profileDestination);
+    }
+  }, [profileDestination, profileVisit]);
 
   return (
     <View style={styles.screen}>

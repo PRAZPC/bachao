@@ -64,6 +64,7 @@ export const API_ENDPOINTS = {
 
   // Guardians
   GUARDIANS: {
+    NEARBY_COUNT: '/guardians/nearby-count',
     REGISTER: '/guardians/register',
     UPDATE_LOCATION: '/guardians/location',
     // What the backend really has: the signed-in guardian's own profile, a response to an alert, availability.
