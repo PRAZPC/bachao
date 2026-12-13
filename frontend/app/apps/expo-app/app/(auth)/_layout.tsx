@@ -10,6 +10,7 @@ export default function AuthLayout() {
       <Stack.Screen name="sign-up" /> {/* Phone input */}
       <Stack.Screen name="otp-verify" options={{ animation: reduced ? 'none' : 'fade' }} />
       <Stack.Screen name="user-type-select" />
+      <Stack.Screen name="profile-setup" />
       <Stack.Screen name="(profile-forms)" />
       <Stack.Screen name="document-upload" />
     </Stack>
