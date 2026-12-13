@@ -125,7 +125,7 @@ export default function DocumentUploadScreen() {
             variant="identity"
             disabled={!canContinue}
             onPress={() => {
-              if (canContinue) router.push('/(auth)/user-type-select');
+              if (canContinue) router.push('/(auth)/profile-setup');
             }}
           />
         </AuthReveal>
