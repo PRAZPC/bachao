@@ -1,6 +1,7 @@
 import { cleanView } from './mapHtml';
 
 export const homeMapDefault = { lat: 27.7154, lng: 85.3123, zoom: 15.8 };
+export const homeMapShellReady = 'bachao-home-map-shell-ready';
 const mapLibre = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl';
 
 export type HomeMapState = {
@@ -21,11 +22,14 @@ export function buildHomeMapHtml(android: boolean) {
   return `<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<link rel="stylesheet" href="${mapLibre}.css">
+<link id="map-style" rel="stylesheet" href="${mapLibre}.css" media="print" onload="this.media='all'">
 <style>
 html,body,#map-scene,#map,.fallback{margin:0;position:absolute;inset:0;overflow:hidden}
 body{background:#ECE9E2;overscroll-behavior:none}
-#map{touch-action:none}
+#map{touch-action:none;opacity:0;pointer-events:none;transition:opacity 250ms ease-out}
+#map.ready{opacity:1;pointer-events:auto}
+body.reduced-motion #map{transition:none}
+body.reduced-motion .location::before{animation:none;transform:scale(.8)}
 body.activity #map-scene{filter:blur(6px);transform:scale(1.08);pointer-events:none}
 body.activity .location{visibility:hidden}
 body.activity .location::before{animation:none}
@@ -33,7 +37,7 @@ body.activity .location::before{animation:none}
 .location{width:18px;height:18px;box-sizing:border-box;border:3px solid #fff;border-radius:50%;background:#2d6cff}
 .location::before{content:'';position:absolute;inset:-22px;border-radius:50%;background:rgba(45,108,255,.18);animation:pulse 2.4s infinite}
 @keyframes pulse{from{transform:scale(.4);opacity:1}to{transform:scale(1.5);opacity:0}}
-@media(prefers-reduced-motion:reduce){.location::before{animation:none;transform:scale(.8)}}
+@media(prefers-reduced-motion:reduce){#map{transition:none}.location::before{animation:none;transform:scale(.8)}}
 </style>
 </head><body>
 <div id="map-scene">
@@ -49,15 +53,23 @@ body.activity .location::before{animation:none}
 </svg></div>
 <div id="map" aria-label="Map"></div>
 </div>
-<script src="${mapLibre}.js"></script>
 <script>
 const element = document.getElementById('map');
 let updateCamera;
+let latestState;
 window.updateHomeMap = state => {
+  latestState = state;
+  document.body.classList.toggle('reduced-motion', state.reducedMotion);
   document.body.classList.toggle('activity', state.activity);
   updateCamera?.(state);
 };
-if (window.maplibregl) {
+if (window.ReactNativeWebView) {
+  window.ReactNativeWebView.postMessage('${homeMapShellReady}');
+} else if (window.parent !== window) {
+  window.parent.postMessage('${homeMapShellReady}', '*');
+}
+function initializeHomeMap() {
+  if (!window.maplibregl) return;
   try {
     const base = ${JSON.stringify(homeMapDefault)};
     const map = new maplibregl.Map({
@@ -77,7 +89,12 @@ if (window.maplibregl) {
     let lastRecenter = -1;
     let previousPoint = null;
     map.on('movestart', event => { if (event.originalEvent) manual = true; });
-    map.on('load', () => element.classList.add('ready'));
+    map.once('load', () => {
+      const stylesheet = document.getElementById('map-style');
+      const reveal = () => requestAnimationFrame(() => element.classList.add('ready'));
+      if (stylesheet.media === 'all') reveal();
+      else stylesheet.addEventListener('load', reveal, { once: true });
+    });
     map.on('error', event => {
       if (!element.classList.contains('ready')) console.warn('Base map:', event.error?.message);
     });
@@ -101,11 +118,14 @@ if (window.maplibregl) {
         const offset = (175 - (Math.min(bottom, 560) + 30)) / 2;
         map.easeTo({
           center: [center.lng, center.lat], zoom: center.zoom, offset: [0, offset],
-          duration: reducedMotion ? 0 : 700,
+          duration: reducedMotion || !element.classList.contains('ready') ? 0 : 700,
         });
       }
     };
+    if (latestState) updateCamera(latestState);
   } catch {}
 }
-</script></body></html>`;
+</script>
+<script async src="${mapLibre}.js" onload="initializeHomeMap()"></script>
+</body></html>`;
 }

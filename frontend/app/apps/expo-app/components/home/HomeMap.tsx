@@ -1,8 +1,8 @@
-import { createElement, memo, useEffect, useRef } from 'react';
+import { createElement, memo, useCallback, useEffect, useRef } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-import { buildHomeMapHtml, homeMapUpdate, type HomeMapState } from '../../app/services/homeMapHtml';
+import { buildHomeMapHtml, homeMapShellReady, homeMapUpdate, type HomeMapState } from '../../app/services/homeMapHtml';
 
 const html = buildHomeMapHtml(Platform.OS === 'android');
 const source = { html };
@@ -15,7 +15,7 @@ export const HomeMap = memo(function HomeMap({ state }: { state: HomeMapState })
   const latest = useRef(state);
   latest.current = state;
 
-  function update() {
+  const update = useCallback(() => {
     if (Platform.OS === 'web') {
       const frame = browser.current?.contentWindow as (Window & {
         updateHomeMap?: (state: HomeMapState) => void;
@@ -24,9 +24,18 @@ export const HomeMap = memo(function HomeMap({ state }: { state: HomeMapState })
     } else {
       native.current?.injectJavaScript(homeMapUpdate(latest.current));
     }
-  }
+  }, []);
 
-  useEffect(update, [state]);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onShellReady = (event: MessageEvent) => {
+      if (event.source === browser.current?.contentWindow && event.data === homeMapShellReady) update();
+    };
+    window.addEventListener('message', onShellReady);
+    return () => window.removeEventListener('message', onShellReady);
+  }, [update]);
+
+  useEffect(() => { update(); }, [state, update]);
   return (
     <View style={styles.map} pointerEvents={state.activity ? 'none' : 'auto'}>
       {Platform.OS === 'web' ? createElement('iframe', {
@@ -38,6 +47,7 @@ export const HomeMap = memo(function HomeMap({ state }: { state: HomeMapState })
           source={source}
           originWhitelist={origins}
           onLoadEnd={update}
+          onMessage={event => { if (event.nativeEvent.data === homeMapShellReady) update(); }}
           onShouldStartLoadWithRequest={allowMapDocument}
           style={styles.browser}
           setSupportMultipleWindows={false}

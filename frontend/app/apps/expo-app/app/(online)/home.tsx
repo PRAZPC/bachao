@@ -11,6 +11,7 @@ import { EmergencySheet, emergencySheetHeight, type EmergencySheetState } from '
 import { HomeNavigation, HomeToolbar, type HomeTab } from '../../components/home/HomeControls';
 import { HomeMap } from '../../components/home/HomeMap';
 import { HomeActivity } from '../../components/home/HomeActivity';
+import { useHomeTileEntrance } from '../../components/home/useHomeTileEntrance';
 import { type HomeCategory, type HomeProblem } from '../data/homeEmergencies';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { GuardiansService } from '../services/api/guardians.service';
@@ -51,6 +52,7 @@ export default function HomeScreen() {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  const tileEntrance = useHomeTileEntrance(reduced);
   const { canReachInternet } = useNetworkStatus();
   const { where, refreshing, load } = useHomeLocation();
   const [manualOffline, setManualOffline] = useState(false);
@@ -145,7 +147,7 @@ export default function HomeScreen() {
           reduced={reduced} canAlert={guardian || organization} onAlerts={showAlerts} showRecenter={state.kind !== 'search'}
           onRecenter={() => { setRecenter(value => value + 1); void load(canReachInternet); }} />
         <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
-          reduced={reduced} onCollapse={setCollapsed} onState={setState} onReport={report}>
+          reduced={reduced} tileEntrance={tileEntrance} onCollapse={setCollapsed} onState={setState} onReport={report}>
           <ActiveReporterSos online={canReachInternet} />
           <RecoveredSmsReceipt online={canReachInternet} />
         </EmergencySheet>

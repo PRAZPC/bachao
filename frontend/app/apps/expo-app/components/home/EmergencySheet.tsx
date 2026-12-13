@@ -16,6 +16,7 @@ import { AuthReveal } from '../auth/AuthReveal';
 import { EmergencyTile } from './EmergencyTile';
 import { HomeGlass } from './HomeGlass';
 import { HomeIcon } from './HomeIcon';
+import { type useHomeTileEntrance } from './useHomeTileEntrance';
 
 export type EmergencySheetState = { kind: 'idle' } | { kind: 'category'; category: HomeCategory } | { kind: 'search' };
 
@@ -34,8 +35,9 @@ const headingHeight = 46;
 const categoryHeaderHeight = 60;
 const tileRows = [homeCategories.slice(0, 2), homeCategories.slice(2, 4), homeCategories.slice(4, 6)];
 
-export function EmergencySheet({ bottom, height, state, collapsed, reduced, onCollapse, onState, onReport, children }: {
+export function EmergencySheet({ bottom, height, state, collapsed, reduced, tileEntrance, onCollapse, onState, onReport, children }: {
   bottom: number; height: number; state: EmergencySheetState; collapsed: boolean; reduced: boolean;
+  tileEntrance: ReturnType<typeof useHomeTileEntrance>;
   onCollapse: (value: boolean) => void; onState: (state: EmergencySheetState) => void;
   onReport: (category: HomeCategory, problem?: HomeProblem) => void; children?: ReactNode;
 }) {
@@ -215,11 +217,11 @@ export function EmergencySheet({ bottom, height, state, collapsed, reduced, onCo
                     {state.kind === 'idle' ? (
                       <>
                         <View style={styles.grid}>
-                          {tileRows.map((row, rowIndex) => (
+                          {tileRows.map(row => (
                             <View key={row[0].key} style={styles.tileRow}>
-                              {row.map((category, index) => (
-                                <EmergencyTile key={category.key} category={category} reduced={reduced}
-                                  index={rowIndex * 2 + index} onPress={() => go({ kind: 'category', category })} />
+                              {row.map(category => (
+                                <EmergencyTile key={category.key} category={category} artOpacity={tileEntrance.opacity}
+                                  onArtLoad={tileEntrance.onLoad} onPress={() => go({ kind: 'category', category })} />
                               ))}
                             </View>
                           ))}
