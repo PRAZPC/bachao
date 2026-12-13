@@ -124,6 +124,7 @@ export interface CreateSOSRequest {
     age_s?: number; // seconds since the position was taken
     request_id?: string; // one per press; a retry sends the same id so the alert is stored once
     sub_type?: string; // the more exact kind the person picked, for example cardiac_arrest; optional
+    description?: string;
 }
 
 // What POST /sos answers with.

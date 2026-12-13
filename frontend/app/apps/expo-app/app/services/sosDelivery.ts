@@ -40,6 +40,7 @@ export async function sendOnlineSOS(args: {
   type: string;
   fix: SOSFix;
   subType?: string;
+  description?: string;
 }): Promise<OnlineSOSResult> {
   try {
     const deviceId = await getDeviceId();
@@ -49,6 +50,7 @@ export async function sendOnlineSOS(args: {
       deviceId,
       requestId: makeRequestId(),
       subType: args.subType,
+      description: args.description,
     });
     const response = await SOSService.createSOS(request);
     return { ok: true, response };

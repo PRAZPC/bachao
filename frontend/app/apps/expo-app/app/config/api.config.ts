@@ -37,6 +37,7 @@ export const API_ENDPOINTS = {
     ACTIVITY: '/sos/activity',
     CREATE: '/sos',
     ACTIVE: '/sos/active',
+    DISPATCH_PREVIEW: '/sos/dispatch-preview',
     // What happened to an alert; reference is the incident_id (UUID) that POST /sos returns.
     STATUS: (reference: string) => `/sos/${encodeURIComponent(reference)}/status`,
     SAFE: (reference: string) => `/sos/${encodeURIComponent(reference)}/safe`,

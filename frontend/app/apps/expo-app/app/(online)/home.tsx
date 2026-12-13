@@ -11,6 +11,7 @@ import { EmergencySheet, emergencySheetHeight, type EmergencySheetState } from '
 import { HomeNavigation, HomeToolbar, type HomeTab } from '../../components/home/HomeControls';
 import { HomeMap } from '../../components/home/HomeMap';
 import { HomeActivity } from '../../components/home/HomeActivity';
+import { SOSReview } from '../../components/reporting/SOSReview';
 import { useHomeTileEntrance } from '../../components/home/useHomeTileEntrance';
 import { type HomeCategory, type HomeProblem } from '../data/homeEmergencies';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
@@ -60,6 +61,13 @@ export default function HomeScreen() {
   const [collapsed, setCollapsed] = useState(false);
   const [recenter, setRecenter] = useState(0);
   const [showActivity, setShowActivity] = useState(false);
+  const [review, setReview] = useState<{ category: HomeCategory; problem?: HomeProblem } | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const closeReview = useCallback(() => setReview(null), []);
+  const changeReview = useCallback(() => {
+    setReview(null);
+    setState(current => current.kind === 'category' ? current : { kind: 'search' });
+  }, []);
   const [guardian, setGuardian] = useState(false);
   const [organization, setOrganization] = useState(false);
 
@@ -74,6 +82,7 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (review) return false;
       if (showActivity) { setShowActivity(false); return true; }
       if (state.kind === 'idle') return false;
       Keyboard.dismiss();
@@ -81,7 +90,7 @@ export default function HomeScreen() {
       return true;
     });
     return () => subscription.remove();
-  }, [showActivity, state.kind]));
+  }, [review, showActivity, state.kind]));
 
   const offline = manualOffline || !canReachInternet;
   const top = Math.max(58, insets.top + 12);
@@ -92,17 +101,19 @@ export default function HomeScreen() {
   const longitude = where?.longitude;
   const mapState = useMemo(() => ({
     point: latitude === undefined || longitude === undefined ? null : { lat: latitude, lng: longitude },
-    bottom: sheetBottom + (collapsed ? 40 : sheetHeight),
+    bottom: sheetBottom + (review ? 487 : collapsed ? 40 : sheetHeight),
     recenter,
     activity: showActivity,
     reducedMotion: reduced,
-  }), [collapsed, latitude, longitude, recenter, reduced, sheetBottom, sheetHeight, showActivity]);
+  }), [collapsed, latitude, longitude, recenter, reduced, review, sheetBottom, sheetHeight, showActivity]);
   const place = where ? where.address || 'Current location' : refreshing ? 'Finding your location' : 'Location unavailable';
   const accuracy = where && Number.isFinite(where.accuracy) && where.accuracy > 0
     ? (where.accuracy > 50 ? 'Approximate' : 'Current position') + ' \u00b7 \u00b1' + Math.round(where.accuracy) + ' m'
     : where ? 'Accuracy unavailable' : 'Kathmandu map';
 
   function selectTab(tab: HomeTab) {
+    if (reviewBusy) return;
+    setReview(null);
     switch (tab) {
       case 'home':
         if (showActivity) { setShowActivity(false); return; }
@@ -131,11 +142,8 @@ export default function HomeScreen() {
 
   function report(category: HomeCategory, problem?: HomeProblem) {
     Keyboard.dismiss();
-    router.push({
-      pathname: '/(offline)/sos-preview',
-      params: { type: category.type, homeCategory: category.key,
-        ...(problem ? { homeProblem: problem.key } : {}), ...(offline ? { delivery: 'sms' } : {}) },
-    });
+    setCollapsed(false);
+    setReview({ category, problem });
   }
 
   return (
@@ -144,13 +152,21 @@ export default function HomeScreen() {
       <HomeMap state={mapState} />
       {!showActivity && (<>
         <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
-          reduced={reduced} canAlert={guardian || organization} onAlerts={showAlerts} showRecenter={state.kind !== 'search'}
+          reduced={reduced} canAlert={guardian || organization} onAlerts={showAlerts} showRecenter={!!review || state.kind !== 'search'}
           onRecenter={() => { setRecenter(value => value + 1); void load(canReachInternet); }} />
-        <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
-          reduced={reduced} tileEntrance={tileEntrance} onCollapse={setCollapsed} onState={setState} onReport={report}>
-          <ActiveReporterSos online={canReachInternet} />
-          <RecoveredSmsReceipt online={canReachInternet} />
-        </EmergencySheet>
+        {review ? (
+          <SOSReview
+            key={review.category.key + ':' + (review.problem?.key ?? '')}
+            params={{ homeCategory: review.category.key, homeProblem: review.problem?.key }}
+            home={{ bottom: sheetBottom, offline, mapLocation: where, onBack: closeReview, onChange: changeReview, onBusyChange: setReviewBusy }}
+          />
+        ) : (
+          <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
+            reduced={reduced} tileEntrance={tileEntrance} onCollapse={setCollapsed} onState={setState} onReport={report}>
+            <ActiveReporterSos online={canReachInternet} />
+            <RecoveredSmsReceipt online={canReachInternet} />
+          </EmergencySheet>
+        )}
       </>)}
       {showActivity && <HomeActivity reduced={reduced} />}
       <HomeNavigation selected={showActivity ? "activity" : "home"} bottom={navBottom} reduced={reduced} onSelect={selectTab} />

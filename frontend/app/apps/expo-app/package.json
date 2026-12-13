@@ -53,6 +53,7 @@
     "expo-linking": "catalog:",
     "expo-location": "~18.0.10",
     "expo-router": "catalog:",
+    "expo-sms": "~13.0.1",
     "expo-splash-screen": "catalog:",
     "expo-status-bar": "catalog:",
     "expo-system-ui": "catalog:",

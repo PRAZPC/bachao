@@ -12,6 +12,7 @@ const paths = {
   search: 'M15.5 15.5l4 4',
   back: 'M15 5l-7 7 7 7',
   next: 'M9 6l6 6-6 6',
+  warning: 'M12 3 2 20h20L12 3zM12 10v4M12 17v.5',
 } as const;
 
 export type HomeIconName = keyof typeof paths | 'services';
