@@ -1,5 +1,7 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
+import { activityShine, activityWave, useActivityClock } from './activityMotion';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import type { ReporterActivity } from '../../app/services/api/sos.service';
@@ -22,7 +24,37 @@ function Metric({ label, value, unit, tone = 'white', inline = false }: {
   );
 }
 
-function ReportsCard({ count }: { count: number }) {
+type Motion = { time: ReturnType<typeof useActivityClock>; reduced: boolean };
+
+function ReportSegment({ filled, index, motion }: { filled: boolean; index: number; motion: Motion }) {
+  const width = useSharedValue(0);
+  const opacity = useAnimatedStyle(() => ({
+    opacity: motion.reduced || filled ? 1 : 1 - 0.55 * activityWave(motion.time.value, 2600, Math.max(0, index - 3) * 300),
+  }));
+  const shine = useAnimatedStyle(() => ({
+    transform: [{ translateX: activityShine(motion.time.value, index) * width.value }],
+  }));
+  const gradient = 'activity-shine-' + index;
+  return <Animated.View style={[styles.segment, filled && styles.filledSegment, opacity]}
+    onLayout={filled && !motion.reduced ? event => { width.value = event.nativeEvent.layout.width; } : undefined}>
+    {filled && !motion.reduced && (
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject, shine]}>
+        <Svg width="100%" height="100%">
+          <Defs>
+            <LinearGradient id={gradient} x2="100%" y2="15%">
+              <Stop offset="30%" stopColor="#fff" stopOpacity={0} />
+              <Stop offset="50%" stopColor="#fff" stopOpacity={0.6} />
+              <Stop offset="70%" stopColor="#fff" stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill={'url(#' + gradient + ')'} />
+        </Svg>
+      </Animated.View>
+    )}
+  </Animated.View>;
+}
+
+function ReportsCard({ count, motion }: { count: number; motion: Motion }) {
   return (
     <View style={[styles.card, styles.lavender]}>
       <View style={styles.heading}>
@@ -32,7 +64,7 @@ function ReportsCard({ count }: { count: number }) {
       <Text style={styles.number}>{count}</Text>
       <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.segments}>
         {Array.from({ length: 8 }, (_, index) => (
-          <View key={index} style={[styles.segment, index < count && styles.filledSegment]} />
+          <ReportSegment key={index} index={index} filled={index < count} motion={motion} />
         ))}
       </View>
     </View>
@@ -54,7 +86,24 @@ function ChartHatch() {
   );
 }
 
-function WeekChart({ week }: { week: ReporterActivity['week'] }) {
+function WeekColumn({ day, index, maximum, motion }: {
+  day: ReporterActivity['week'][number]; index: number; maximum: number; motion: Motion;
+}) {
+  const bob = useAnimatedStyle(() => ({
+    transform: [{ translateY: motion.reduced ? 0 : -3 * activityWave(motion.time.value, 3800, -(index + 1) * 450) }],
+  }));
+
+  return <View style={styles.column}>
+    <Animated.View style={[styles.bars, bob]} accessibilityLabel={day.reports + ' reports, ' + day.replies + ' replies'}>
+      <View style={[styles.bar, styles.reports, { height: day.reports / maximum * 126 }]} />
+      <View style={[styles.bar, styles.replies, { height: day.replies / maximum * 126 }]} />
+      <ChartHatch />
+    </Animated.View>
+    <Text style={styles.day}>{weekdays[index]}</Text>
+  </View>;
+}
+
+function WeekChart({ week, motion }: { week: ReporterActivity['week']; motion: Motion }) {
   const maximum = Math.max(1, ...week.map(day => day.reports + day.replies));
   return (
     <View style={[styles.card, styles.white]}>
@@ -64,14 +113,7 @@ function WeekChart({ week }: { week: ReporterActivity['week'] }) {
       </View>
       <View style={styles.chart}>
         {week.map((day, index) => (
-          <View key={index} style={styles.column}>
-            <View style={styles.bars} accessibilityLabel={day.reports + ' reports, ' + day.replies + ' replies'}>
-              <View style={[styles.bar, styles.reports, { height: day.reports / maximum * 126 }]} />
-              <View style={[styles.bar, styles.replies, { height: day.replies / maximum * 126 }]} />
-              <ChartHatch />
-            </View>
-            <Text style={styles.day}>{weekdays[index]}</Text>
-          </View>
+          <WeekColumn key={index} day={day} index={index} maximum={maximum} motion={motion} />
         ))}
       </View>
       <View style={styles.legend}>
@@ -82,15 +124,27 @@ function WeekChart({ week }: { week: ReporterActivity['week'] }) {
   );
 }
 
-export function ActivityCards({ data }: { data: ReporterActivity }) {
+function ActivityBadge({ badge, index, motion }: { badge: typeof badges[number]; index: number; motion: Motion }) {
+  const bob = useAnimatedStyle(() => ({
+    transform: [{ translateY: motion.reduced ? 0 : -3 * activityWave(motion.time.value, 4000, -index * 1300) }],
+  }));
+  return <Animated.View accessible accessibilityLabel={badge.name + ', unavailable'} style={[styles.badge, bob]}>
+    <Image source={badge.image} style={styles.badgeImage} resizeMode="contain" />
+    <Text style={styles.badgeName}>{badge.name}</Text>
+  </Animated.View>;
+}
+
+export function ActivityCards({ data, reduced }: { data: ReporterActivity; reduced: boolean }) {
+  const time = useActivityClock(reduced);
+  const motion = { time, reduced };
   return (
     <View style={styles.cards}>
-      <ReportsCard count={data.reports_this_year} />
+      <ReportsCard count={data.reports_this_year} motion={motion} />
       <View style={styles.pair}>
         <Metric label="Avg. reply" value={data.average_reply_minutes} unit="min" tone="mint" />
         <Metric label="Safe streak" value={data.days_since_last_report} unit="days" tone="sand" />
       </View>
-      <WeekChart week={data.week} />
+      <WeekChart week={data.week} motion={motion} />
       <View style={styles.pair}>
         <Metric label="Neighbours helped" value={data.neighbours_helped} tone="sand" />
         <View style={[styles.card, styles.metric, styles.lavender]}>
@@ -104,12 +158,7 @@ export function ActivityCards({ data }: { data: ReporterActivity }) {
       <View style={[styles.card, styles.white]}>
         <Text style={styles.label}>Badges</Text>
         <View style={styles.badges}>
-          {badges.map(badge => (
-            <View key={badge.name} accessible accessibilityLabel={badge.name + ', unavailable'} style={styles.badge}>
-              <Image source={badge.image} style={styles.badgeImage} resizeMode="contain" />
-              <Text style={styles.badgeName}>{badge.name}</Text>
-            </View>
-          ))}
+          {badges.map((badge, index) => <ActivityBadge key={badge.name} badge={badge} index={index} motion={motion} />)}
         </View>
       </View>
     </View>
@@ -127,7 +176,7 @@ const styles = StyleSheet.create({
   ringValue: { ...StyleSheet.absoluteFillObject, textAlign: 'center', textAlignVertical: 'center',
     color: authColors.ink, backgroundColor: '#fff', borderRadius: 28, overflow: 'hidden', lineHeight: 52, fontFamily: authFonts.bold },
   segments: { flexDirection: 'row', gap: 5, marginTop: 12 },
-  segment: { flex: 1, height: 26, borderRadius: 9, borderWidth: 1.5, borderColor: 'rgba(0,0,0,0.2)', borderStyle: 'dashed' },
+  segment: { flex: 1, height: 26, borderRadius: 9, overflow: 'hidden', borderWidth: 1.5, borderColor: 'rgba(0,0,0,0.2)', borderStyle: 'dashed' },
   filledSegment: { backgroundColor: '#F0A08A', borderWidth: 0 },
   badges: { flexDirection: 'row', gap: 10, marginTop: 12 },
   badge: { flex: 1, borderRadius: 20, borderWidth: 1, borderColor: authColors.line,

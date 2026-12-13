@@ -78,7 +78,7 @@ export function HomeActivity({ reduced, onResume }: {
           </ScrollView>
         </AuthReveal>
         {data && <AuthReveal active reduced={reduced} delay={100} duration={550}>
-          <ActivityCards data={data} />
+          <ActivityCards data={data} reduced={reduced} />
         </AuthReveal>}
         <Text accessibilityRole="header" style={styles.recent}>Recent</Text>
         {(!canReachInternet || failed) && (
