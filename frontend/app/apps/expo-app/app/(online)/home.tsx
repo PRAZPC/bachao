@@ -81,11 +81,13 @@ export default function HomeScreen() {
     setReturnToActivity(fromActivity);
     setTracking(next);
   }, []);
-  const closeTracking = useCallback(() => {
+  const leaveTracking = useCallback((toActivity: boolean) => {
     setTracking(null);
     setTrackingMap(null);
-    setShowActivity(returnToActivity);
-  }, [returnToActivity]);
+    setShowActivity(toActivity);
+  }, []);
+  const closeTracking = useCallback(() => leaveTracking(returnToActivity), [leaveTracking, returnToActivity]);
+  const returnHomeAfterTracking = useCallback(() => leaveTracking(false), [leaveTracking]);
 
   function resumeTracking(report: ActiveReporterReport, fromActivity = false) {
     const emergency = EMERGENCY_TYPES.find(item => getIncidentType(item.backendCode).apiType === report.type);
@@ -204,7 +206,7 @@ export default function HomeScreen() {
       </>)}
       {showActivity && <HomeActivity reduced={reduced} onResume={report => resumeTracking(report, true)} />}
       {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
-        onDone={closeTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
+        onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
         <HomeNavigation selected={showActivity ? "activity" : "home"} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
     </View>
   );

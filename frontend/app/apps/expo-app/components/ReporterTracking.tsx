@@ -27,13 +27,14 @@ export type ReporterTrack = {
 
 type Props = ReporterTrack & {
   onDone: () => void;
+  onReturnHome?: () => void;
   onMapChange?: (map: TrackingMapState) => void;
   onSheetHeight?: (height: number) => void;
 };
 
 export default function ReporterTracking({
   reference, kindText, emergencyNumber, guardians, initialStatus = null,
-  fallbackLocation = null, onDone, onMapChange, onSheetHeight,
+  fallbackLocation = null, onDone, onReturnHome, onMapChange, onSheetHeight,
 }: Props) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -122,7 +123,7 @@ export default function ReporterTracking({
 
   const category = homeCategories.find(item => getIncidentType(item.code).apiType === (alertStatus?.type ?? kindText));
   const panel = finished ? <ReportClosed reference={reference} state={step}
-    markedSafe={confirmedClosure === 'resolved'} onDone={onDone} /> : (
+    markedSafe={confirmedClosure === 'resolved'} onDone={onReturnHome ?? onDone} /> : (
     <>
       <TrackingPanel
         bottom={bottom} onLayout={event => {
