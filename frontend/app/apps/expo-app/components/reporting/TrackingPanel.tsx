@@ -87,7 +87,7 @@ export function TrackingPanel({
           </Pressable>
 
         </View>
-        <Pressable accessibilityRole="button" style={styles.safe} onPress={onSafe}>
+        <Pressable accessibilityRole="button" accessibilityLabel="I am safe now" style={styles.safe} onPress={onSafe}>
           <View style={styles.safeDot} />
           <Text style={styles.safeText}>I’m safe now</Text>
         </Pressable>

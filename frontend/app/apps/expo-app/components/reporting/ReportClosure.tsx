@@ -15,7 +15,7 @@ export function ReportClosureConfirmation({ visible, pending, error, onKeepTrack
           <Text accessibilityRole="header" style={styles.dialogTitle}>Are you safe now?</Text>
           <Text style={styles.dialogBody}>Confirm only if you no longer need help. This closes your report.</Text>
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-          <Pressable accessibilityRole="button" onPress={onConfirm} disabled={pending}
+          <Pressable accessibilityRole="button" accessibilityLabel="Confirm I am safe" onPress={onConfirm} disabled={pending}
             style={[styles.modalButton, styles.confirm, pending && styles.pending]}>
             <Text style={styles.confirmText}>{pending ? 'Closing report…' : 'Yes, I’m safe'}</Text>
           </Pressable>
