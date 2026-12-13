@@ -1,22 +1,36 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { AuthReveal } from '../auth/AuthReveal';
 import { HomeGlass } from '../home/HomeGlass';
 import { HomeIcon } from '../home/HomeIcon';
 import Svg, { Defs, Rect, LinearGradient, Stop } from 'react-native-svg';
+import { demoServicePlaces } from './demoServicePlaces';
 import {
   callNow, firstAid, helplines, nearbyPlaces, photoForPlace, placeDetail, serviceArt, serviceFilters,
-  type NearbyPlace, type ServiceFilter, type ServiceKind, type ServiceLocation,
+  type ServiceFilter, type ServiceKind, type ServiceLocation,
 } from './serviceDirectory';
 
-export function ServiceDirectory({ top, bottom, reduced, location, locating, onReport }: {
+export function ServiceDirectory({ top, bottom, reduced, location, locating, demo = false, onReport }: {
   top: number; bottom: number; reduced: boolean; location: ServiceLocation | null; locating: boolean;
-  onReport: (kind: ServiceKind) => void;
+  demo?: boolean; onReport: (kind: ServiceKind) => void;
 }) {
   const [selected, setSelected] = useState<ServiceFilter>('All');
   const places = useMemo(() => location ? nearbyPlaces(location) : [], [location]);
-  const matching = places.filter(place => selected === 'All' || place.category === selected);
+  const matching = demo ? demoServicePlaces(selected) : places
+    .filter(place => selected === 'All' || place.category === selected)
+    .map(place => ({ ...place, detail: placeDetail(place) }));
+
+  function call(number?: string) {
+    if (demo) {
+      Alert.alert('Sample directory', 'Demo calls stay inside Bachao.');
+      return;
+    }
+    if (number) {
+      void Linking.openURL('tel:' + number)
+        .catch(() => Alert.alert('Could not open the phone app', 'Dial ' + number + ' directly.'));
+    }
+  }
   const [nearest, ...others] = matching.slice(0, 4);
 
   return (
@@ -31,7 +45,7 @@ export function ServiceDirectory({ top, bottom, reduced, location, locating, onR
           <Rect width="100%" height="100%" fill="url(#services-map-tint)" />
         </Svg>
       </View>
-      <ScrollView accessibilityLabel="Services directory"  showsVerticalScrollIndicator={false}
+      <ScrollView accessibilityLabel="Services directory" showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingTop: top, paddingBottom: bottom }]}>
         <AuthReveal active reduced={reduced} delay={0} duration={800}>
           <HomeGlass panel style={styles.titlePanel}><Text accessibilityRole="header" style={styles.title}>Services</Text></HomeGlass>
@@ -39,31 +53,29 @@ export function ServiceDirectory({ top, bottom, reduced, location, locating, onR
         <Panel title="Call now" detail="Free, one tap" reduced={reduced} order={1}>
           <View style={styles.callTiles}>
             {callNow.map(({ name, number, art, scale }) => (
-              <Pressable key={number} accessibilityRole="button" accessibilityLabel={'Call ' + name + ', ' + number}
-                onPress={() => dial(number)} style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
+              <ServiceButton key={number} accessibilityRole="button" accessibilityLabel={'Call ' + name + ', ' + number}
+                onPress={() => call(number)} style={styles.tile}>
                 <View pointerEvents="none" style={styles.tileArt}>
                   <Image source={art} resizeMode="contain" fadeDuration={0}
                     style={[styles.fullImage, { transform: [{ scale }] }]} />
                 </View>
                 <Text style={styles.tileName}>{name}</Text>
                 <Text style={styles.tileNumber}>{number}</Text>
-              </Pressable>
+              </ServiceButton>
             ))}
           </View>
         </Panel>
         <Panel title="More helplines" detail="Tap to call" reduced={reduced} order={2}>
           <View style={styles.list}>
             {helplines.map(({ name, number, detail }, index) => (
-              <Pressable key={number} accessibilityRole="button" accessibilityLabel={'Call ' + name + ', ' + number}
-                onPress={() => dial(number)} style={({ pressed }) => [
-                  styles.row, index > 0 && styles.rowDivider, pressed && styles.pressed,
-                ]}>
+              <ServiceButton key={number} accessibilityRole="button" accessibilityLabel={'Call ' + name + ', ' + number}
+                onPress={() => call(number)} style={[styles.row, index > 0 && styles.rowDivider]}>
                 <View style={styles.rowCopy}>
                   <Text style={styles.rowTitle}>{name}</Text>
                   <Text style={styles.muted}>{detail}</Text>
                 </View>
                 <Text style={styles.helplineNumber}>{number}</Text>
-              </Pressable>
+              </ServiceButton>
             ))}
           </View>
         </Panel>
@@ -84,44 +96,39 @@ export function ServiceDirectory({ top, bottom, reduced, location, locating, onR
                 <PlaceImage place={nearest} featured />
                 <View style={styles.featureCopy}>
                   <Text style={styles.featureTitle}>{nearest.name}</Text>
-                  <Text style={styles.featureDetail}>{placeDetail(nearest)}</Text>
+                  <Text style={styles.featureDetail}>{nearest.detail}</Text>
                   <View style={styles.actions}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={'Call ' + nearest.name}
+                    <ServiceButton accessibilityRole="button" accessibilityLabel={'Call ' + nearest.name}
                       disabled={!nearest.phone} accessibilityState={{ disabled: !nearest.phone }}
-                      onPress={() => dial(nearest.phone)} style={({ pressed }) => [
-                        styles.action, styles.primary, !nearest.phone && styles.unavailable, pressed && styles.pressed,
-                      ]}>
+                      onPress={() => call(nearest.phone)} style={[styles.action, styles.primary, !nearest.phone && styles.unavailable]}>
                       <Text style={[styles.actionLabel, styles.primaryLabel]}>Call</Text>
-                    </Pressable>
-                    <Pressable accessibilityRole="button" onPress={() => onReport(nearest.category)}
-                      style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+                    </ServiceButton>
+                    <ServiceButton accessibilityRole="button" onPress={() => onReport(nearest.category)} style={styles.action}>
                       <Text style={styles.actionLabel}>Report from here</Text>
-                    </Pressable>
+                    </ServiceButton>
                   </View>
                 </View>
               </View>
               {others.length ? <View style={styles.list}>
                 {others.map((place, index) => (
-                  <Pressable key={place.id} accessibilityRole="button" accessibilityLabel={'Call ' + place.name}
+                  <ServiceButton key={place.id} accessibilityRole="button" accessibilityLabel={'Call ' + place.name}
                     disabled={!place.phone} accessibilityState={{ disabled: !place.phone }}
-                    onPress={() => dial(place.phone)} style={({ pressed }) => [
-                      styles.row, index > 0 && styles.rowDivider, pressed && styles.pressed,
-                    ]}>
+                    onPress={() => call(place.phone)} style={[styles.row, index > 0 && styles.rowDivider]}>
                     <PlaceImage place={place} />
                     <View style={styles.rowCopy}>
                       <Text style={styles.rowTitle}>{place.name}</Text>
-                      <Text style={styles.muted}>{placeDetail(place)}</Text>
+                      <Text style={styles.muted}>{place.detail}</Text>
                     </View>
                     <View style={styles.callIcon}><HomeIcon name="call" color={place.phone ? authColors.ink : authColors.muted} /></View>
-                  </Pressable>
+                  </ServiceButton>
                 ))}
               </View> : <Text style={styles.muted}>Nothing else within 3 km.</Text>}
             </>
           ) : <Text style={styles.muted}>
             {location ? 'Nothing within 3 km.' : locating ? 'Finding your location…' : 'Location unavailable.'}
           </Text>}
-          <Text accessibilityRole="link" onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {})}
-            style={styles.attribution}>© OpenStreetMap contributors</Text>
+          {!demo && <Text accessibilityRole="link" onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {})}
+            style={styles.attribution}>© OpenStreetMap contributors</Text>}
         </Panel>
         <Panel title="First aid" detail="Works offline" reduced={reduced} order={4}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail}
@@ -137,16 +144,22 @@ export function ServiceDirectory({ top, bottom, reduced, location, locating, onR
           <HomeGlass panel style={[styles.panel, styles.sharePanel]}>
             <View style={styles.rowCopy}>
               <Text style={styles.rowTitle}>Share live location</Text>
-              <Text style={styles.muted}>With my emergency contacts</Text>
+              <Text style={styles.muted}>{demo ? 'With my 3 emergency contacts' : 'With my emergency contacts'}</Text>
             </View>
-            <View accessibilityRole="button" accessibilityState={{ disabled: true }} style={styles.shareButton}>
-              <Text style={styles.actionLabel}>Share</Text>
+            <View accessibilityRole="button" accessibilityState={{ disabled: true }} style={[styles.shareButton, demo && styles.demoSharing]}>
+              <Text style={[styles.actionLabel, demo && styles.filterLabelActive]}>{demo ? 'Sharing' : 'Share'}</Text>
             </View>
           </HomeGlass>
         </AuthReveal>
       </ScrollView>
     </View>
   );
+}
+
+function ServiceButton({ style, ...props }: Omit<PressableProps, 'style'> & { style: StyleProp<ViewStyle> }) {
+  const [pressed, setPressed] = useState(false);
+  return <Pressable {...props} style={[style, pressed && styles.pressed]}
+    onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} />;
 }
 
 function Panel({ title, detail, order, reduced, children }: {
@@ -163,17 +176,12 @@ function Panel({ title, detail, order, reduced, children }: {
   </AuthReveal>;
 }
 
-function PlaceImage({ place, featured = false }: { place: NearbyPlace; featured?: boolean }) {
+function PlaceImage({ place, featured = false }: { place: { name: string; category: ServiceKind }; featured?: boolean }) {
   const photo = photoForPlace(place.name);
   return <View style={featured ? styles.featurePhoto : styles.thumbnail}>
     <Image source={photo ?? serviceArt[place.category]} resizeMode={photo ? 'cover' : 'contain'} fadeDuration={0}
       style={photo ? styles.fullImage : styles.illustration} />
   </View>;
-}
-
-function dial(number?: string) {
-  if (!number) return;
-  void Linking.openURL('tel:' + number).catch(() => Alert.alert('Could not open the phone app', 'Dial ' + number + ' directly.'));
 }
 
 const styles = StyleSheet.create({
@@ -229,5 +237,6 @@ const styles = StyleSheet.create({
   aidTitle: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 14, lineHeight: 21, paddingTop: 10, paddingHorizontal: 12, paddingBottom: 2 },
   aidTime: { fontFamily: authFonts.body, fontSize: 12, lineHeight: 18, color: authColors.muted, paddingHorizontal: 12, paddingBottom: 12 },
   sharePanel: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
+  demoSharing: { backgroundColor: '#FBE4D8' },
   shareButton: { minHeight: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: 'rgba(17,17,19,.07)', alignItems: 'center', justifyContent: 'center' },
 });

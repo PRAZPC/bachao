@@ -59,6 +59,7 @@ function useHomeLocation() {
 export default function HomeScreen() {
   const router = useRouter();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const servicesDemo = __DEV__ && tab === 'services-demo';
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -69,9 +70,13 @@ export default function HomeScreen() {
   const [state, setState] = useState<EmergencySheetState>(idle);
   const [collapsed, setCollapsed] = useState(false);
   const [recenter, setRecenter] = useState(0);
-  const [activeTab, setActiveTab] = useState<'home' | 'activity' | 'services'>(() => tab === 'activity' ? 'activity' : 'home');
+  const [activeTab, setActiveTab] = useState<'home' | 'activity' | 'services'>(() => {
+    if (tab === 'activity') return 'activity';
+    if (tab === 'services' || servicesDemo) return 'services';
+    return 'home';
+  });
   const showsMapOverlay = activeTab !== 'home';
-  const directory = useServiceLocation(activeTab === 'services');
+  const directory = useServiceLocation(activeTab === 'services' && !servicesDemo);
   const [review, setReview] = useState<{ category: HomeCategory; problem?: HomeProblem } | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [tracking, setTracking] = useState<ReporterTrack | null>(null);
@@ -213,7 +218,7 @@ export default function HomeScreen() {
       {activeTab === 'activity' && <HomeActivity reduced={reduced} onResume={report => resumeTracking(report, true)} />}
       {activeTab === 'services' && (
         <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-          reduced={reduced} location={directory.location} locating={directory.locating}
+          reduced={reduced} location={directory.location} locating={directory.locating} demo={servicesDemo}
           onReport={kind => {
             setActiveTab('home');
             report(reportCategoryForService(kind));
