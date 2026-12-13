@@ -149,9 +149,9 @@ export default function OTPVerificationScreen() {
             <AuthReveal active={active} reduced={reduced} delay={750} style={styles.feedback}>
               <Text accessibilityRole={error ? 'alert' : undefined} style={styles.feedbackText}>{error}</Text>
             </AuthReveal>
-            <View style={styles.action}>
+            <AuthReveal active={active} reduced={reduced} delay={0} style={styles.action}>
               <EntryButton variant="verify" title={loading ? 'Verifying…' : 'Verify'} onPress={verify} disabled={!complete || loading} />
-            </View>
+            </AuthReveal>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

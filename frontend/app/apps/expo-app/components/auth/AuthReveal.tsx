@@ -17,8 +17,13 @@ export function AuthReveal({
   const progress = useRef(new Animated.Value(reduced ? 1 : 0)).current;
 
   useLayoutEffect(() => {
-    progress.setValue(reduced ? 1 : 0);
-    if (!active || reduced) return;
+    if (reduced) {
+      progress.setValue(1);
+      return;
+    }
+    if (!active) return;
+
+    progress.setValue(0);
 
     const enter = Animated.timing(progress, {
       toValue: 1,
