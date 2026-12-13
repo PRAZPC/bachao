@@ -1,7 +1,24 @@
 import { runInNewContext } from 'node:vm';
 import { buildHomeMapHtml, homeMapUpdate } from '../../app/services/homeMapHtml';
+import { SOS_STATUS_POLL_INTERVAL_MS } from '../../app/services/sosStatusPoller';
+
+function makeElement() {
+  const attributes = new Map();
+  const classes = new Set();
+  const children = [];
+  return {
+    attributes, classes, children, style: {},
+    appendChild: child => children.push(child),
+    classList: { toggle: (name, visible) => visible ? classes.add(name) : classes.delete(name) },
+    getAttribute: name => attributes.get(name),
+    setAttribute: (name, value) => attributes.set(name, value),
+  };
+}
 
 function mapHarness() {
+  const markers = [];
+  const frames = new Map();
+  let frameId = 0;
   const events = {};
   const layers = [];
   const element = { classList: { add: jest.fn(), contains: () => true }, clientHeight: 844, clientWidth: 390 };
@@ -21,11 +38,16 @@ function mapHarness() {
     isStyleLoaded: () => false,
     easeTo: jest.fn(),
     fitBounds: jest.fn(),
+    project: jest.fn(() => ({ x: 195, y: 195 })),
   };
   class Marker {
-    setLngLat() { return this; }
+    constructor({ element }) {
+      this.element = element;
+      this.setLngLat = jest.fn();
+      this.remove = jest.fn();
+      markers.push(this);
+    }
     addTo() {}
-    remove() {}
   }
   class Bounds {
     constructor(start, end) { this.points = [start, end]; }
@@ -35,14 +57,26 @@ function mapHarness() {
   window.parent = window;
   const document = {
     getElementById: id => id === 'map' ? element : { media: 'all' },
-    createElement: () => ({}),
+    createElement: makeElement,
     body: { classList: { toggle: jest.fn() } },
   };
-  const context = { window, document, maplibregl: window.maplibregl, requestAnimationFrame: callback => callback() };
+  const context = {
+    window, document, maplibregl: window.maplibregl,
+    requestAnimationFrame(callback) {
+      frames.set(++frameId, callback);
+      return frameId;
+    },
+    cancelAnimationFrame: id => frames.delete(id),
+  };
   const scripts = [...buildHomeMapHtml(true).matchAll(/<script>([\s\S]*?)<\/script>/g)];
   runInNewContext(scripts[0][1] + '\ninitializeHomeMap();', context);
   return {
-    map, layers,
+    map, layers, markers,
+    frame(now) {
+      for (const [id, callback] of [...frames]) {
+        if (frames.delete(id)) callback(now);
+      }
+    },
     load: () => events.load.forEach(callback => callback()),
     drag: () => events.movestart.forEach(callback => callback({ originalEvent: {} })),
     update: state => runInNewContext(homeMapUpdate(state), context),
@@ -85,4 +119,62 @@ test('frames the whole road the first time a route arrives after the guardian ma
   harness.update(state);
   expect(harness.map.fitBounds).toHaveBeenCalledTimes(2);
   expect(harness.map.fitBounds.mock.calls[1][0].points).toContainEqual([13.41, 52.55]);
+});
+
+test('moves the ambulance along the road between confirmed positions and stops at the latest update', () => {
+  const harness = mapHarness();
+  const ambulanceImage = 'data:image/webp;base64,test';
+  const ambulanceState = {
+    ...state, reducedMotion: false,
+    tracking: { ...state.tracking, ambulanceImage },
+  };
+  harness.load();
+  harness.update(ambulanceState);
+  const marker = harness.markers[1];
+  const image = marker.element.children[0];
+  expect(marker.element.classes.has('ambulance-pin')).toBe(true);
+  expect(image.getAttribute('src')).toBe(ambulanceImage);
+  expect(marker.setLngLat).toHaveBeenLastCalledWith([13.39, 52.53]);
+
+  harness.update({
+    ...ambulanceState,
+    tracking: { ...ambulanceState.tracking, guardian: { lat: 52.55, lng: 13.41 }, route: route.slice(1) },
+  });
+  expect(marker.setLngLat).toHaveBeenCalledTimes(1);
+  harness.frame(0);
+  harness.frame(SOS_STATUS_POLL_INTERVAL_MS / 2);
+  const [lng, lat] = marker.setLngLat.mock.calls.at(-1)[0];
+  expect(lng).toBeCloseTo(13.4, 5);
+  expect(lat).toBeCloseTo(52.54, 5);
+  expect(image.style.transform).toMatch(/^rotate\(/);
+  expect(harness.data().features[0].geometry.coordinates[0]).toEqual([13.39, 52.53]);
+
+  harness.frame(SOS_STATUS_POLL_INTERVAL_MS);
+  expect(marker.setLngLat).toHaveBeenLastCalledWith([13.41, 52.55]);
+  expect(harness.data().features[0].geometry.coordinates).toEqual([[13.41, 52.55], [13.42, 52.52]]);
+  const lastUpdate = marker.setLngLat.mock.calls.length;
+  harness.frame(SOS_STATUS_POLL_INTERVAL_MS * 2);
+  expect(marker.setLngLat).toHaveBeenCalledTimes(lastUpdate);
+
+  harness.update({ ...state, tracking: null });
+  expect(marker.remove).toHaveBeenCalledTimes(1);
+  expect(harness.data().features).toEqual([]);
+});
+
+test('keeps a moving guardian above the measured sheet until the user pans', () => {
+  const harness = mapHarness();
+  harness.load();
+  harness.update(state);
+  const tallerSheet = { ...state, bottom: 480 };
+  harness.map.project.mockReturnValue({ x: 195, y: 420 });
+  harness.update(tallerSheet);
+  expect(harness.map.fitBounds).toHaveBeenCalledTimes(2);
+  expect(harness.map.fitBounds.mock.calls[1][1].padding.bottom).toBe(515);
+
+  harness.drag();
+  harness.update({
+    ...tallerSheet,
+    tracking: { ...state.tracking, guardian: { lat: 52.55, lng: 13.41 }, route: route.slice(1) },
+  });
+  expect(harness.map.fitBounds).toHaveBeenCalledTimes(2);
 });

@@ -47,6 +47,10 @@ export default function ReporterTracking({
   const [closeError, setCloseError] = useState('');
   const [height, setHeight] = useState(320);
   const closeInFlight = useRef(false);
+  const updateSheetHeight = useCallback((next: number) => {
+    setHeight(next);
+    onSheetHeight?.(next + bottom);
+  }, [bottom, onSheetHeight]);
 
   useFocusEffect(useCallback(() => {
     if (confirmedClosure) return;
@@ -83,6 +87,8 @@ export default function ReporterTracking({
       point: point ? { lat: point.lat, lng: point.lng } : null,
       guardian: responder ? { lat: responder.lat, lng: responder.lng } : null,
       route: reporterRoute(alertStatus),
+      vehicle: responder && (alertStatus?.type === 'Medical' || alertStatus?.type === 'Accident')
+        ? 'ambulance' : undefined,
     };
   }, [alertStatus, fallbackLocation, reference]);
 
@@ -126,11 +132,7 @@ export default function ReporterTracking({
     markedSafe={confirmedClosure === 'resolved'} onDone={onReturnHome ?? onDone} /> : (
     <>
       <TrackingPanel
-        bottom={bottom} onLayout={event => {
-          const next = Math.ceil(event.nativeEvent.layout.height);
-          setHeight(next);
-          onSheetHeight?.(next + bottom);
-        }}
+        bottom={bottom} reduced={reduced} onHeightChange={updateSheetHeight}
         step={step} connection={connection} reference={reference}
         category={category?.title || kindText} art={category?.image}
         responder={guardian ? { name: guardian.name || 'Guardian', role: guardian.certificate_type } : undefined}

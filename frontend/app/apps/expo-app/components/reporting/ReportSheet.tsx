@@ -1,23 +1,99 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { HomeGlass } from '../home/HomeGlass';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue,
+} from 'react-native-reanimated';
 
-export function ReportSheet({ bottom, onGripPress, gripLabel = 'Back to review', onGripLongPress, collapsed, onLayout, children }: {
-  bottom: number; onGripPress?: () => void; gripLabel?: string; onGripLongPress?: () => void; collapsed?: boolean;
-  onLayout?: (event: LayoutChangeEvent) => void; children: ReactNode;
+import { HomeGlass } from '../home/HomeGlass';
+import { useSheetDrag } from '../useSheetDrag';
+
+const gripHeight = 26;
+const peekHeight = 40;
+
+function ReportGrip({ label, onPress, onLongPress }: {
+  label: string; onPress?: () => void; onLongPress?: () => void;
+}) {
+  const handle = <View style={styles.grip} />;
+  return onPress ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+      onLongPress={onLongPress} style={styles.gripArea}>{handle}</Pressable>
+  ) : <View style={styles.gripArea}>{handle}</View>;
+}
+
+export function ReportSheet({ bottom, onGripPress, gripLabel = 'Back to review', children }: {
+  bottom: number; onGripPress?: () => void; gripLabel?: string; children: ReactNode;
 }) {
   return (
     <View pointerEvents="box-none" style={[styles.position, { bottom }]}>
-      <View onLayout={onLayout} style={styles.content} pointerEvents="box-none">
-        <HomeGlass sheet style={[styles.sheet, collapsed && styles.collapsed]}>
-          {onGripPress ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={gripLabel}
-            onPress={onGripPress} onLongPress={onGripLongPress} style={styles.gripArea}><View style={styles.grip} /></Pressable>
-        ) : <View style={styles.gripArea}><View style={styles.grip} /></View>}
-          {!collapsed && children}
+      <View style={styles.content} pointerEvents="box-none">
+        <HomeGlass sheet style={styles.sheet}>
+          <ReportGrip label={gripLabel} onPress={onGripPress} />
+          {children}
         </HomeGlass>
       </View>
     </View>
+  );
+}
+
+export function TrackingDrawer({ bottom, reduced, onHeightChange, onGripLongPress, children }: {
+  bottom: number; reduced: boolean; onHeightChange: (height: number) => void;
+  onGripLongPress: () => void; children: ReactNode;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [height, setHeight] = useState(0);
+  const travel = Math.max(0, height - peekHeight);
+  const listGesture = useMemo(() => Gesture.Native(), []);
+  const scrollTop = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler(event => { scrollTop.value = Math.max(0, event.contentOffset.y); });
+  const { drag, offset } = useSheetDrag({
+    travel, headerDepth: gripHeight, collapsed, reduced, listGesture, scrollTop, onCollapse: setCollapsed,
+  });
+
+  useEffect(() => {
+    if (height > 0) onHeightChange(collapsed ? peekHeight : height);
+  }, [collapsed, height, onHeightChange]);
+
+  const slide = useAnimatedStyle(() => ({
+    transform: [{ translateY: offset.value }],
+    borderRadius: travel > 0
+      ? interpolate(offset.value, [Math.max(0, travel - 24), travel], [32, 20], Extrapolation.CLAMP)
+      : 32,
+  }));
+  const clip = useAnimatedStyle(() => {
+    const radius = travel > 0
+      ? interpolate(offset.value, [Math.max(0, travel - 24), travel], [0, 20], Extrapolation.CLAMP)
+      : 0;
+    return { borderBottomLeftRadius: radius, borderBottomRightRadius: radius };
+  });
+  const body = useAnimatedStyle(() => ({
+    opacity: travel > 0
+      ? interpolate(offset.value, [Math.max(0, travel - 32), travel], [1, 0], Extrapolation.CLAMP)
+      : 1,
+  }));
+
+  return (
+    <Animated.View pointerEvents="box-none" style={[styles.position, styles.clip, { bottom }, clip]}>
+      <GestureDetector gesture={drag} touchAction="pan-y">
+        <Animated.View style={[styles.content, styles.face, slide]}
+          onLayout={event => setHeight(Math.ceil(event.nativeEvent.layout.height))}>
+          <HomeGlass sheet style={[styles.sheet, styles.drawerSheet]}>
+            <ReportGrip label={collapsed ? 'Expand tracking sheet' : 'Collapse tracking sheet'}
+              onPress={() => setCollapsed(value => !value)} onLongPress={onGripLongPress} />
+            <Animated.View style={[styles.content, styles.body, body]} pointerEvents={collapsed ? 'none' : 'auto'}
+              accessibilityElementsHidden={collapsed}
+              importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}>
+              <GestureDetector gesture={listGesture}>
+                <Animated.ScrollView style={styles.body} onScroll={onScroll} scrollEventThrottle={16}
+                  bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false}>
+                  {children}
+                </Animated.ScrollView>
+              </GestureDetector>
+            </Animated.View>
+          </HomeGlass>
+        </Animated.View>
+      </GestureDetector>
+    </Animated.View>
   );
 }
 
@@ -25,7 +101,10 @@ const styles = StyleSheet.create({
   position: { position: 'absolute', left: 10, right: 10, top: 0, zIndex: 5, justifyContent: 'flex-end' },
   content: { maxHeight: '100%' },
   sheet: { maxHeight: '100%', borderRadius: 32, paddingHorizontal: 14, paddingBottom: 13 },
-  collapsed: { minHeight: 40, borderRadius: 20 },
-  gripArea: { height: 26, paddingTop: 11, alignItems: 'center' },
+  clip: { overflow: 'hidden' },
+  face: { overflow: 'hidden' },
+  drawerSheet: { borderRadius: 0 },
+  body: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
+  gripArea: { height: gripHeight, flexShrink: 0, paddingTop: 11, alignItems: 'center' },
   grip: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(0,0,0,0.15)' },
 });

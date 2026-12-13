@@ -1,103 +1,96 @@
-import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType,
-  type LayoutChangeEvent } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { TrackingProgress } from './TrackingProgress';
 import type { SOSConnection } from '../../app/services/sosStatusPoller';
 import type { ReporterStep } from '../../app/services/reporterLive';
 import { HomeIcon } from '../home/HomeIcon';
-import { ReportSheet } from './ReportSheet';
+import { TrackingDrawer } from './ReportSheet';
 
 type Responder = { name: string; role?: string | null };
 
 export function TrackingPanel({
-  bottom, onLayout, step, connection, reference, category, art, responder, eta, estimateDetail, detail,
+  bottom, reduced, onHeightChange, step, connection, reference, category, art, responder, eta, estimateDetail, detail,
   emergencyNumber, onCall, onSafe, onBack,
 }: {
-  bottom: number; onLayout?: (event: LayoutChangeEvent) => void;
+  bottom: number; reduced: boolean; onHeightChange: (height: number) => void;
   step: Exclude<ReporterStep, 'resolved' | 'cancelled'>;
   connection: SOSConnection; reference: string; category: string; art?: ImageSourcePropType;
   responder?: Responder; eta?: number; estimateDetail?: string; detail?: string;
   emergencyNumber: string; onCall: () => void; onSafe: () => void; onBack: () => void;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
   const headline = step === 'arrived' ? 'Your responder has arrived.' :
     step === 'on_the_way' ? 'Your responder is on the way.' : 'Your responder accepted.';
   return (
-    <ReportSheet bottom={bottom} onGripPress={() => setCollapsed(value => !value)} onGripLongPress={onBack}
-      gripLabel={collapsed ? 'Expand tracking sheet' : 'Collapse tracking sheet'} collapsed={collapsed} onLayout={onLayout}>
-      <ScrollView style={styles.scroll} bounces={false} showsVerticalScrollIndicator={false}>
-        {connection !== 'connected' && (
-          <View style={styles.notice} accessibilityRole="alert">
-            <HomeIcon name="signal" color="#6B4700" />
-            <Text style={styles.noticeText}>{connection === 'retrying' ?
-              'Live updates paused. Retrying…' : 'Live updates unavailable for this report.'}</Text>
-          </View>
-        )}
-        <TrackingProgress step={step} />
-        {step === 'sent' ? (
-          <View style={[styles.card, styles.reportCard]}>
-            <View style={styles.iconTile}>
-              {art ? <Image source={art} resizeMode="contain" fadeDuration={0} style={styles.art} /> :
-                <HomeIcon name="warning" size={26} />}
-            </View>
-            <View style={styles.cardBody}>
-              <Text accessibilityRole="header" style={styles.sentTitle}>Finding the nearest help</Text>
-              <Text selectable style={styles.muted}>Report received · {reference.slice(0, 8).toUpperCase()}</Text>
-              {!!detail && <Text style={styles.muted}>{detail}</Text>}
-            </View>
-          </View>
-        ) : (
-          <>
-            {step === 'on_the_way' && eta !== undefined && connection === 'connected' ? (
-              <View style={styles.heading}>
-                <Text style={styles.muted}>Responder arriving in about</Text>
-                <Text accessibilityRole="header" style={styles.eta}>{eta}<Text style={styles.etaUnit}> min</Text></Text>
-              </View>
-            ) : <Text accessibilityRole="header" style={[styles.title, styles.heading]}>{headline}</Text>}
-            {responder && (
-              <View style={styles.card}>
-                <View style={styles.responderTop}>
-                  <View style={styles.iconTile}>
-                    {art ? <Image source={art} resizeMode="contain" fadeDuration={0} style={styles.art} /> :
-                      <HomeIcon name="warning" size={26} />}
-                  </View>
-                  <View style={styles.cardBody}>
-                    <Text style={styles.name}>{category}</Text>
-                    <Text style={styles.muted}>Assigned response</Text>
-                  </View>
-                </View>
-                <View style={styles.responder}>
-                  <View style={styles.avatar}><HomeIcon name="profile" /></View>
-                  <View style={styles.cardBody}>
-                    <Text style={styles.name}>{responder.name}</Text>
-                    <Text style={styles.muted}>{responder.role || 'Guardian'}</Text>
-                  </View>
-                </View>
-                {!!estimateDetail && connection === 'connected' && <Text style={styles.explanation}>{estimateDetail}</Text>}
-              </View>
-            )}
-          </>
-        )}
-        <View style={styles.actions}>
-          <Pressable accessibilityRole="button" style={[styles.action, styles.primary]} onPress={onCall}>
-            <HomeIcon name="call" color="#fff" />
-            <Text style={[styles.actionText, styles.primaryText]}>{'Call ' + emergencyNumber}</Text>
-          </Pressable>
-
+    <TrackingDrawer bottom={bottom} reduced={reduced} onHeightChange={onHeightChange} onGripLongPress={onBack}>
+      {connection !== 'connected' && (
+        <View style={styles.notice} accessibilityRole="alert">
+          <HomeIcon name="signal" color="#6B4700" />
+          <Text style={styles.noticeText}>{connection === 'retrying' ?
+            'Live updates paused. Retrying…' : 'Live updates unavailable for this report.'}</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="I am safe now" style={styles.safe} onPress={onSafe}>
-          <View style={styles.safeDot} />
-          <Text style={styles.safeText}>I’m safe now</Text>
+      )}
+      <TrackingProgress step={step} />
+      {step === 'sent' ? (
+        <View style={[styles.card, styles.reportCard]}>
+          <View style={styles.iconTile}>
+            {art ? <Image source={art} resizeMode="contain" fadeDuration={0} style={styles.art} /> :
+              <HomeIcon name="warning" size={26} />}
+          </View>
+          <View style={styles.cardBody}>
+            <Text accessibilityRole="header" style={styles.sentTitle}>Finding the nearest help</Text>
+            <Text selectable style={styles.muted}>Report received · {reference.slice(0, 8).toUpperCase()}</Text>
+            {!!detail && <Text style={styles.muted}>{detail}</Text>}
+          </View>
+        </View>
+      ) : (
+        <>
+          {step === 'on_the_way' && eta !== undefined && connection === 'connected' ? (
+            <View style={styles.heading}>
+              <Text style={styles.muted}>Responder arriving in about</Text>
+              <Text accessibilityRole="header" style={styles.eta}>{eta}<Text style={styles.etaUnit}> min</Text></Text>
+            </View>
+          ) : <Text accessibilityRole="header" style={[styles.title, styles.heading]}>{headline}</Text>}
+          {responder && (
+            <View style={styles.card}>
+              <View style={styles.responderTop}>
+                <View style={styles.iconTile}>
+                  {art ? <Image source={art} resizeMode="contain" fadeDuration={0} style={styles.art} /> :
+                    <HomeIcon name="warning" size={26} />}
+                </View>
+                <View style={styles.cardBody}>
+                  <Text style={styles.name}>{category}</Text>
+                  <Text style={styles.muted}>Assigned response</Text>
+                </View>
+              </View>
+              <View style={styles.responder}>
+                <View style={styles.avatar}><HomeIcon name="profile" /></View>
+                <View style={styles.cardBody}>
+                  <Text style={styles.name}>{responder.name}</Text>
+                  <Text style={styles.muted}>{responder.role || 'Guardian'}</Text>
+                </View>
+              </View>
+              {!!estimateDetail && connection === 'connected' && <Text style={styles.explanation}>{estimateDetail}</Text>}
+            </View>
+          )}
+        </>
+      )}
+      <View style={styles.actions}>
+        <Pressable accessibilityRole="button" style={[styles.action, styles.primary]} onPress={onCall}>
+          <HomeIcon name="call" color="#fff" />
+          <Text style={[styles.actionText, styles.primaryText]}>{'Call ' + emergencyNumber}</Text>
         </Pressable>
-      </ScrollView>
-    </ReportSheet>
+
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="I am safe now" style={styles.safe} onPress={onSafe}>
+        <View style={styles.safeDot} />
+        <Text style={styles.safeText}>I’m safe now</Text>
+      </Pressable>
+    </TrackingDrawer>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 0 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12,
     backgroundColor: '#FDF1D8', borderRadius: 16, marginBottom: 10 },
   noticeText: { flex: 1, fontFamily: authFonts.semibold, fontSize: 12.5, color: '#6B4700' },

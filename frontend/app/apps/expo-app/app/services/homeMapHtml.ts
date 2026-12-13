@@ -1,4 +1,6 @@
 import { cleanRoute, cleanView } from './mapHtml';
+import { guardianMapMotion } from './guardianMapMotion';
+import { SOS_STATUS_POLL_INTERVAL_MS } from './sosStatusPoller';
 
 export const homeMapDefault = { lat: 27.7154, lng: 85.3123, zoom: 15.8 };
 export const homeMapShellReady = 'bachao-home-map-shell-ready';
@@ -9,6 +11,8 @@ export type TrackingMapState = {
   point: { lat: number; lng: number } | null;
   guardian: { lat: number; lng: number } | null;
   route: [number, number][];
+  vehicle?: 'ambulance';
+  ambulanceImage?: string;
 };
 
 export type HomeMapState = {
@@ -26,6 +30,7 @@ export function homeMapUpdate(state: HomeMapState) {
     reference: state.tracking.reference,
     guardian: state.tracking.guardian && cleanView({ ...state.tracking.guardian, zoom: homeMapDefault.zoom }),
     route: cleanRoute(state.tracking.route),
+    ambulanceImage: state.tracking.ambulanceImage,
   };
   return 'window.updateHomeMap && window.updateHomeMap(' +
     JSON.stringify({ ...state, point, tracking }) + '); true;';
@@ -48,6 +53,9 @@ body.activity .location{visibility:hidden}
 body.activity .location::before{animation:none}
 .fallback svg{width:100%;height:100%}
 .guardian-pin{width:20px;height:20px;border-radius:50%;background:#0E8F7E;border:3px solid #fff;box-shadow:0 2px 6px #0003}
+.guardian-pin img{display:none}
+.guardian-pin.ambulance-pin{width:62px;height:62px;border:0;border-radius:0;background:transparent;box-shadow:none}
+.guardian-pin.ambulance-pin img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 4px #0005)}
 .location{width:18px;height:18px;box-sizing:border-box;border:3px solid #fff;border-radius:50%;background:#2d6cff}
 .location::before{content:'';position:absolute;inset:-22px;border-radius:50%;background:rgba(45,108,255,.18);animation:pulse 2.4s infinite}
 @keyframes pulse{from{transform:scale(.4);opacity:1}to{transform:scale(1.5);opacity:0}}
@@ -68,6 +76,7 @@ body.activity .location::before{animation:none}
 <div id="map" aria-label="Map"></div>
 </div>
 <script>
+${guardianMapMotion}
 const element = document.getElementById('map');
 let updateCamera;
 let latestState;
@@ -101,14 +110,23 @@ function initializeHomeMap() {
     const marker = new maplibregl.Marker({ element: markerElement });
     const guardianElement = document.createElement('div');
     guardianElement.className = 'guardian-pin';
+    const guardianImage = document.createElement('img');
+    guardianImage.alt = '';
+    guardianImage.draggable = false;
+    guardianElement.appendChild(guardianImage);
     const guardianMarker = new maplibregl.Marker({ element: guardianElement });
     let guardianVisible = false;
     let previousGuardian = null;
+    let renderedGuardian = null;
+    let guardianFrame = null;
+    let guardianHeading = null;
     let routeSource;
+    let drawnRoute = [];
     let lastRoute = '';
     let lastReport = null;
     let framedGuardian = false;
     let framedRoute = false;
+    let previousBottom;
     let manual = false;
     let lastRecenter = -1;
     let previousPoint = null;
@@ -133,6 +151,7 @@ function initializeHomeMap() {
       }] };
       routeSource.setData(data);
       lastRoute = serialized;
+      drawnRoute = data.features[0]?.geometry.coordinates || [];
     }
 
     map.once('load', () => {
@@ -149,26 +168,92 @@ function initializeHomeMap() {
       drawRoute(latestState?.tracking?.route || []);
     });
 
+    function cancelGuardianMotion() {
+      if (guardianFrame !== null) cancelAnimationFrame(guardianFrame);
+      guardianFrame = null;
+    }
+
+    function placeGuardian(point, bearing, smooth = false) {
+      renderedGuardian = point;
+      guardianMarker.setLngLat(point);
+      if (bearing === null) return;
+      if (!smooth || guardianHeading === null) guardianHeading = bearing;
+      else guardianHeading += (((bearing - guardianHeading) % 360 + 540) % 360 - 180) * 0.36;
+      guardianImage.style.transform = 'rotate(' + guardianHeading + 'deg)';
+    }
+
+    function moveGuardian(guardian, route, reduce) {
+      cancelGuardianMotion();
+      const next = [guardian.lng, guardian.lat];
+      const heading = route.length >= 2 && mapDistance(route[0], route[1]) > 0.5
+        ? markerHeading(route[0], route[1]) : null;
+      const journey = !reduce && renderedGuardian ? markerJourney(renderedGuardian, next, drawnRoute) : [next];
+      const segments = [];
+      let total = 0;
+      for (let index = 1; index < journey.length; index++) {
+        const start = journey[index - 1];
+        const end = journey[index];
+        const length = mapDistance(start, end);
+        if (length < 0.05) continue;
+        segments.push({ start, end, length, offset: total });
+        total += length;
+      }
+      if (!segments.length) {
+        placeGuardian(next, heading);
+        return;
+      }
+      let started;
+      // Use the time until the next position check. Small corrections can settle sooner.
+      const duration = Math.min(${SOS_STATUS_POLL_INTERVAL_MS}, Math.max(300, total * 500));
+      function frame(now) {
+        started ??= now;
+        const progress = Math.min(1, (now - started) / duration);
+        const distance = total * progress;
+        const segment = segments.find(part => distance <= part.offset + part.length) || segments[segments.length - 1];
+        const fraction = Math.max(0, Math.min(1, (distance - segment.offset) / segment.length));
+        const bearing = progress === 1 && heading !== null ? heading : markerHeading(segment.start, segment.end);
+        placeGuardian(progress === 1 ? next : mapInterpolate(segment.start, segment.end, fraction), bearing, true);
+        if (progress === 1) {
+          guardianFrame = null;
+          drawRoute(latestState?.tracking?.route || []);
+        } else {
+          guardianFrame = requestAnimationFrame(frame);
+        }
+      }
+      guardianFrame = requestAnimationFrame(frame);
+    }
+
     updateCamera = ({ point, bottom, recenter, reducedMotion, tracking }) => {
       const report = tracking?.reference ?? null;
       const trackingChanged = report !== lastReport;
       if (trackingChanged) {
         framedGuardian = false;
         framedRoute = false;
+        cancelGuardianMotion();
+        previousGuardian = null;
+        renderedGuardian = null;
+        guardianHeading = null;
       }
       lastReport = report;
       const guardian = tracking?.guardian ?? null;
-      if (guardian && (guardian.lat !== previousGuardian?.lat || guardian.lng !== previousGuardian?.lng)) {
-        guardianMarker.setLngLat([guardian.lng, guardian.lat]);
+      const route = tracking?.route || [];
+      const image = tracking?.ambulanceImage;
+      if (image && guardianImage.getAttribute('src') !== image) guardianImage.setAttribute('src', image);
+      guardianElement.classList.toggle('ambulance-pin', !!image);
+      const guardianMoved = guardian?.lat !== previousGuardian?.lat || guardian?.lng !== previousGuardian?.lng;
+      if (guardian && (guardianMoved || (reducedMotion && guardianFrame !== null))) {
+        moveGuardian(guardian, route.map(([lat, lng]) => [lng, lat]), reducedMotion);
         if (!guardianVisible) guardianMarker.addTo(map);
         guardianVisible = true;
       } else if (!guardian && guardianVisible) {
+        cancelGuardianMotion();
         guardianMarker.remove();
         guardianVisible = false;
+        renderedGuardian = null;
+        guardianHeading = null;
       }
       previousGuardian = guardian;
-      const route = tracking?.route || [];
-      drawRoute(route);
+      if (guardianFrame === null) drawRoute(route);
       const center = point || base;
       const moved = point?.lat !== previousPoint?.lat || point?.lng !== previousPoint?.lng;
       if (moved) {
@@ -184,19 +269,28 @@ function initializeHomeMap() {
       if (recentered || trackingChanged) manual = false;
       lastRecenter = recenter;
       const hasRoute = route.length >= 2;
-      if (!manual && point && guardian && (!framedGuardian || (hasRoute && !framedRoute) || recentered)) {
-        framedGuardian = true;
-        framedRoute = hasRoute;
-        const bounds = new maplibregl.LngLatBounds([point.lng, point.lat], [guardian.lng, guardian.lat]);
-        for (const [lat, lng] of route) bounds.extend([lng, lat]);
+      if (!manual && point && guardian) {
         const availableHeight = element.clientHeight || 700;
         const availableWidth = element.clientWidth || 390;
         const sides = Math.min(48, availableWidth * 0.16);
-        map.fitBounds(bounds, {
-          padding: { top: Math.min(90, availableHeight * 0.20), left: sides, right: sides,
-            bottom: Math.min(bottom + 35, availableHeight * 0.60) },
-          maxZoom: 16.5, duration: reducedMotion || !element.classList.contains('ready') ? 0 : 550,
-        });
+        const top = Math.min(132, availableHeight * 0.23);
+        const paddedBottom = Math.min(bottom + 35, availableHeight - top - 72);
+        let outside = false;
+        if (framedGuardian && (guardianMoved || bottom !== previousBottom)) {
+          const projected = map.project([guardian.lng, guardian.lat]);
+          outside = projected.x < sides || projected.x > availableWidth - sides
+            || projected.y < top || projected.y > availableHeight - paddedBottom;
+        }
+        if (!framedGuardian || (hasRoute && !framedRoute) || recentered || outside) {
+          framedGuardian = true;
+          framedRoute = hasRoute;
+          const bounds = new maplibregl.LngLatBounds([point.lng, point.lat], [guardian.lng, guardian.lat]);
+          for (const [lat, lng] of route) bounds.extend([lng, lat]);
+          map.fitBounds(bounds, {
+            padding: { top, left: sides, right: sides, bottom: paddedBottom },
+            maxZoom: 16.5, duration: reducedMotion || !element.classList.contains('ready') ? 0 : 550,
+          });
+        }
       } else if (!manual && (moved || recentered || trackingChanged)) {
         const offset = (175 - (Math.min(bottom, 560) + 30)) / 2;
         map.easeTo({
@@ -204,6 +298,7 @@ function initializeHomeMap() {
           duration: reducedMotion || !element.classList.contains('ready') ? 0 : 700,
         });
       }
+      previousBottom = bottom;
     };
     if (latestState) updateCamera(latestState);
   } catch {}
