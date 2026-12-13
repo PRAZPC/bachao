@@ -12,13 +12,13 @@ const mockClient = { invalidateQueries: jest.fn() };
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, canGoBack: () => true, back: mockBack }),
   useLocalSearchParams: () => ({ action: mockAction }),
+  Redirect: 'Redirect',
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => mockClient,
   useQuery: ({ queryKey }) => mockQueries[queryKey[1]],
 }));
-jest.mock('../profile/ProfileLanding', () => ({ ProfileLanding: 'ProfileLanding' }));
 jest.mock('../ui', () => ({
   AppBar: 'AppBar', Button: 'Button', Card: 'Card', Row: 'Row', StatusChip: 'StatusChip',
 }));
@@ -112,7 +112,7 @@ test('a failed or refreshing lookup does not offer a new application', async () 
 test('the public Profile entry renders the redesigned tab and leaves account details on their own path', async () => {
   mockAction = undefined;
   await mount(Profile);
-  expect(tree.root.findByType('ProfileLanding').props.demo).toBe(false);
+  expect(tree.root.findByType('Redirect').props.href.params.tab).toBe('profile');
   expect(row('Guardian')).toBeUndefined();
 });
 

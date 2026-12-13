@@ -1,7 +1,6 @@
-import { useLocalSearchParams } from 'expo-router';
-import { ProfileLanding } from '../../components/profile/ProfileLanding';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 
 export default function ProfilePage() {
   const { demo } = useLocalSearchParams<{ demo?: string }>();
-  return <ProfileLanding demo={__DEV__ && demo === '1'} />;
+  return <Redirect href={{ pathname: '/(online)/home', params: { tab: __DEV__ && demo === '1' ? 'profile-demo' : 'profile' } }} />;
 }

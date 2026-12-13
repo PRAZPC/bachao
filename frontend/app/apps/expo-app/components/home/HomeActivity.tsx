@@ -24,8 +24,8 @@ function reportStatus(report: ReporterActivityEntry) {
   return report.status === 'in_progress' ? 'In progress' : 'Active';
 }
 
-export function HomeActivity({ reduced, onResume }: {
-  reduced: boolean; onResume: (report: ActiveReporterReport) => void;
+export function HomeActivity({ active = true, animateEntrance = true, reduced, onResume }: {
+  active?: boolean; animateEntrance?: boolean; reduced: boolean; onResume: (report: ActiveReporterReport) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { canReachInternet } = useNetworkStatus();
@@ -36,15 +36,16 @@ export function HomeActivity({ reduced, onResume }: {
   const bottom = Math.max(22, insets.bottom + 8);
 
   useFocusEffect(useCallback(() => {
-    let active = true;
+    if (!active) return;
+    let current = true;
     setFailed(false);
     if (canReachInternet) {
       void SOSService.getActivity()
-        .then(result => { if (active) setData(result); })
-        .catch(() => { if (active) setFailed(true); });
+        .then(result => { if (current) setData(result); })
+        .catch(() => { if (current) setFailed(true); });
     }
-    return () => { active = false; };
-  }, [attempt, canReachInternet]));
+    return () => { current = false; };
+  }, [active, attempt, canReachInternet]));
 
   const reports = data?.recent.filter(report => filter === 'All' || filter === report.type);
   return (
@@ -62,10 +63,10 @@ export function HomeActivity({ reduced, onResume }: {
       </View>
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: Math.max(60, insets.top + 18), paddingBottom: bottom + 98 }]}
         showsVerticalScrollIndicator={false}>
-        <AuthReveal active reduced={reduced} delay={0} duration={550}>
+        <AuthReveal active reduced={reduced || !animateEntrance} delay={0} duration={550}>
           <Text accessibilityRole="header" style={styles.title}>Activity</Text>
         </AuthReveal>
-        <AuthReveal active reduced={reduced} delay={60} duration={550}>
+        <AuthReveal active reduced={reduced || !animateEntrance} delay={60} duration={550}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
             {filters.map(item => (
               <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: filter === item }}
@@ -77,8 +78,8 @@ export function HomeActivity({ reduced, onResume }: {
             ))}
           </ScrollView>
         </AuthReveal>
-        {data && <AuthReveal active reduced={reduced} delay={100} duration={550}>
-          <ActivityCards data={data} reduced={reduced} />
+        {data && <AuthReveal active reduced={reduced || !animateEntrance} delay={100} duration={550}>
+          <ActivityCards data={data} reduced={reduced || !active} />
         </AuthReveal>}
         <Text accessibilityRole="header" style={styles.recent}>Recent</Text>
         {(!canReachInternet || failed) && (
@@ -111,8 +112,8 @@ export function HomeActivity({ reduced, onResume }: {
           </View>
         )}
         {data && !reports?.length && <Text style={styles.copy}>No reports to show.</Text>}
-        <ActiveReporterSos online={canReachInternet} onResume={onResume} />
-        <RecoveredSmsReceipt online={canReachInternet} />
+        <ActiveReporterSos online={canReachInternet && active} onResume={onResume} />
+        <RecoveredSmsReceipt online={canReachInternet && active} />
       </ScrollView>
     </View>
   );

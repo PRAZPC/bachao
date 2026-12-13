@@ -10,6 +10,8 @@ import ActiveReporterSos from '../../components/ActiveReporterSos';
 import RecoveredSmsReceipt from '../../components/RecoveredSmsReceipt';
 import { EmergencySheet, emergencySheetHeight, type EmergencySheetState } from '../../components/home/EmergencySheet';
 import { HomeNavigation, HomeToolbar, type HomeTab } from '../../components/home/HomeControls';
+import { HomeTabPane } from '../../components/home/HomeTabPane';
+import { ProfileTab } from '../../components/profile/ProfileTab';
 import { HomeMap } from '../../components/home/HomeMap';
 import { HomeActivity } from '../../components/home/HomeActivity';
 import { ServiceDirectory } from '../../components/services/ServiceDirectory';
@@ -28,6 +30,13 @@ import { OrganizationsService } from '../services/api/organization.service';
 import { LocationService, type CachedLocation } from '../services/locationService';
 
 const idle: EmergencySheetState = { kind: 'idle' };
+
+function linkedTab(tab?: string): HomeTab {
+  if (tab === 'activity' || tab === 'services' || tab === 'profile') return tab;
+  if (__DEV__ && tab === 'services-demo') return 'services';
+  if (__DEV__ && tab === 'profile-demo') return 'profile';
+  return 'home';
+}
 
 function useHomeLocation() {
   const [where, setWhere] = useState<CachedLocation | null>(null);
@@ -70,11 +79,9 @@ export default function HomeScreen() {
   const [state, setState] = useState<EmergencySheetState>(idle);
   const [collapsed, setCollapsed] = useState(false);
   const [recenter, setRecenter] = useState(0);
-  const [activeTab, setActiveTab] = useState<'home' | 'activity' | 'services'>(() => {
-    if (tab === 'activity') return 'activity';
-    if (tab === 'services' || servicesDemo) return 'services';
-    return 'home';
-  });
+  const profileDemo = __DEV__ && tab === 'profile-demo';
+  const [activeTab, setActiveTab] = useState<HomeTab>(() => linkedTab(tab));
+  const [visited, setVisited] = useState<ReadonlySet<HomeTab>>(() => new Set(['home', linkedTab(tab)]));
   const showsMapOverlay = activeTab !== 'home';
   const directory = useServiceLocation(activeTab === 'services' && !servicesDemo);
   const [review, setReview] = useState<{ category: HomeCategory; problem?: HomeProblem } | null>(null);
@@ -84,9 +91,18 @@ export default function HomeScreen() {
   const [trackingHeight, setTrackingHeight] = useState(340);
   const [returnToActivity, setReturnToActivity] = useState(false);
 
+  const showTab = useCallback((next: HomeTab) => {
+    setVisited(previous => previous.has(next) ? previous : new Set([...previous, next]));
+    setActiveTab(next);
+  }, []);
+
+  useEffect(() => {
+    if (tab) showTab(linkedTab(tab));
+  }, [showTab, tab]);
+
   const startTracking = useCallback((next: ReporterTrack, fromActivity = false) => {
     setReview(null);
-    setActiveTab('home');
+    showTab('home');
     setTrackingMap(null);
     setTrackingHeight(340);
     setReturnToActivity(fromActivity);
@@ -95,8 +111,8 @@ export default function HomeScreen() {
   const leaveTracking = useCallback((toActivity: boolean) => {
     setTracking(null);
     setTrackingMap(null);
-    setActiveTab(toActivity ? 'activity' : 'home');
-  }, []);
+    showTab(toActivity ? 'activity' : 'home');
+  }, [showTab]);
   const closeTracking = useCallback(() => leaveTracking(returnToActivity), [leaveTracking, returnToActivity]);
   const returnHomeAfterTracking = useCallback(() => leaveTracking(false), [leaveTracking]);
 
@@ -128,14 +144,14 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (tracking || review) return false;
-      if (showsMapOverlay) { setActiveTab('home'); return true; }
+      if (showsMapOverlay) { showTab('home'); return true; }
       if (state.kind === 'idle') return false;
       Keyboard.dismiss();
       setState(idle);
       return true;
     });
     return () => subscription.remove();
-  }, [review, showsMapOverlay, state.kind, tracking]));
+  }, [review, showTab, showsMapOverlay, state.kind, tracking]));
 
   const offline = manualOffline || !canReachInternet;
   const top = Math.max(58, insets.top + 12);
@@ -161,16 +177,11 @@ export default function HomeScreen() {
   function selectTab(tab: HomeTab) {
     if (reviewBusy) return;
     setReview(null);
-    switch (tab) {
-      case 'home':
-        if (showsMapOverlay) { setActiveTab('home'); return; }
-        setState(idle);
-        setCollapsed(false);
-        return;
-      case 'services': setActiveTab('services'); return;
-      case 'activity': setActiveTab('activity'); return;
-      case 'profile': router.push('/(online)/profile');
+    if (tab === 'home' && activeTab === 'home') {
+      setState(idle);
+      setCollapsed(false);
     }
+    showTab(tab);
   }
 
   function showAlerts() {
@@ -193,22 +204,11 @@ export default function HomeScreen() {
     setReview({ category, problem });
   }
 
-  const { profileDestination, profileVisit } = useLocalSearchParams<{
-    profileDestination?: string; profileVisit?: string;
-  }>();
-  const selectFromProfile = useRef(selectTab);
-  selectFromProfile.current = selectTab;
-  useEffect(() => {
-    if (profileVisit && (profileDestination === 'home' || profileDestination === 'services' || profileDestination === 'activity')) {
-      selectFromProfile.current(profileDestination);
-    }
-  }, [profileDestination, profileVisit]);
-
   return (
     <View style={styles.screen}>
       <StatusBar style="dark" />
       <HomeMap state={mapState} />
-      {!showsMapOverlay && (<>
+      <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
         <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
           reduced={reduced} canAlert={guardian || organization} onAlerts={showAlerts} showRecenter={!!review || state.kind !== 'search'}
           onRecenter={() => { setRecenter(value => value + 1); void load(canReachInternet); }} />
@@ -221,20 +221,29 @@ export default function HomeScreen() {
         ) : (
           <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
             reduced={reduced} tileEntrance={tileEntrance} onCollapse={setCollapsed} onState={setState} onReport={report}>
-            <ActiveReporterSos online={canReachInternet} onResume={resumeTracking} />
-            <RecoveredSmsReceipt online={canReachInternet} />
+            <ActiveReporterSos online={canReachInternet && activeTab === 'home'} onResume={resumeTracking} />
+            <RecoveredSmsReceipt online={canReachInternet && activeTab === 'home'} />
           </EmergencySheet>
         ))}
-      </>)}
-      {activeTab === 'activity' && <HomeActivity reduced={reduced} onResume={report => resumeTracking(report, true)} />}
-      {activeTab === 'services' && (
+      </HomeTabPane>
+      {visited.has('activity') && <HomeTabPane name="activity" active={activeTab === 'activity'} reduced={reduced}>
+        <HomeActivity active={activeTab === 'activity'} animateEntrance={false} reduced={reduced}
+          onResume={report => resumeTracking(report, true)} />
+      </HomeTabPane>}
+      {visited.has('services') && <HomeTabPane name="services" active={activeTab === 'services'} reduced={reduced}>
         <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-          reduced={reduced} location={directory.location} locating={directory.locating} demo={servicesDemo}
+          reduced={reduced} animateEntrance={false} location={directory.location} locating={directory.locating} demo={servicesDemo}
           onReport={kind => {
-            setActiveTab('home');
+            showTab('home');
             report(reportCategoryForService(kind));
           }} />
-      )}
+      </HomeTabPane>}
+      {visited.has('profile') && <HomeTabPane name="profile" active={activeTab === 'profile'} reduced={reduced}>
+        <ProfileTab top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
+          active={activeTab === 'profile'} animateEntrance={false} reduced={reduced} location={where} demo={profileDemo}
+          onOpenAccount={() => router.push('/(online)/account-details')}
+          onSignOut={() => router.push({ pathname: '/(online)/account-details', params: { action: 'sign-out' } })} />
+      </HomeTabPane>}
       {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
         onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
         <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}

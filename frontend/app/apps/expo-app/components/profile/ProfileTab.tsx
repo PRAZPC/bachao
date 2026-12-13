@@ -36,8 +36,8 @@ const sampleProfile = {
   nearby: { count: 12, radius_km: 2 },
 };
 
-export function ProfileTab({ top, bottom, reduced, location, demo = false, onOpenAccount, onSignOut }: {
-  top: number; bottom: number; reduced: boolean; location: CachedLocation | null; demo?: boolean;
+export function ProfileTab({ top, bottom, reduced, active = true, animateEntrance = true, location, demo = false, onOpenAccount, onSignOut }: {
+  top: number; bottom: number; reduced: boolean; active?: boolean; animateEntrance?: boolean; location: CachedLocation | null; demo?: boolean;
   onOpenAccount: () => void; onSignOut: () => void;
 }) {
   const session = useSyncExternalStore(ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion);
@@ -45,13 +45,13 @@ export function ProfileTab({ top, bottom, reduced, location, demo = false, onOpe
     queryKey: ['profile', 'user', session],
     queryFn: () => UserService.getUserProfile(),
     retry: false,
-    enabled: !demo,
+    enabled: active && !demo,
   });
   const activity = useQuery({
     queryKey: ['profile', 'activity', session],
     queryFn: () => SOSService.getActivity(),
     retry: false,
-    enabled: !demo && !!userQuery.data,
+    enabled: active && !demo && !!userQuery.data,
   });
   const latitude = location ? Number(location.latitude.toFixed(2)) : null;
   const longitude = location ? Number(location.longitude.toFixed(2)) : null;
@@ -62,7 +62,7 @@ export function ProfileTab({ top, bottom, reduced, location, demo = false, onOpe
       return GuardiansService.getNearbyCount(latitude, longitude);
     },
     retry: false,
-    enabled: !demo && !!userQuery.data && !!location,
+    enabled: active && !demo && !!userQuery.data && !!location,
   });
   const user = userQuery.data;
   const photo = useOwnPhoto('photo', demo ? undefined : user?.id);
@@ -83,10 +83,10 @@ export function ProfileTab({ top, bottom, reduced, location, demo = false, onOpe
     </View>
     <ScrollView accessibilityLabel="Profile tab" showsVerticalScrollIndicator={false}
       contentContainerStyle={[styles.content, { paddingTop: top, paddingBottom: bottom }]}>
-      <AuthReveal active reduced={reduced} delay={0} duration={800}>
+      <AuthReveal active reduced={reduced || !animateEntrance} delay={0} duration={800}>
         <Text accessibilityRole="header" style={styles.title}>Profile</Text>
       </AuthReveal>
-      <AuthReveal active reduced={reduced} delay={70} duration={800}>
+      <AuthReveal active reduced={reduced || !animateEntrance} delay={70} duration={800}>
         {demo ? <ProfileCards {...sampleProfile} /> : user ? (
           <ProfileCards name={user.name} verified={user.is_verified}
             location={place || 'Location unavailable'} avatar={photo.status === 'ready' ? { uri: photo.uri } : undefined}
@@ -103,10 +103,10 @@ export function ProfileTab({ top, bottom, reduced, location, demo = false, onOpe
           </View>
         )}
       </AuthReveal>
-      <AuthReveal active reduced={reduced} delay={140} duration={800}>
+      <AuthReveal active reduced={reduced || !animateEntrance} delay={140} duration={800}>
         <Text accessibilityRole="header" style={styles.sectionTitle}>Preferences</Text>
       </AuthReveal>
-      <AuthReveal active reduced={reduced} delay={210} duration={800}>
+      <AuthReveal active reduced={reduced || !animateEntrance} delay={210} duration={800}>
         <ProfilePreferences demo={demo} smsConfigured={!!getForwardingReceiver()} reduced={reduced} onSignOut={onSignOut} />
       </AuthReveal>
     </ScrollView>
