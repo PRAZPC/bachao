@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,9 @@ import { EmergencySheet, emergencySheetHeight, type EmergencySheetState } from '
 import { HomeNavigation, HomeToolbar, type HomeTab } from '../../components/home/HomeControls';
 import { HomeMap } from '../../components/home/HomeMap';
 import { HomeActivity } from '../../components/home/HomeActivity';
+import { ServiceDirectory } from '../../components/services/ServiceDirectory';
+import { reportCategoryForService } from '../../components/services/serviceDirectory';
+import { useServiceLocation } from '../../components/services/useServiceLocation';
 import { SOSReview } from '../../components/reporting/SOSReview';
 import { useHomeTileEntrance } from '../../components/home/useHomeTileEntrance';
 import { type HomeCategory, type HomeProblem } from '../data/homeEmergencies';
@@ -55,6 +58,7 @@ function useHomeLocation() {
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -65,7 +69,9 @@ export default function HomeScreen() {
   const [state, setState] = useState<EmergencySheetState>(idle);
   const [collapsed, setCollapsed] = useState(false);
   const [recenter, setRecenter] = useState(0);
-  const [showActivity, setShowActivity] = useState(false);
+  const [activeTab, setActiveTab] = useState<'home' | 'activity' | 'services'>(() => tab === 'activity' ? 'activity' : 'home');
+  const showsMapOverlay = activeTab !== 'home';
+  const directory = useServiceLocation(activeTab === 'services');
   const [review, setReview] = useState<{ category: HomeCategory; problem?: HomeProblem } | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [tracking, setTracking] = useState<ReporterTrack | null>(null);
@@ -75,7 +81,7 @@ export default function HomeScreen() {
 
   const startTracking = useCallback((next: ReporterTrack, fromActivity = false) => {
     setReview(null);
-    setShowActivity(false);
+    setActiveTab('home');
     setTrackingMap(null);
     setTrackingHeight(340);
     setReturnToActivity(fromActivity);
@@ -84,7 +90,7 @@ export default function HomeScreen() {
   const leaveTracking = useCallback((toActivity: boolean) => {
     setTracking(null);
     setTrackingMap(null);
-    setShowActivity(toActivity);
+    setActiveTab(toActivity ? 'activity' : 'home');
   }, []);
   const closeTracking = useCallback(() => leaveTracking(returnToActivity), [leaveTracking, returnToActivity]);
   const returnHomeAfterTracking = useCallback(() => leaveTracking(false), [leaveTracking]);
@@ -117,14 +123,14 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (tracking || review) return false;
-      if (showActivity) { setShowActivity(false); return true; }
+      if (showsMapOverlay) { setActiveTab('home'); return true; }
       if (state.kind === 'idle') return false;
       Keyboard.dismiss();
       setState(idle);
       return true;
     });
     return () => subscription.remove();
-  }, [review, showActivity, state.kind, tracking]));
+  }, [review, showsMapOverlay, state.kind, tracking]));
 
   const offline = manualOffline || !canReachInternet;
   const top = Math.max(58, insets.top + 12);
@@ -139,9 +145,9 @@ export default function HomeScreen() {
     tracking: tracking ? trackingMap ?? { reference: tracking.reference, point: null, guardian: null, route: [] } : null,
     bottom: tracking ? trackingHeight : sheetBottom + (review ? 487 : collapsed ? 40 : sheetHeight),
     recenter,
-    activity: showActivity,
+    activity: showsMapOverlay,
     reducedMotion: reduced,
-  }), [collapsed, latitude, longitude, recenter, reduced, review, sheetBottom, sheetHeight, showActivity, tracking, trackingHeight, trackingMap]);
+  }), [collapsed, latitude, longitude, recenter, reduced, review, sheetBottom, sheetHeight, showsMapOverlay, tracking, trackingHeight, trackingMap]);
   const place = where ? where.address || 'Current location' : refreshing ? 'Finding your location' : 'Location unavailable';
   const accuracy = where && Number.isFinite(where.accuracy) && where.accuracy > 0
     ? (where.accuracy > 50 ? 'Approximate' : 'Current position') + ' \u00b7 \u00b1' + Math.round(where.accuracy) + ' m'
@@ -152,12 +158,12 @@ export default function HomeScreen() {
     setReview(null);
     switch (tab) {
       case 'home':
-        if (showActivity) { setShowActivity(false); return; }
+        if (showsMapOverlay) { setActiveTab('home'); return; }
         setState(idle);
         setCollapsed(false);
         return;
-      case 'services': router.push('/(offline)/services'); return;
-      case 'activity': setShowActivity(true); return;
+      case 'services': setActiveTab('services'); return;
+      case 'activity': setActiveTab('activity'); return;
       case 'profile': router.push('/(online)/profile');
     }
   }
@@ -186,7 +192,7 @@ export default function HomeScreen() {
     <View style={styles.screen}>
       <StatusBar style="dark" />
       <HomeMap state={mapState} />
-      {!showActivity && (<>
+      {!showsMapOverlay && (<>
         <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
           reduced={reduced} canAlert={guardian || organization} onAlerts={showAlerts} showRecenter={!!review || state.kind !== 'search'}
           onRecenter={() => { setRecenter(value => value + 1); void load(canReachInternet); }} />
@@ -204,10 +210,18 @@ export default function HomeScreen() {
           </EmergencySheet>
         ))}
       </>)}
-      {showActivity && <HomeActivity reduced={reduced} onResume={report => resumeTracking(report, true)} />}
+      {activeTab === 'activity' && <HomeActivity reduced={reduced} onResume={report => resumeTracking(report, true)} />}
+      {activeTab === 'services' && (
+        <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
+          reduced={reduced} location={directory.location} locating={directory.locating}
+          onReport={kind => {
+            setActiveTab('home');
+            report(reportCategoryForService(kind));
+          }} />
+      )}
       {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
         onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
-        <HomeNavigation selected={showActivity ? "activity" : "home"} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
+        <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
     </View>
   );
 }
