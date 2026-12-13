@@ -3,7 +3,12 @@ import Svg, { Path } from 'react-native-svg';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 
-export function VerificationHeader({ onBack, disabled }: { onBack: () => void; disabled: boolean }) {
+export function VerificationHeader({ onBack, disabled = false, title = 'Verify', step = 2 }: {
+  onBack: () => void;
+  disabled?: boolean;
+  title?: string;
+  step?: 2 | 3;
+}) {
   return (
     <View style={styles.header}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} disabled={disabled} style={styles.back}>
@@ -11,9 +16,9 @@ export function VerificationHeader({ onBack, disabled }: { onBack: () => void; d
           <Path d="M15 5l-7 7 7 7" fill="none" stroke={authColors.ink} strokeWidth={2} />
         </Svg>
       </Pressable>
-      <Text style={styles.heading}>Verify</Text>
-      <View style={styles.steps} accessible accessibilityLabel="Step 2 of 4">
-        {[0, 1, 2, 3].map((index) => <View key={index} style={[styles.dot, index === 1 && styles.current]} />)}
+      <Text style={[styles.heading, step === 3 && styles.identityHeading]}>{title}</Text>
+      <View style={styles.steps} accessible accessibilityLabel={`Step ${step} of 4`}>
+        {[0, 1, 2, 3].map((index) => <View key={index} style={[styles.dot, index === step - 1 && styles.current]} />)}
       </View>
     </View>
   );
@@ -29,6 +34,7 @@ const styles = StyleSheet.create({
     flex: 1, textAlign: 'center', color: authColors.ink, fontFamily: authFonts.verifyHeader,
     fontSize: 18, lineHeight: 18.9, letterSpacing: -0.36,
   },
+  identityHeading: { fontFamily: authFonts.heading },
   steps: { width: 40, flexDirection: 'row', gap: 4, justifyContent: 'flex-end' },
   dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: authColors.ink, opacity: 0.14 },
   current: { opacity: 0.65 },
