@@ -1,3 +1,4 @@
+import { findHomeCategory, findHomeReport, homeProblems } from '../data/homeEmergencies';
 // frontend/app/expo-apps/app/(offline)/sos-preview.tsx
 
 import React, { useState, useEffect } from 'react';
@@ -70,9 +71,11 @@ function describeFailure(failure: OnlineSOSFailure): string {
 const SOSPreviewScreen = () => {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const emergencyTypeId = params.type as EmergencyTypeId || 'medical';
+  const homeCategory = findHomeCategory(params.homeCategory);
+  const emergencyTypeId = homeCategory?.type || (params.type as EmergencyTypeId) || 'medical';
   const [subTypeId, setSubTypeId] = useState(() =>
-    typeof params.subtype === 'string' ? params.subtype : '',
+    typeof params.homeProblem === 'string' && homeCategory ? params.homeProblem :
+      typeof params.subtype === 'string' ? params.subtype : '',
   );
   const [choosingDetails, setChoosingDetails] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<CachedLocation | null>(null);
@@ -90,10 +93,22 @@ const SOSPreviewScreen = () => {
   const [sosLocation, setSosLocation] = useState<SOSLocation | null>(null);
   const locationUnavailable = sosLocation?.kind === 'unavailable';
   const { canReachInternet } = useNetworkStatus();
+  const preferOnline = canReachInternet && params.delivery !== 'sms';
+  const smsReceiver = getForwardingReceiver();
+  const emergencyNumber = getEmergencyNumber(emergencyTypeId);
   const [sendStatus, setSendStatus] = useState<SendStatus>({ kind: 'idle' });
   // Get emergency type and sub-type details
   const emergencyType = getEmergencyTypeById(emergencyTypeId);
-  const subEmergencyType = getSubEmergencyTypeById(emergencyTypeId, subTypeId);
+  const homeReport = findHomeReport(homeCategory?.key, subTypeId);
+  const subEmergencyType = homeCategory ? undefined : getSubEmergencyTypeById(emergencyTypeId, subTypeId);
+  const reportTitle = homeCategory?.title || emergencyType?.title || 'Emergency alert';
+  const details = homeCategory ? homeReport?.problem?.title
+    : subEmergencyType ? getSubTypeDisplayName(emergencyTypeId, subTypeId) : undefined;
+  const reportCode = homeCategory?.code || getBackendCodeForEmergency(emergencyTypeId, subTypeId);
+  const reportSubType = subEmergencyType ? emergencyTypeId + '.' + subTypeId : homeReport?.problem?.subType;
+  const detailOptions = homeCategory
+    ? homeProblems.filter(item => item.category === homeCategory.key).map(item => ({ id: item.key, title: item.title }))
+    : getSubEmergencyTypes(emergencyTypeId);
 
   // Load location on component mount
   useEffect(() => {
@@ -105,7 +120,7 @@ const SOSPreviewScreen = () => {
     if (currentLocation) {
       generateSMSMessage();
     }
-  }, [currentLocation, emergencyTypeId, subTypeId]);
+  }, [currentLocation, reportCode, reportSubType]);
 
   const loadLocation = async () => {
     try {
@@ -175,12 +190,12 @@ const SOSPreviewScreen = () => {
     try {
       // Map frontend ID to backend type
       const { encoderType: backendType } = getIncidentType(
-        getBackendCodeForEmergency(emergencyTypeId, subTypeId),
+        reportCode,
       );
       
       const message = encodeSMS({
         type: backendType,
-        subTypeKey: subEmergencyType ? `${emergencyTypeId}.${subTypeId}` : undefined,
+        subTypeKey: reportSubType,
         latitude: currentLocation.latitude,
         longitude: currentLocation.longitude,
       });
@@ -214,17 +229,15 @@ const SOSPreviewScreen = () => {
       return;
     }
 
-    const receiver = getForwardingReceiver();
-    if (!receiver) {
-      Alert.alert(
-        'SMS unavailable',
-        `Call ${getEmergencyNumber(emergencyTypeId)} directly.`,
-      );
-      return;
-    }
-
+    if (!smsReceiver) return;
     setSmsFeedback('');
-    setSmsHandoff({ body: smsMessage, receiver });
+    setSmsHandoff({ body: smsMessage, receiver: smsReceiver });
+  };
+
+  const callEmergency = () => {
+    Linking.openURL('tel:' + emergencyNumber).catch(() =>
+      Alert.alert('Could not start the call', 'Call ' + emergencyNumber + ' directly.'),
+    );
   };
 
   const openMessages = async () => {
@@ -278,9 +291,9 @@ const SOSPreviewScreen = () => {
     setSendStatus({ kind: 'sending' });
     try {
       const apiType = getIncidentType(
-        getBackendCodeForEmergency(emergencyTypeId, subTypeId),
+        reportCode,
       ).apiType;
-      const result = await sendOnlineSOS({ type: apiType, fix: sosLocation, subType: subEmergencyType ? `${emergencyTypeId}.${subTypeId}` : undefined });
+      const result = await sendOnlineSOS({ type: apiType, fix: sosLocation, subType: reportSubType });
       if (result.ok) {
         setSendStatus({
           kind: 'sent',
@@ -331,14 +344,13 @@ const SOSPreviewScreen = () => {
 
   if (smsHandoff) {
     const received = receivedPacket === smsHandoff.body;
-    const emergencyNumber = getEmergencyNumber(emergencyTypeId);
     return (
       <SafeAreaView style={smsStyles.screen}>
         <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
         <AppBar title={received ? 'SMS report status' : 'Send by SMS'} onBack={closeSmsHandoff} />
         <ScrollView contentContainerStyle={smsStyles.content}>
           <View style={smsStyles.summary}>
-            <Text style={smsStyles.title}>{emergencyType?.title ?? 'Emergency alert'}</Text>
+            <Text style={smsStyles.title}>{reportTitle}</Text>
             <Text style={smsStyles.body}>
               {received ? 'Bachao received your SMS report.' :
                 'Open Messages, then tap Send there to submit your report.'}
@@ -363,11 +375,7 @@ const SOSPreviewScreen = () => {
           <Button
             label={'Call ' + emergencyNumber}
             variant="ghost"
-            onPress={() => {
-              Linking.openURL('tel:' + emergencyNumber).catch(() =>
-                Alert.alert('Could not start the call', 'Call ' + emergencyNumber + ' directly.'),
-              );
-            }}
+            onPress={callEmergency}
             fullWidth
           />
         </View>
@@ -376,7 +384,7 @@ const SOSPreviewScreen = () => {
   }
 
   if (sendStatus.kind === 'sent') {
-    const kindText = `${emergencyType?.title ?? 'Emergency'}${subTypeId ? ` - ${getSubTypeDisplayName(emergencyTypeId, subTypeId)}` : ''}`;
+    const kindText = reportTitle + (details ? ' - ' + details : '');
     return (
       <ReporterTracking key={sendStatus.reference} reference={sendStatus.reference}
         guardians={sendStatus.guardians} kindText={kindText}
@@ -388,6 +396,7 @@ const SOSPreviewScreen = () => {
   const approximate = sosLocation?.kind === 'last_known' ||
     (sosLocation?.kind === 'fresh' && (sosLocation.accuracyM ?? Infinity) > 100);
   const failure = sendStatus.kind === 'failed' ? sendStatus.failure : null;
+  const showSmsOption = !preferOnline || !!failure;
   const sending = checkingDelivery || sendStatus.kind === 'sending';
   const readyToSend = !isLoading && !!smsMessage && !sending;
   const onlineControl = readyToSend && !choosingDetails ? (
@@ -410,10 +419,10 @@ const SOSPreviewScreen = () => {
         <Card>
           <View style={smsStyles.packet}>
             <Text accessibilityRole="header" style={smsStyles.title}>
-              {emergencyType?.title ?? 'Emergency alert'}
+              {reportTitle}
             </Text>
             <Text style={smsStyles.body}>
-              {subTypeId ? getSubTypeDisplayName(emergencyTypeId, subTypeId) : 'Emergency type only'}
+              {details || 'Emergency type only'}
             </Text>
             <Button
               label={subTypeId ? 'Change details' : 'Add details (optional)'}
@@ -473,31 +482,31 @@ const SOSPreviewScreen = () => {
       </ScrollView>
 
       <View style={smsStyles.actions}>
-        {failure ? (
+        {preferOnline && (
           <>
-            {canReachInternet && onlineControl}
-            <Button label="Send by SMS" variant="secondary" onPress={sendViaSms} disabled={!readyToSend} fullWidth />
-          </>
-        ) : (
-          <>
-            <Text style={smsStyles.body}>
-              {canReachInternet ? 'Delivery: in-app alert' : 'Delivery: send from Messages'}
-            </Text>
-            {canReachInternet ? onlineControl : (
-              <Button label="Continue to SMS" onPress={sendViaSms} disabled={!readyToSend} fullWidth />
-            )}
+            {!failure && <Text style={smsStyles.body}>Delivery: in-app alert</Text>}
+            {onlineControl}
           </>
         )}
-        {locationUnavailable && (
+        {showSmsOption && (smsReceiver ? (
+          <>
+            {!failure && <Text style={smsStyles.body}>Delivery: send from Messages</Text>}
+            <Button
+              label={failure ? 'Send by SMS' : 'Continue to SMS'}
+              variant={failure ? 'secondary' : 'primary'}
+              onPress={sendViaSms}
+              disabled={!readyToSend}
+              fullWidth
+            />
+          </>
+        ) : (
+          <Text accessibilityRole="alert" style={smsStyles.body}>SMS reporting is unavailable.</Text>
+        ))}
+        {(locationUnavailable || (showSmsOption && !smsReceiver)) && (
           <Button
-            label={'Call ' + getEmergencyNumber(emergencyTypeId)}
+            label={'Call ' + emergencyNumber}
             variant="secondary"
-            onPress={() => {
-              const number = getEmergencyNumber(emergencyTypeId);
-              Linking.openURL('tel:' + number).catch(() =>
-                Alert.alert('Could not start the call', 'Call ' + number + ' directly.'),
-              );
-            }}
+            onPress={callEmergency}
             fullWidth
           />
         )}
@@ -514,7 +523,7 @@ const SOSPreviewScreen = () => {
               <Text style={smsStyles.body}>
                 Choose a detail that describes what happened, or continue with the emergency type only.
               </Text>
-              {getSubEmergencyTypes(emergencyTypeId).map((detail) => (
+              {detailOptions.map((detail) => (
                 <Button
                   key={detail.id}
                   label={detail.title}

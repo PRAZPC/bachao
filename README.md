@@ -165,13 +165,15 @@ From the repository root, start Metro. Load your Node version manager first if y
 
 ```bash
 cd frontend/app/apps/expo-app
-EXPO_NO_DOTENV=1 \
 EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 \
 EXPO_PUBLIC_API_PREFIX=/api \
 EXPO_PUBLIC_WS_URL=ws://127.0.0.1:8000 \
-EXPO_PUBLIC_SMS_FORWARDING_RECEIVER='' \
 corepack pnpm@9.12.0 run start --go --localhost --port 8081
 ```
+
+Expo reads the SMS destination from the app's local `.env`. To test SMS reporting, set
+`EXPO_PUBLIC_SMS_FORWARDING_RECEIVER` to your configured gateway and restart Expo after changing it.
+You can stop after opening the draft in Messages to verify the handoff without sending a report.
 
 **Terminal 3 · Windows PowerShell**
 
