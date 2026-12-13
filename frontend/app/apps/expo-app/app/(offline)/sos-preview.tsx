@@ -94,6 +94,8 @@ const SOSPreviewScreen = () => {
   const locationUnavailable = sosLocation?.kind === 'unavailable';
   const { canReachInternet } = useNetworkStatus();
   const preferOnline = canReachInternet && params.delivery !== 'sms';
+  const smsReceiver = getForwardingReceiver();
+  const emergencyNumber = getEmergencyNumber(emergencyTypeId);
   const [sendStatus, setSendStatus] = useState<SendStatus>({ kind: 'idle' });
   // Get emergency type and sub-type details
   const emergencyType = getEmergencyTypeById(emergencyTypeId);
@@ -227,17 +229,15 @@ const SOSPreviewScreen = () => {
       return;
     }
 
-    const receiver = getForwardingReceiver();
-    if (!receiver) {
-      Alert.alert(
-        'SMS unavailable',
-        `Call ${getEmergencyNumber(emergencyTypeId)} directly.`,
-      );
-      return;
-    }
-
+    if (!smsReceiver) return;
     setSmsFeedback('');
-    setSmsHandoff({ body: smsMessage, receiver });
+    setSmsHandoff({ body: smsMessage, receiver: smsReceiver });
+  };
+
+  const callEmergency = () => {
+    Linking.openURL('tel:' + emergencyNumber).catch(() =>
+      Alert.alert('Could not start the call', 'Call ' + emergencyNumber + ' directly.'),
+    );
   };
 
   const openMessages = async () => {
@@ -344,7 +344,6 @@ const SOSPreviewScreen = () => {
 
   if (smsHandoff) {
     const received = receivedPacket === smsHandoff.body;
-    const emergencyNumber = getEmergencyNumber(emergencyTypeId);
     return (
       <SafeAreaView style={smsStyles.screen}>
         <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
@@ -376,11 +375,7 @@ const SOSPreviewScreen = () => {
           <Button
             label={'Call ' + emergencyNumber}
             variant="ghost"
-            onPress={() => {
-              Linking.openURL('tel:' + emergencyNumber).catch(() =>
-                Alert.alert('Could not start the call', 'Call ' + emergencyNumber + ' directly.'),
-              );
-            }}
+            onPress={callEmergency}
             fullWidth
           />
         </View>
@@ -401,6 +396,7 @@ const SOSPreviewScreen = () => {
   const approximate = sosLocation?.kind === 'last_known' ||
     (sosLocation?.kind === 'fresh' && (sosLocation.accuracyM ?? Infinity) > 100);
   const failure = sendStatus.kind === 'failed' ? sendStatus.failure : null;
+  const showSmsOption = !preferOnline || !!failure;
   const sending = checkingDelivery || sendStatus.kind === 'sending';
   const readyToSend = !isLoading && !!smsMessage && !sending;
   const onlineControl = readyToSend && !choosingDetails ? (
@@ -486,31 +482,31 @@ const SOSPreviewScreen = () => {
       </ScrollView>
 
       <View style={smsStyles.actions}>
-        {failure ? (
+        {preferOnline && (
           <>
-            {preferOnline && onlineControl}
-            <Button label="Send by SMS" variant="secondary" onPress={sendViaSms} disabled={!readyToSend} fullWidth />
-          </>
-        ) : (
-          <>
-            <Text style={smsStyles.body}>
-              {preferOnline ? 'Delivery: in-app alert' : 'Delivery: send from Messages'}
-            </Text>
-            {preferOnline ? onlineControl : (
-              <Button label="Continue to SMS" onPress={sendViaSms} disabled={!readyToSend} fullWidth />
-            )}
+            {!failure && <Text style={smsStyles.body}>Delivery: in-app alert</Text>}
+            {onlineControl}
           </>
         )}
-        {locationUnavailable && (
+        {showSmsOption && (smsReceiver ? (
+          <>
+            {!failure && <Text style={smsStyles.body}>Delivery: send from Messages</Text>}
+            <Button
+              label={failure ? 'Send by SMS' : 'Continue to SMS'}
+              variant={failure ? 'secondary' : 'primary'}
+              onPress={sendViaSms}
+              disabled={!readyToSend}
+              fullWidth
+            />
+          </>
+        ) : (
+          <Text accessibilityRole="alert" style={smsStyles.body}>SMS reporting is unavailable.</Text>
+        ))}
+        {(locationUnavailable || (showSmsOption && !smsReceiver)) && (
           <Button
-            label={'Call ' + getEmergencyNumber(emergencyTypeId)}
+            label={'Call ' + emergencyNumber}
             variant="secondary"
-            onPress={() => {
-              const number = getEmergencyNumber(emergencyTypeId);
-              Linking.openURL('tel:' + number).catch(() =>
-                Alert.alert('Could not start the call', 'Call ' + number + ' directly.'),
-              );
-            }}
+            onPress={callEmergency}
             fullWidth
           />
         )}
