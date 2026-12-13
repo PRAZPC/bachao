@@ -70,7 +70,7 @@ export default function ReporterTracking({
   const finished = step === 'resolved' || step === 'cancelled';
   const guardian = alertStatus?.guardian;
   const route = routeSummary(alertStatus);
-  const etaValue = guardian?.route?.minutes ?? guardian?.estimated_arrival_min;
+  const etaValue = route ? guardian?.route?.minutes : guardian?.estimated_arrival_min;
   const eta = typeof etaValue === 'number' && Number.isFinite(etaValue) && etaValue >= 0
     ? Math.max(1, Math.round(etaValue)) : undefined;
 

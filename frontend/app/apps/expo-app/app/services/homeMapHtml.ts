@@ -104,9 +104,11 @@ function initializeHomeMap() {
     const guardianMarker = new maplibregl.Marker({ element: guardianElement });
     let guardianVisible = false;
     let previousGuardian = null;
+    let routeSource;
     let lastRoute = '';
     let lastReport = null;
     let framedGuardian = false;
+    let framedRoute = false;
     let manual = false;
     let lastRecenter = -1;
     let previousPoint = null;
@@ -122,32 +124,38 @@ function initializeHomeMap() {
     });
 
     function drawRoute(points) {
-      if (!map.isStyleLoaded()) return;
+      if (!routeSource) return;
       const serialized = JSON.stringify(points);
       if (serialized === lastRoute) return;
       const data = { type: 'FeatureCollection', features: points.length < 2 ? [] : [{
         type: 'Feature', properties: {},
         geometry: { type: 'LineString', coordinates: points.map(([lat, lng]) => [lng, lat]) },
       }] };
-      const source = map.getSource('reporter-tracking-route');
-      if (source) source.setData(data);
-      else if (points.length >= 2) {
-        map.addSource('reporter-tracking-route', { type: 'geojson', data });
-        map.addLayer({
-          id: 'reporter-tracking-route', source: 'reporter-tracking-route', type: 'line',
-          layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': '#2D6CFF', 'line-width': 5, 'line-opacity': 0.9 },
-        });
-      }
+      routeSource.setData(data);
       lastRoute = serialized;
     }
 
-    map.once('load', () => drawRoute(latestState?.tracking?.route || []));
+    map.once('load', () => {
+      const id = 'reporter-tracking-route';
+      map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      for (const [suffix, color, width] of [['casing', '#fff', 9], ['line', '#1F5FE0', 5]]) {
+        map.addLayer({
+          id: id + '-' + suffix, source: id, type: 'line',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': color, 'line-width': width },
+        });
+      }
+      routeSource = map.getSource(id);
+      drawRoute(latestState?.tracking?.route || []);
+    });
 
     updateCamera = ({ point, bottom, recenter, reducedMotion, tracking }) => {
       const report = tracking?.reference ?? null;
       const trackingChanged = report !== lastReport;
-      if (trackingChanged) framedGuardian = false;
+      if (trackingChanged) {
+        framedGuardian = false;
+        framedRoute = false;
+      }
       lastReport = report;
       const guardian = tracking?.guardian ?? null;
       if (guardian && (guardian.lat !== previousGuardian?.lat || guardian.lng !== previousGuardian?.lng)) {
@@ -159,7 +167,8 @@ function initializeHomeMap() {
         guardianVisible = false;
       }
       previousGuardian = guardian;
-      drawRoute(tracking?.route || []);
+      const route = tracking?.route || [];
+      drawRoute(route);
       const center = point || base;
       const moved = point?.lat !== previousPoint?.lat || point?.lng !== previousPoint?.lng;
       if (moved) {
@@ -174,12 +183,19 @@ function initializeHomeMap() {
       const recentered = lastRecenter !== recenter;
       if (recentered || trackingChanged) manual = false;
       lastRecenter = recenter;
-      if (!manual && point && guardian && (!framedGuardian || recentered)) {
+      const hasRoute = route.length >= 2;
+      if (!manual && point && guardian && (!framedGuardian || (hasRoute && !framedRoute) || recentered)) {
         framedGuardian = true;
+        framedRoute = hasRoute;
+        const bounds = new maplibregl.LngLatBounds([point.lng, point.lat], [guardian.lng, guardian.lat]);
+        for (const [lat, lng] of route) bounds.extend([lng, lat]);
         const availableHeight = element.clientHeight || 700;
-        map.fitBounds(new maplibregl.LngLatBounds([point.lng, point.lat], [guardian.lng, guardian.lat]), {
-          padding: { top: 90, left: 48, right: 48, bottom: Math.min(bottom + 35, availableHeight * 0.60) },
-          maxZoom: 16, duration: reducedMotion || !element.classList.contains('ready') ? 0 : 550,
+        const availableWidth = element.clientWidth || 390;
+        const sides = Math.min(48, availableWidth * 0.16);
+        map.fitBounds(bounds, {
+          padding: { top: Math.min(90, availableHeight * 0.20), left: sides, right: sides,
+            bottom: Math.min(bottom + 35, availableHeight * 0.60) },
+          maxZoom: 16.5, duration: reducedMotion || !element.classList.contains('ready') ? 0 : 550,
         });
       } else if (!manual && (moved || recentered || trackingChanged)) {
         const offset = (175 - (Math.min(bottom, 560) + 30)) / 2;
