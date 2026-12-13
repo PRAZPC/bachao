@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   Animated, Easing, Keyboard, KeyboardAvoidingView, Platform,
   ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AuthReturnScreen } from '../../components/auth/AuthReturnScreen';
 import { AuthReveal } from '../../components/auth/AuthReveal';
 import { EmergencyEntryCard } from '../../components/auth/EmergencyEntryCard';
 import { SignInHeader } from '../../components/auth/SignInHeader';
@@ -26,10 +27,12 @@ export default function SignInScreen() {
   const panelWidth = Math.min(width, 440);
 
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [returning, setReturning] = useState(false);
   const [phoneFocused, setPhoneFocused] = useState(false);
   const [showSignUp, setShowSignUp] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [canvas, setCanvas] = useState({ width, height });
+  const visited = useRef(false);
   const signUp = useRef(false);
   const moving = useRef(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>();
@@ -37,8 +40,12 @@ export default function SignInScreen() {
   const rise = useRef(new Animated.Value(0)).current;
   const drift = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => {
-    if (!active) return;
+  useLayoutEffect(() => {
+    if (!active) {
+      if (visited.current) setReturning(true);
+      return;
+    }
+    visited.current = true;
     signUp.current = false;
     moving.current = false;
     rise.setValue(0);
@@ -87,7 +94,9 @@ export default function SignInScreen() {
   }
 
   return (
-    <View
+    <AuthReturnScreen
+      active={active}
+      animate={returning && !reduced}
       style={styles.screen}
       onLayout={({ nativeEvent: { layout } }) => setCanvas({ width: layout.width, height: layout.height })}
     >
@@ -97,13 +106,13 @@ export default function SignInScreen() {
           <View style={[styles.panel, { width: panelWidth }]}>
             <SignInHeader
               width={panelWidth} top={Math.max(54, insets.top + 20)}
-              active={active} reduced={reduced} onSignUp={chooseSignUp}
+              active={active} reduced={reduced} returning={returning} onSignUp={chooseSignUp}
             />
             <View style={styles.form}>
-              <AuthReveal active={active} reduced={reduced} delay={590}>
+              <AuthReveal active={active} reduced={reduced || returning} delay={590}>
                 <Text style={styles.label}>Phone number</Text>
               </AuthReveal>
-              <AuthReveal active={active} reduced={reduced} delay={670}>
+              <AuthReveal active={active} reduced={reduced || returning} delay={670}>
                 <View style={[styles.field, phoneFocused && styles.fieldFocused]}>
                   <Text style={styles.prefix}>+977</Text>
                   <TextInput
@@ -121,17 +130,17 @@ export default function SignInScreen() {
                   />
                 </View>
               </AuthReveal>
-              <AuthReveal active={active} reduced={reduced} delay={750} style={styles.action}>
+              <AuthReveal active={active} reduced={reduced || returning} delay={750} style={styles.action}>
                 <EntryButton variant="send-code" title="Send code" onPress={openCode} disabled={phoneNumber.length !== 10 || leaving} />
               </AuthReveal>
-              <AuthReveal active={active} reduced={reduced} delay={830} style={styles.help}>
+              <AuthReveal active={active} reduced={reduced || returning} delay={830} style={styles.help}>
                 <Text style={styles.label}>
                   We'll text you a 6-digit code. No password needed.
                 </Text>
               </AuthReveal>
             </View>
             <AuthReveal
-              active={active} reduced={reduced} delay={910}
+              active={active} reduced={reduced || returning} delay={910}
               style={[styles.footer, { paddingBottom: Math.max(34, insets.bottom + 14) }]}
             >
               <EmergencyEntryCard onPress={() => router.push('/(offline)/emergency-type')} />
@@ -149,7 +158,7 @@ export default function SignInScreen() {
           <Wave width={canvas.width} height={canvas.height} rise={rise} drift={drift} color={authColors.paper} />
         </View>
       )}
-    </View>
+    </AuthReturnScreen>
   );
 }
 

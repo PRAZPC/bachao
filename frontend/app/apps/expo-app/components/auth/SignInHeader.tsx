@@ -6,42 +6,44 @@ import { EnglishLanguageIndicator } from '../onboarding/EnglishLanguageIndicator
 import { AuthReveal } from './AuthReveal';
 import { SignInWave } from './SignInWave';
 
-export function SignInHeader({ width, top, active, reduced, onSignUp }: {
+export function SignInHeader({ width, top, active, reduced, returning, onSignUp }: {
   width: number;
   top: number;
   active: boolean;
   reduced: boolean;
+  returning: boolean;
   onSignUp: () => void;
 }) {
-  const drop = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  const skipEntrance = reduced || returning;
+  const drop = useRef(new Animated.Value(skipEntrance ? 1 : 0)).current;
 
   useEffect(() => {
-    drop.setValue(reduced ? 1 : 0);
-    if (!active || reduced) return;
+    drop.setValue(skipEntrance ? 1 : 0);
+    if (!active || skipEntrance) return;
     const enter = Animated.timing(drop, {
       toValue: 1, duration: 1100, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true,
     });
     enter.start();
     return () => enter.stop();
-  }, [active, drop, reduced]);
+  }, [active, drop, skipEntrance]);
 
   return (
     <Animated.View style={[styles.header, {
       transform: [{ translateY: drop.interpolate({ inputRange: [0, 1], outputRange: [-250, 0] }) }],
     }]}>
       <SignInWave width={width} active={active} reduced={reduced} />
-      <AuthReveal style={[styles.brandPosition, { top: top + 4 }]} active={active} reduced={reduced} delay={350}>
+      <AuthReveal style={[styles.brandPosition, { top: top + 4 }]} active={active} reduced={skipEntrance} delay={350}>
         <Text style={styles.brand}>Bachau</Text>
       </AuthReveal>
-      <AuthReveal style={[styles.languagePosition, { top: top + 1 }]} active={active} reduced={reduced} delay={430}>
+      <AuthReveal style={[styles.languagePosition, { top: top + 1 }]} active={active} reduced={skipEntrance} delay={430}>
         <EnglishLanguageIndicator />
       </AuthReveal>
-      <AuthReveal style={[styles.signUpPosition, { top }]} active={active} reduced={reduced} delay={430}>
+      <AuthReveal style={[styles.signUpPosition, { top }]} active={active} reduced={skipEntrance} delay={430}>
         <Pressable accessibilityRole="button" onPress={onSignUp} style={styles.signUpButton}>
           <Text style={styles.signUpLabel}>Sign up</Text>
         </Pressable>
       </AuthReveal>
-      <AuthReveal style={styles.titlePosition} active={active} reduced={reduced} delay={510}>
+      <AuthReveal style={styles.titlePosition} active={active} reduced={skipEntrance} delay={510}>
         <Text accessibilityRole="header" style={styles.title}>Sign in</Text>
       </AuthReveal>
     </Animated.View>
