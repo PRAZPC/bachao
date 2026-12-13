@@ -6,7 +6,7 @@ import { entryColors, entryFonts } from '../../app/config/entryTheme';
 export function EntryButton({ title, onPress, variant = 'onboarding', disabled = false }: {
   title: string;
   onPress: () => void;
-  variant?: 'onboarding' | 'send-code' | 'verify';
+  variant?: 'onboarding' | 'send-code' | 'verify' | 'identity';
   disabled?: boolean;
 }) {
   return (

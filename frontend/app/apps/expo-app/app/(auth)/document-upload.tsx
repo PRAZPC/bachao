@@ -1,91 +1,80 @@
-import React, { useState } from 'react';
-import { Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
-import { ArrowRight, Check, Contact, Info, Plus, UserRound } from 'lucide-react-native';
-import { AppBar, Button, Card, ProgressBars, StatusChip } from '../../components/ui';
-import type { IconComponent } from '../../components/ui';
-import { colors, fonts, radius, typography } from '../config/theme';
+import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { AuthReveal } from '../../components/auth/AuthReveal';
+import { IdentityPhotoSlot, identityScanDuration } from '../../components/auth/IdentityPhotoSlot';
+import { VerificationHeader } from '../../components/auth/VerificationHeader';
+import { EntryButton } from '../../components/onboarding/EntryButton';
+import { Button } from '../../components/ui';
+import { authColors, authFonts } from '../config/authTheme';
 import RegistrationDraft from '../services/registrationDraft';
 
-type DocKey = 'citizenshipFront' | 'citizenshipBack' | 'photo';
-
-const CITIZENSHIP_SIDES = [
-  { key: 'citizenshipFront', title: 'Citizenship Card - Front', subtitle: 'Front side (required)' },
-  { key: 'citizenshipBack', title: 'Citizenship Card - Back', subtitle: 'Back side (required)' },
+const photoSlots = [
+  { key: 'citizenshipFront', title: 'ID front', subtitle: 'Citizenship or licence', guide: require('../../assets/images/identity/id-card-front.png') },
+  { key: 'citizenshipBack', title: 'ID back', subtitle: 'Make sure text is readable', guide: require('../../assets/images/identity/id-card-back.png') },
+  { key: 'photo', title: 'Selfie', subtitle: 'Face the camera in good light', guide: require('../../assets/images/identity/selfie-guide.png') },
 ] as const;
 
-function UploadRow({
-  icon: Icon,
-  title,
-  subtitle,
-  uri,
-  onPress,
-}: {
-  icon: IconComponent;
-  title: string;
-  subtitle: string;
-  uri: string | null;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${uri ? 'Added, tap to replace' : 'Tap to add'}`}
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, !uri && styles.rowEmpty, pressed && styles.rowPressed]}
-    >
-      {uri ? (
-        <Image source={{ uri }} style={styles.thumb} />
-      ) : (
-        <View style={styles.thumbEmpty}>
-          <Icon size={20} color={colors.text2} strokeWidth={1.75} />
-        </View>
-      )}
-      <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>{title}</Text>
-        <Text style={styles.rowSubtitle}>{subtitle}</Text>
-      </View>
-      {uri ? <StatusChip label="Added" tone="ok" icon={Check} /> : <Plus size={20} color={colors.text2} strokeWidth={1.75} />}
-    </Pressable>
-  );
-}
+type PhotoKey = typeof photoSlots[number]['key'];
 
-const DocumentUploadScreen = () => {
+export default function DocumentUploadScreen() {
   const router = useRouter();
-
+  const active = useIsFocused();
+  const reduced = useReducedMotion();
+  const insets = useSafeAreaInsets();
   const [documents, setDocuments] = useState(RegistrationDraft.getPhotos);
+  const [picking, setPicking] = useState(false);
+  const [scanning, setScanning] = useState<PhotoKey | null>(null);
+  const pickerOpen = useRef(false);
 
-  const pickDocument = async (type: DocKey) => {
-    const applySelection = RegistrationDraft.selectPhoto(type);
+  useEffect(() => {
+    if (!scanning) return;
+    const timer = setTimeout(() => setScanning(null), identityScanDuration);
+    return () => clearTimeout(timer);
+  }, [scanning]);
+
+  async function pickDocument(key: PhotoKey) {
+    if (pickerOpen.current || scanning) return;
+    pickerOpen.current = true;
+    setPicking(true);
+    const applySelection = RegistrationDraft.selectPhoto(key);
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: 'images',
         allowsEditing: true,
-        aspect: [4, 3],
+        aspect: key === 'photo' ? [1, 1] : [4, 3],
         quality: 0.8,
       });
+      if (result.canceled || !result.assets[0]?.uri) return;
 
-      if (!result.canceled && result.assets[0]?.uri) {
-        const photos = applySelection(result.assets[0].uri);
-        if (photos) setDocuments(photos);
+      const updated = applySelection(result.assets[0].uri);
+      if (updated) {
+        setDocuments(updated);
+        if (!reduced) setScanning(key);
       }
-    } catch (error) {
+    } catch {
       Alert.alert('Error', 'Failed to pick image');
+    } finally {
+      pickerOpen.current = false;
+      setPicking(false);
     }
-  };
+  }
 
-  const handleContinue = () => {
-    router.push('/(auth)/user-type-select');
-  };
-
-  const isContinueDisabled = !documents.citizenshipFront || !documents.citizenshipBack || !documents.photo;
+  const bottom = Math.max(36, insets.bottom + 12);
+  const busy = picking || scanning !== null;
+  const canContinue = !busy && photoSlots.every(({ key }) => documents[key]);
 
   if (!RegistrationDraft.hasSession()) {
     return (
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-        <View style={styles.scrollContent}>
+      <View style={styles.screen}>
+        <StatusBar style="dark" />
+        <View style={[styles.panel, { paddingTop: Math.max(64, insets.top + 32) }]}>
           <Text accessibilityRole="header" style={styles.title}>Verify your number again</Text>
           <Text style={styles.subtitle}>
             Your registration session is no longer available. Verify your number to continue.
@@ -93,105 +82,67 @@ const DocumentUploadScreen = () => {
           <Button label="Return to phone verification"
             onPress={() => router.replace('/(auth)/sign-up')} fullWidth />
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.content}>
-          <AppBar title="Registration" onBack={() => router.back()} />
-          <ProgressBars step={1} />
-
-          <Text style={styles.title}>Add your identity photos</Text>
-          <Text style={styles.subtitle}>Add all three photos to continue. Tap an added photo to replace it.</Text>
-
-          <View style={styles.list}>
-            {CITIZENSHIP_SIDES.map((side) => (
-              <UploadRow
-                key={side.key}
-                icon={Contact}
-                title={side.title}
-                subtitle={side.subtitle}
-                uri={documents[side.key]}
-                onPress={() => pickDocument(side.key)}
+    <View style={styles.screen}>
+      <StatusBar style="dark" />
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingBottom: bottom + 76 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.panel, { paddingTop: Math.max(64, insets.top + 32) }]}>
+          <AuthReveal duration={700} active={active} reduced={reduced} delay={0}>
+            <VerificationHeader title="Verify identity" step={3} onBack={() => router.back()} />
+          </AuthReveal>
+          <AuthReveal duration={700} active={active} reduced={reduced} delay={0} style={styles.titleBlock}>
+            <Text accessibilityRole="header" style={styles.title}>Add 3 photos</Text>
+          </AuthReveal>
+          <AuthReveal duration={700} active={active} reduced={reduced} delay={200} style={styles.subtitleBlock}>
+            <Text style={styles.subtitle}>Guardians trust verified people. Tap each to add.</Text>
+          </AuthReveal>
+          <AuthReveal duration={700} active={active} reduced={reduced} delay={200} style={styles.list}>
+            {photoSlots.map(({ key, ...slot }) => (
+              <IdentityPhotoSlot
+                key={key}
+                {...slot}
+                uri={documents[key]}
+                scanning={scanning === key}
+                reduced={reduced}
+                disabled={busy}
+                onPress={() => pickDocument(key)}
               />
             ))}
-            <UploadRow
-              icon={UserRound}
-              title="Profile Photo"
-              subtitle="Clear front-facing photo (required)"
-              uri={documents.photo}
-              onPress={() => pickDocument('photo')}
-            />
-          </View>
-
-          <Card style={styles.guidelines}>
-            <Info size={18} color={colors.text3} strokeWidth={1.75} />
-            <Text style={styles.guidelinesText}>
-              Choose clear photos with all document edges visible and the text easy to read.
-            </Text>
-          </Card>
+          </AuthReveal>
         </View>
       </ScrollView>
-
-      <View style={styles.bottom}>
-        <View style={styles.bottomInner}>
-          <Button
-            label="Continue to role selection"
-            icon={ArrowRight}
-            iconPosition="right"
-            disabled={isContinueDisabled}
-            onPress={handleContinue}
+      <View pointerEvents="box-none" style={[styles.footer, { bottom }]}>
+        <AuthReveal duration={700} active={active} reduced={reduced} delay={200} style={styles.footerContent}>
+          <EntryButton
+            title="Continue"
+            variant="identity"
+            disabled={!canContinue}
+            onPress={() => {
+              if (canContinue) router.push('/(auth)/user-type-select');
+            }}
           />
-        </View>
+        </AuthReveal>
       </View>
-    </SafeAreaView>
+    </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  scrollContent: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 190 },
-  content: { width: '100%', maxWidth: 520, alignSelf: 'center' },
-  title: { ...typography.titleLarge, color: colors.text, marginTop: 16 },
-  subtitle: { ...typography.body, color: colors.text2, marginTop: 4 },
-  list: { gap: 8, marginTop: 20 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.surface1,
-  },
-  rowEmpty: { borderStyle: 'dashed', borderColor: colors.border, backgroundColor: 'transparent' },
-  rowPressed: { backgroundColor: colors.surface2 },
-  thumb: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.surface2 },
-  thumbEmpty: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
-  rowText: { flex: 1, minWidth: 0 },
-  rowTitle: { ...typography.label, color: colors.text },
-  rowSubtitle: { ...typography.caption, color: colors.text2 },
-  guidelines: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', marginTop: 16 },
-  guidelinesText: { ...typography.caption, color: colors.text2, flex: 1, lineHeight: 18 },
-  bottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 20,
-    backgroundColor: colors.bg,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle,
-  },
-  bottomInner: { width: '100%', maxWidth: 520, alignSelf: 'center', gap: 4 },
+  screen: { flex: 1, backgroundColor: authColors.paper },
+  scroll: { flexGrow: 1, alignItems: 'center' },
+  panel: { width: '100%', maxWidth: 440, alignSelf: 'center', paddingHorizontal: 22 },
+  titleBlock: { marginTop: 20 },
+  title: { color: authColors.ink, fontFamily: authFonts.heading, fontSize: 34, lineHeight: 35.7, letterSpacing: -1.19 },
+  subtitleBlock: { marginTop: 8 },
+  subtitle: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 14, lineHeight: 21 },
+  list: { marginTop: 22, gap: 12 },
+  footer: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  footerContent: { width: '100%', maxWidth: 440, paddingHorizontal: 24 },
 });
-
-export default DocumentUploadScreen;

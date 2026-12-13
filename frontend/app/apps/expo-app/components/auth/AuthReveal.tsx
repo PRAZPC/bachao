@@ -5,12 +5,14 @@ export function AuthReveal({
   active,
   reduced,
   delay,
+  duration = 800,
   children,
   style,
 }: {
   active: boolean;
   reduced: boolean;
   delay: number;
+  duration?: number;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -28,13 +30,13 @@ export function AuthReveal({
     const enter = Animated.timing(progress, {
       toValue: 1,
       delay,
-      duration: 800,
+      duration,
       easing: Easing.bezier(0.22, 1, 0.36, 1),
       useNativeDriver: true,
     });
     enter.start();
     return () => enter.stop();
-  }, [active, delay, progress, reduced]);
+  }, [active, delay, duration, progress, reduced]);
 
   return (
     <Animated.View style={[style, {
