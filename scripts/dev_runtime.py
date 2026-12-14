@@ -13,7 +13,7 @@ import sys
 from tempfile import NamedTemporaryFile
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 if sys.platform == "linux":
@@ -140,8 +140,12 @@ def verify_http(service, fetch, marker=None, *, project_root=None):
     else:
         if body != b"packager-status:running":
             return "expected Metro's packager-status:running response"
-        if project_root is not None and headers.get(METRO_PROJECT_HEADER) != str(project_root):
-            return "Metro answered but did not identify this checkout's Expo project"
+        if project_root is not None:
+            path = str(project_root)
+            # The pinned Expo CLI sends a raw path. Newer versions use encodeURI.
+            encoded_path = quote(path, safe=";/?:@&=+$,#-_.!~*'()")
+            if headers.get(METRO_PROJECT_HEADER) not in (path, encoded_path):
+                return "Metro answered but did not identify this checkout's Expo project"
         if marker is not None:
             code, _, manifest = fetch(service.url + "/", {
                 "expo-platform": "android", "Accept": "application/expo+json",

@@ -234,6 +234,14 @@ class HealthTests(Fixture):
         fetch.assert_called_once_with(METRO.url + METRO.endpoint)
         self.assertIn("did not identify", runtime.verify_http(METRO, fetch, project_root=self.layout.root))
 
+    def test_web_metro_health_accepts_an_encoded_project_path(self):
+        project = "/mnt/d/Bachao app +100%/frontend/app/apps/expo-app"
+        encoded = "/mnt/d/Bachao%20app%20+100%25/frontend/app/apps/expo-app"
+        fetch = Mock(return_value=(200, {runtime.METRO_PROJECT_HEADER: encoded},
+                                   b"packager-status:running"))
+        self.assertIsNone(runtime.verify_http(METRO, fetch, project_root=project))
+        self.assertIn("did not identify", runtime.verify_http(METRO, fetch, project_root=project + "-other"))
+
     def test_managed_metro_rejects_nonlocal_launch_asset(self):
         def fetch(url, headers=None):
             if url.endswith(METRO.endpoint):
@@ -504,12 +512,15 @@ class AndroidTests(unittest.TestCase):
                                                 call(METRO.url + METRO.endpoint)])
 
     def test_windows_http_is_validated_and_native_failures_surface(self):
-        with patch.object(android, "captured", return_value=subprocess.CompletedProcess(
-            [], 0, "HTTP/1.1 200 OK\nX-Bachao-Dev-Instance: abc\n\n{\"status\":\"ok\"}\n", ""
-        )):
+        with patch.object(android, "windows_tool", return_value=None):
             windows = android.Windows()
-            windows.curl = "curl.exe"
-            self.assertIsNone(runtime.verify_http(BACKEND, windows.fetch, "abc"))
+        windows.curl = "curl.exe"
+        for newline in ("\n", "\r\n"):
+            response = newline.join(("HTTP/1.1 200 OK", "X-Bachao-Dev-Instance: abc", "", '{"status":"ok"}', ""))
+            with self.subTest(newline=newline), patch.object(
+                android, "captured", return_value=subprocess.CompletedProcess([], 0, response, "")
+            ):
+                self.assertIsNone(runtime.verify_http(BACKEND, windows.fetch, "abc"))
         with patch.object(android, "captured", return_value=subprocess.CompletedProcess([], 1, "", "secret")):
             with self.assertRaisesRegex(DevError, "ADB connect failed") as error:
                 android.Adb("adb.exe").connect("192.0.2.1:38000")

@@ -72,7 +72,7 @@ class Windows:
         result = captured([*command, url], timeout=timeout + 2)
         if not result or result.returncode:
             return 0, {}, b""
-        head, separator, body = result.stdout.partition("\n\n")
+        head, separator, body = result.stdout.replace("\r\n", "\n").partition("\n\n")
         status, _, headers = head.partition("\n")
         match = re.match(r"HTTP/\S+ (\d{3})", status)
         if not separator or not match:
