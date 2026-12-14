@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with Bachao. This page describes how changes are made. Read the [README](README.md) first and [`docs/setup.md`](docs/setup.md) to run the project.
+Thanks for helping with Bachao. This page describes how changes are made. Follow the [README local development guide](README.md#local-development) to run the project.
 
 ## The flow
 
@@ -26,7 +26,7 @@ Say honestly how a change was checked, using the words in `docs/STATUS.md`: *bro
 
 ## Before you push
 
-- Code changes: the app must pass `tsc --noEmit` (baseline 0 errors), and backend changes should be function-tested on a copy of the database, never the real one.
+- Code changes: the app must pass `tsc --noEmit` (baseline 0 errors), and backend changes should be function-tested on a disposable database with synthetic fixtures.
 - Docs-only changes need neither, but should be written from code that was read; mark what was not read.
 - Before removing a function or a file, search for its callers.
 - Do not commit `.env` files, keys, tokens, database files or real phone numbers.

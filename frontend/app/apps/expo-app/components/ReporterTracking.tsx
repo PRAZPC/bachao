@@ -121,7 +121,9 @@ export default function ReporterTracking({
     }
   };
 
+  const localSmoke = __DEV__ && process.env.EXPO_PUBLIC_BACHAO_LOCAL_SMOKE === '1';
   const callEmergencyNumber = () => {
+    if (localSmoke) return;
     Linking.openURL('tel:' + emergencyNumber).catch(() =>
       Alert.alert('Could not start the call', 'Call ' + emergencyNumber + ' directly.'),
     );
@@ -139,7 +141,7 @@ export default function ReporterTracking({
         eta={eta} estimateDetail={route ? 'Driving estimate without traffic.' :
           guardian?.estimated_arrival_min != null ? 'Arrival estimate shared by your responder.' : undefined}
         detail={guardians === 0 ? 'No guardian has been notified yet.' : undefined}
-        emergencyNumber={emergencyNumber} onCall={callEmergencyNumber}
+        emergencyNumber={emergencyNumber} onCall={localSmoke ? undefined : callEmergencyNumber}
         onSafe={() => setConfirmingSafe(true)} onBack={onDone}
       />
       <ReportClosureConfirmation visible={confirmingSafe} pending={closingReport}

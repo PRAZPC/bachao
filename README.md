@@ -15,7 +15,7 @@ Emergency reporting and response coordination, online and offline: report an eme
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6)
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
 
-[What it is](#what-it-is) · [How it works](#how-it-works) · [Quickstart](#quickstart) · [Configuration](#configuration) · [SMS protocol](#sms-protocol) · [API](#api-overview) · [Status](#status-and-verification) · [Limits](#known-limits) · [Docs](#documentation)
+[What it is](#what-it-is) · [How it works](#how-it-works) · [Local development](#local-development) · [Configuration](#configuration) · [SMS protocol](#sms-protocol) · [API](#api-overview) · [Status](#status-and-verification) · [Limits](#known-limits) · [Docs](#documentation)
 
 </div>
 
@@ -80,172 +80,113 @@ flowchart LR
 | Maps | Leaflet inside a WebView (a frame on the web) with OpenStreetMap tiles; road routes from the public OSRM demo server (development only) |
 | SMS | `packages/sms-core`: a TypeScript encoder and a Python decoder, plus the written spec |
 
-## Quickstart
+## Local development
 
-### Backend
+Run the commands below in **Ubuntu WSL 2** or native Linux. A checkout in the Linux filesystem (for example `~/src/bachao`) works, including paths with spaces. Web development needs Git, Python 3.11+ with `venv` (on Ubuntu, install the matching `python3-venv` package), and Node.js 18+ with Corepack or pnpm 9.12.0 on the Linux PATH. Use a supported Node.js release. Load your Node version manager before running these commands. Physical Android also needs Windows WSL interoperability, Windows Platform-Tools, and Expo Go for the repository's Expo SDK.
+
+### Set up and start
+
+First enter the checkout in your WSL or Linux terminal. A Windows checkout on the D: drive is normally under `/mnt/d` in WSL. For example, use `cd /mnt/d/src/bachao` if the checkout is at `D:\src\bachao`. For a checkout in the Linux filesystem, use its Linux path, such as `cd ~/src/bachao`.
+
+Confirm that `ls scripts/dev.py` finds the development command. Then set up the checkout and start the web app:
 
 ```bash
-cd backend
-python3 -m venv venv
-source venv/bin/activate            # Windows: venv\Scripts\activate
-python -m pip install -r requirements.txt
-cp .env.example .env                # then set SECRET_KEY and SMS_INGRESS_SECRET
-python run_server.py
+python3 scripts/dev.py setup
+python3 scripts/dev.py start
 ```
 
-The server listens on `http://localhost:8000` and reloads on code changes. Tables are created on startup. Useful pages:
+The default target is web. Open [http://127.0.0.1:8081](http://127.0.0.1:8081) in a browser. In WSL, use that URL in your Windows browser once the Windows checks pass. On native Linux, open it in your Linux browser. The backend health route is [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health). `npm run dev` from the root is an alias for `start`. The old root `backend:dev` and `frontend:dev` commands are retired.
 
-| URL | Purpose |
+Setup creates `backend/venv`, installs the pinned Python requirements and runs the frozen pnpm installation in `frontend/app`. It creates the Expo app's `.env` if missing and generates separate signing and SMS ingress secrets in ignored `.bachao-dev/data/secrets.json`. It preserves existing environment files. Install frontend dependencies in the same environment that runs Expo. If this checkout already has Windows-generated `node_modules` directories, move those aside before installing from WSL. Run setup again after dependency changes. If an earlier attempt left a virtual environment without pip, setup restores pip in that environment once the matching Ubuntu venv package is installed.
+
+The managed backend uses `.bachao-dev/data/bachao.db` and writes sample uploads under `.bachao-dev/data/uploads/`. The workflow supplies local CORS settings, the existing development OTPs, and its own SQLite and signing configuration. The managed app disables Expo dotenv loading and supplies the loopback API and WebSocket addresses, `/api`, an empty SMS receiver, and synthetic SOS coordinates. Doctor shows when configured values differ from those effective settings. Correct conflicting app URLs in the development dotenv files or unset inherited values before starting. Reserve LAN or emulator addresses such as `10.0.2.2` for a separately configured manual workflow.
+
+### Physical Android with Windows ADB
+
+1. In **Windows**, download [SDK Platform-Tools for Windows](https://developer.android.com/tools/releases/platform-tools#downloads). Extract the `platform-tools` folder to `%LOCALAPPDATA%\Android\Sdk`, or use the full path to your existing extraction. Android Studio is optional. Install [Expo Go for Android SDK 52](https://expo.dev/go?device=true&platform=android&sdkVersion=52) on the phone. Expo Go 2.32.20 is the documented tested build for SDK 52.
+2. Put the unlocked phone and PC on the same reachable network. In **Android Settings → Developer options → Wireless debugging**, turn it on. For first-time pairing, select **Pair device with pairing code**. In **Windows PowerShell**, use the temporary address and enter the six-digit code when prompted. The terminal variable below is only for this PowerShell session.
+
+   ```powershell
+   $adb = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe'
+   & $adb version
+   $pairAddress = Read-Host 'Pairing IP address and temporary port'
+   & $adb pair $pairAddress
+   if ($LASTEXITCODE -ne 0) { throw 'Pairing failed. Reopen the pairing dialog and retry.' }
+   ```
+
+3. On the **main Wireless debugging screen**, read the current connection address. In **WSL**, run the following and enter that address when prompted. The workflow verifies the Expo Go manifest before using Windows ADB to forward phone traffic on ports 8000 and 8081 through Windows localhost to WSL.
+
+   ```bash
+   read -r -p 'Connection address from the main Wireless debugging screen (IP:PORT): ' device
+   python3 scripts/dev.py start --android --connect "$device"
+   python3 scripts/dev.py doctor --android --serial "$device"
+   ```
+
+   If already connected, run `python3 scripts/dev.py start --android`. With multiple devices, run `& $adb devices -l` in Windows PowerShell and pass `--serial SERIAL` in WSL, or set `BACHAO_ANDROID_SERIAL`. If your ADB extraction lives elsewhere, set `BACHAO_ADB` in WSL to its full `adb.exe` path, for example `export BACHAO_ADB='/mnt/c/Tools/Android SDK/platform-tools/adb.exe'`.
+4. After wireless debugging disconnects, reread the address on the main screen. In **WSL**, run:
+
+   ```bash
+   read -r -p 'Current connection address (IP:PORT): ' device
+   python3 scripts/dev.py reconnect --connect "$device"
+   ```
+
+   If ADB still lists the device, `python3 scripts/dev.py reconnect` restores its missing forwards and reopens `exp://127.0.0.1:8081`. Choose `--serial SERIAL` when multiple devices are listed. A changed connection port normally needs a new connection, while the existing pairing can be reused.
+
+### Operate and diagnose
+
+| Command in WSL or Linux | What it does |
 |---|---|
-| `/docs` | Interactive API documentation |
-| `/api/health` | Health check |
-| `/api/staff/login` | Staff sign-in form; it leads to `/api/backend-dashboard` |
+| `python3 scripts/dev.py doctor` | Checks tools, configuration, backend and Metro for web. Add `--android` for Windows ADB, Expo Go and forwarding checks. |
+| `python3 scripts/dev.py status` | Checks the two managed services. Returns nonzero if a service is stopped, unhealthy or unverified. |
+| `python3 scripts/dev.py stop` | Stops this checkout's managed processes. Safe to repeat. |
+| `python3 scripts/dev.py restart` | Restarts both services and preserves sample data. Add `--clear` to clear the Metro cache, or `--android` to reopen Expo Go. |
+| `python3 scripts/dev.py logs` | Shows recent output. Full logs live in `.bachao-dev/logs/backend.log` and `.bachao-dev/logs/metro.log`. |
+| `python3 scripts/dev.py --help` | Lists commands. Each command also accepts `--help`. |
 
-To sign in as staff, give a user the `ADMIN` or `DISPATCHER` role with the helper script (run `--list` first to see users), then log in again so the token carries the new role:
+### Local smoke test
 
-```bash
-python assign_admin.py --list
-python assign_admin.py --role DISPATCHER --user-id 1
-```
+Use the managed session and synthetic account details and images. Inspect only local reports and recipient-free drafts.
 
-The sign-in uses the development OTP codes in [`backend/core/dev_otp.py`](backend/core/dev_otp.py). There is no real OTP provider yet.
+1. Run setup and start, then run doctor for the chosen target. From WSL, check that `curl -fsS http://127.0.0.1:8000/api/health` returns `{"status":"ok"}` and `curl -fsS http://127.0.0.1:8081/status` returns `packager-status:running`. Open the printed web or Android URL.
+2. Start phone sign-in with `9800000000`, used here only as a fixture against the isolated backend. Enter `VERIFY_PHONE_OTP` from [the backend development OTP module](backend/core/dev_otp.py). Reaching **Add your identity photos** verifies the new-account branch. Complete the identity-photo and profile steps with a synthetic name, age `30`, `bachao-smoke@example.com`, and copies of a non-personal PNG such as `frontend/app/apps/expo-app/assets/images/icon.png`. For device camera capture, photograph a blank card. Confirm you reach Home, then sign out and sign in again with the same fixture to exercise the registered-account branch. No OTP SMS is delivered.
+3. While online and signed in, open [the SOS preview](http://127.0.0.1:8081/sos-preview?type=medical) on web or open and review a Medical report from Home on Android. The location should say **Synthetic test position** or show coordinates near `27.7, 85.3`. Hold to submit the SOS and let the undo window expire if shown. Verify the reference on the live report screen and a successful `POST /api/sos` in the backend log. Check the local SQLite row from the repository root:
 
-### App
+   ```bash
+   python3 - <<'PY'
+   import sqlite3
+   with sqlite3.connect('file:.bachao-dev/data/bachao.db?mode=ro', uri=True) as db:
+       for row in db.execute('SELECT external_id, source, latitude, longitude FROM incidents ORDER BY id DESC LIMIT 3'):
+           print(row)
+   PY
+   ```
 
-```bash
-cd frontend/app
-corepack pnpm@9.12.0 install
-cd apps/expo-app
-cp .env.template .env   # then set the EXPO_PUBLIC_* values below
-corepack pnpm@9.12.0 web                    # also: start, android, ios
-```
+   Expect the displayed reference, source `APP`, and the synthetic coordinates. The new database has no live responders.
+4. Open [a forced SMS preview](http://127.0.0.1:8081/sos-preview?type=medical&delivery=sms). On Android, open the matching Expo Go route using **Windows PowerShell** with the same `$adb` from pairing.
 
-Other scripts in the app: `typecheck`, `lint`, `test`. On an Android emulator the backend is reachable at `http://10.0.2.2:8000`; for a phone connected through ADB, use the localhost setup below.
+   ```powershell
+   $serial = Read-Host 'Device serial shown by adb devices -l'
+   & $adb -s $serial shell am start -a android.intent.action.VIEW -d "'exp://127.0.0.1:8081/--/sos-preview?type=medical&delivery=sms'" -p host.exp.exponent
+   ```
 
-> The repository root has convenience scripts, but several still point at an old folder layout (see [Known limits](#known-limits)). Use the commands above.
+   Loading first with Wi-Fi connected keeps Metro reachable while the route forces SMS. Select **Cardiac Arrest**, then **Continue to SMS**. The packet should be `SMS-M-tuutt49s4n-<6-character ID>-03`. The geohash decodes near `27.7, 85.3`. For a connectivity-loss check, keep the loaded preview open, turn off Wi-Fi and mobile data, and repeat draft preparation.
+5. On supported Android devices select **Open Messages**, confirm the body matches and the recipient field is empty, then cancel or discard the draft. If the Messages app cannot open an empty-recipient draft, inspect the in-app preview. The browser supports draft inspection without a system composer. Leave the isolated incident list unchanged by these offline steps.
 
-### Choose a development target
+### Troubleshooting
 
-- **Web** is the lightest local path. Start the backend and use `corepack pnpm@9.12.0 web` from `frontend/app/apps/expo-app`. The browser and backend can use `localhost`. This path skips Android tooling and is useful for reviewing layout and navigation.
-- **Physical Android with Expo Go** is the path for device layout, gestures and the Messages handoff. Use standalone Windows Platform-Tools for wireless ADB. This setup works without installing Android Studio.
-- **Android emulator or native builds** require additional Android SDK tools. An emulator uses `10.0.2.2` to reach a backend exposed on the development PC.
-
-#### Prerequisites and disk space
-
-Use Git, Python with `venv`, and Node.js with Corepack. This workspace uses pnpm 9.12.0. Measurements below are from one Windows and WSL development machine. Downloads, package stores and additional caches can vary.
-
-| Item | Download size | Installed size on the test machine | Needed for |
-|---|---:|---:|---|
-| Frontend dependencies | Varies by package cache | 864 MiB for `frontend/app/node_modules` | Web and Android |
-| Python backend dependencies | Varies by wheel and cache | 94 MiB for `backend/venv` | Local backend |
-| Windows Platform-Tools 37.0.3 | 7.8 MiB | 17.0 MiB extracted | Android wireless ADB |
-| Expo Go 2.32.20 | Varies by distribution | Varies by device and cached bundles | Physical Android using Expo Go |
-
-These measurements exclude the base Python and Node.js installations, WSL, pnpm store, Metro cache, and test data.
-
-#### Run on a physical Android phone from Windows and WSL
-
-Complete the Quickstart first. Keep two WSL terminals for the backend and Expo, and use a Windows PowerShell terminal for ADB. Keep the phone unlocked for pairing and turn on **Settings → Developer options → Wireless debugging**. The phone must be on Wi-Fi and able to reach the PC on the local network. The PC can use Ethernet.
-
-Install [Expo Go for Android SDK 52](https://expo.dev/go?device=true&platform=android&sdkVersion=52) on the phone.
-
-**Terminal 1 · WSL backend**
-
-From the repository root, start the backend with a fresh local test database:
-
-```bash
-cd backend
-test_dir=$(mktemp -d)
-DATABASE_URL="sqlite:///$test_dir/bachao.db" ./venv/bin/python run_server.py
-```
-
-**Terminal 2 · WSL Expo**
-
-From the repository root, start Metro. Load your Node version manager first if you use one. The app uses port 8000 through ADB, so keep the loopback URLs for this setup.
-
-```bash
-cd frontend/app/apps/expo-app
-EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 \
-EXPO_PUBLIC_API_PREFIX=/api \
-EXPO_PUBLIC_WS_URL=ws://127.0.0.1:8000 \
-corepack pnpm@9.12.0 run start --go --localhost --port 8081
-```
-
-Expo reads the SMS destination from the app's local `.env`. To test SMS reporting, set
-`EXPO_PUBLIC_SMS_FORWARDING_RECEIVER` to your configured gateway and restart Expo after changing it.
-You can stop after opening the draft in Messages to verify the handoff without sending a report.
-
-**Terminal 3 · Windows PowerShell**
-
-On a new Windows setup, download [SDK Platform-Tools for Windows](https://developer.android.com/tools/releases/platform-tools#downloads) to Downloads. Run this in your own PowerShell to extract it if needed and make `adb` available in this terminal and future ones:
-
-```powershell
-& {
-    $ErrorActionPreference = 'Stop'
-    $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
-    $adbDir = Join-Path $sdk 'platform-tools'
-    if (-not (Test-Path -LiteralPath (Join-Path $adbDir 'adb.exe'))) {
-        $zip = Join-Path $env:USERPROFILE 'Downloads\platform-tools-latest-windows.zip'
-        Expand-Archive -LiteralPath $zip -DestinationPath $sdk
-    }
-
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    if (($userPath -split ';') -notcontains $adbDir) {
-        $newPath = (@($userPath, $adbDir) | Where-Object { $_ }) -join ';'
-        [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
-    }
-    if (($env:Path -split ';') -notcontains $adbDir) {
-        $env:Path += ";$adbDir"
-    }
-
-    adb version
-}
-```
-
-If this PC has never paired with the phone, choose **Pair device with QR code** on the phone and scan the output of `adb pair --qr`. You can also [pair using a six-digit code](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi). The pairing dialog uses a temporary port. Use the address on the **main Wireless debugging screen** when prompted to connect.
-
-Run the following from Windows PowerShell. You can rerun this same block after reconnecting.
-
-```powershell
-& {
-    curl.exe -fsS http://127.0.0.1:8000/api/health
-    if ($LASTEXITCODE) { throw 'Windows cannot reach the backend on port 8000.' }
-
-    curl.exe -fsS http://127.0.0.1:8081/status
-    if ($LASTEXITCODE) { throw 'Windows cannot reach Metro on port 8081.' }
-
-    if ((adb get-state 2>$null) -ne 'device') {
-        $address = Read-Host 'Enter the IP address and port on the main Wireless debugging screen'
-        adb connect $address
-    }
-    if ((adb get-state 2>$null) -ne 'device') {
-        throw 'The phone is not connected. Check adb devices and Wireless debugging.'
-    }
-
-    foreach ($port in 8000, 8081) {
-        adb reverse "tcp:$port" "tcp:$port"
-        if ($LASTEXITCODE) { throw "Could not forward port $port." }
-    }
-
-    adb reverse --list
-    adb shell am start -a android.intent.action.VIEW -d 'exp://127.0.0.1:8081' -p host.exp.exponent
-}
-```
-
-Windows should report `{"status":"ok"}` and `packager-status:running` before the phone opens Expo Go. The forward list should include `tcp:8000 tcp:8000` for the backend and `tcp:8081 tcp:8081` for Metro. To test sign-in with a fresh local database, use `9800000000` and the development code from [`backend/core/dev_otp.py`](backend/core/dev_otp.py). A successful check opens **Add your identity photos**. This development flow sends no SMS.
-
-**Recover after a disconnect**
-
-| What you see | What to check |
-|---|---|
-| PowerShell says `adb` is not recognized | Run the Platform-Tools setup in your own PowerShell and confirm `adb version` works there. |
-| `adb reverse --list` says there are no devices | Turn Wireless debugging back on, unlock the phone, and reconnect using the current address on the main Wireless debugging screen. The port can change. |
-| Expo Go opens, but verification says to check your connection | Check the backend health URL from Windows and reapply the forward for port 8000. A phone can appear in `adb devices` even after its forwards disappear. |
-| Expo Go shows **Something went wrong** | Confirm Metro responds on port 8081, reapply both forwards, and reopen the project using the launch command above. If it still fails, stop Metro with Ctrl+C in the Expo terminal, rerun the Expo command, then reopen the project. Add `--clear` if dependencies changed or you need to reset the Metro cache. |
-
-Use a dedicated test SMS receiver and gateway when testing offline sending.
+| Symptom | Likely cause | Diagnostic | Recovery |
+|---|---|---|---|
+| API unavailable or sign-in cannot connect | Stopped backend or incorrect API/WS environment | `doctor`, backend health and `backend.log` | Correct the local settings, then run `start`. |
+| Metro unavailable | Expo stopped or exited during startup | `doctor`, Metro `/status` and `metro.log` | Correct the error in the log, then run `start`. |
+| Metro on a different port | One of the fixed ports is occupied or Expo was started manually | `doctor` and the Expo terminal | Close the conflicting session from its own terminal or checkout, then run `start`. |
+| Expo Go missing or incompatible | Installed build cannot run the app's SDK | `doctor --android` reports the package version or unknown compatibility | Install the SDK-specific Expo Go build linked in doctor. |
+| No phone, or phone offline or unauthorized | Wireless debugging is off, the connection port changed, or authorization is pending | `& $adb devices -l` in Windows PowerShell | Unlock the phone, enable Wireless debugging and reconnect to the current main-screen address. Accept the prompt or pair if needed. |
+| Phone connected but the API or bundle fails | Missing or conflicting reverse mapping | `doctor --android` or `& $adb -s SERIAL reverse --list` in Windows PowerShell | Run `reconnect`. Resolve a reported mapping conflict with the owner of that forwarding session first. |
+| WSL services healthy but Windows browser or phone fails | Windows localhost cannot reach the WSL listener, or reaches a different instance | In Windows PowerShell run `curl.exe -fsS http://127.0.0.1:8000/api/health` and `curl.exe -fsS http://127.0.0.1:8081/status` | Check that Ubuntu uses WSL 2, Windows interoperability works, localhost forwarding is enabled for WSL NAT, and no Windows process occupies the ports. See [Microsoft's WSL networking guide](https://learn.microsoft.com/windows/wsl/networking). Retry doctor before reconnecting. |
+| Expo Go shows **Something went wrong**, but both service and device checks pass | JavaScript bundling or app runtime error | Reload the app while checking `metro.log`. If Metro bundles successfully, inspect the error overlay, browser console or `& $adb -s SERIAL logcat -d -s ReactNativeJS AndroidRuntime` in Windows PowerShell. | Fix the first bundle or runtime error. After moving the checkout or changing dependencies, try `restart --clear` and `reconnect`. |
 
 ## Configuration
+
+Use these settings for manual runs and deployments. The [managed local workflow](#local-development) supplies its own isolated settings.
 
 **Backend** (`backend/.env`; names from [`backend/.env.example`](backend/.env.example)):
 
@@ -363,8 +304,8 @@ Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to kn
 - Road routes use the public OSRM demo server, map tiles use the public OpenStreetMap server and the web place name uses Nominatim. All three are development only, and positions go to those third parties. A keyed free-tier provider is needed before deployment.
 - SQLite is the default database, tables are created on startup, and there is no migrations folder. The rate limiter and the metrics are kept in process memory, so they do not work across several processes.
 - The project is released under the MIT license (see [`LICENSE`](LICENSE)). `frontend/app/LICENSE` is the separate MIT license of the starter kit the app workspace was built from.
-- No tests or CI are committed. The root `backend:test` script runs `pytest`, but no test files exist.
-- The root `package.json` scripts `frontend:dev`, `frontend:build` and `frontend:test` use `cd frontend`, but the app is in `frontend/app/apps/expo-app`.
+- The tooling and app have targeted tests. The legacy root `backend:test` command still expects pytest, and there is no CI.
+- The legacy root `frontend:build` and `frontend:test` scripts still use the old frontend path.
 - `backend/Dockerfile` has not been built here and its `COPY ../packages` line points outside the compose build context. Run the backend with `python run_server.py` for now.
 - The names Bachao and Bachau are both used (for example the package `@bachau/sms-core`).
 
@@ -377,7 +318,7 @@ Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to kn
 | [`docs/architecture.md`](docs/architecture.md) | How the backend is put together: layers, middleware, incident life cycle, WebSocket channels, data model |
 | [`docs/api.md`](docs/api.md) | Every REST route: who may call it, what it takes and what it answers |
 | [`docs/sms-protocol.md`](docs/sms-protocol.md) | The SMS text, the kind-code table, how the app writes it and how the backend reads it |
-| [`docs/setup.md`](docs/setup.md) | Running the backend and the app locally: tools, settings, staff accounts, Docker |
+| [`docs/setup.md`](docs/setup.md) | Link to local development, plus staff account and Docker notes |
 | [`docs/testing.md`](docs/testing.md) | How changes are checked, what is committed and what is not tested |
 | [`docs/deployment.md`](docs/deployment.md) | What must change before a real deployment, linked to the open issues |
 | [`docs/use-cases.md`](docs/use-cases.md) | Actors, use cases and diagrams of how a report moves through the system |

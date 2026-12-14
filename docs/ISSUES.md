@@ -115,9 +115,9 @@ Every known problem found while building Bachao, one block per issue (I-01 to I-
 | I-100 | Dashboard assign and unassign have no status checks | low | Open | Staff dashboard |
 | I-101 | Registration photo upload checks only the declared type | low | Open | Registration |
 | I-102 | Dispatch lists show the SMS sender phone number to guardians | low | Open | Privacy |
-| I-103 | Stale comment about DATABASE_URL in the environment example | low | Open | Configuration |
+| I-103 | Stale comment about DATABASE_URL in the environment example | low | Fixed | Configuration |
 
-## Open (43)
+## Open (42)
 
 Not fixed, or only a note, a plan or a limit that is known.
 
@@ -439,6 +439,7 @@ Not fixed, or only a note, a plan or a limit that is known.
 - Three Turbo daemon log files under `frontend/app/.turbo/daemon/` are tracked by git although `.turbo/` is not in `.gitignore`.
 - `backend/Dockerfile` has `COPY ../packages ./packages` while the compose build context is `./backend`, so the copy points outside the context; the image was not built, so the Docker path is untested, and it uses Python 3.11 while development runs 3.14.
 - The root `package.json` scripts `frontend:dev`, `frontend:build` and `frontend:test` use `cd frontend`, but the app is under `frontend/app/apps/expo-app`; `backend:test` runs `pytest` but no test files are committed, and there is no CI.
+- Update for GitHub issue #136: `npm run dev` now uses the managed local workflow, and development tooling tests are committed. The legacy build and test scripts and CI remain open. Targeted ESLint on the original `(online)/sub-emergency.tsx` reports 22 unused-variable errors, counted across two rules, and a React Hook warning.
 - The names Bachao and Bachau are both used (the package `@bachau/sms-core`, the spec title).
 - `packages/sms-core/spec.md` still says the `SOS` prefix is required and its geohash is a placeholder, while the app sends `SMS` and the backend decoder accepts both; the spec was not reconciled.
 - Update 2026-12-06 (docs PR, GitHub issue #57): the differences are now listed in `docs/sms-protocol.md`; the spec file itself is still unchanged.
@@ -474,13 +475,6 @@ Not fixed, or only a note, a plan or a limit that is known.
 - `GET /api/dispatch/incidents` (`backend/api/dispatcher.py`) returns `sender_phone` and the creator name for every incident it lists. An approved guardian gets all active incidents, so every approved guardian can read the phone number of anyone who reported by SMS, wherever the incident is.
 - `GET /api/dispatch/incidents/active` returns the creator name but not the phone number.
 - Read from code only, not run. Decide before deployment whether guardians should see these fields. Not fixed.
-
-### I-103 Stale comment about DATABASE_URL in the environment example
-
-- **Severity:** low | **Recorded state:** low, open | **Area:** Configuration | **Original section:** Found while writing the setup guide (2026-12-06, GitHub issue #59)
-- `backend/.env.example` says `DATABASE_URL` is "currently ignored by the code (core/database.py hardcodes the path)".
-- `backend/core/database.py` reads `settings.DATABASE_URL` and applies the SQLite-only connection option when it starts with `sqlite`, so the comment is out of date.
-- Read from code only, not run. The comment was left as it is. Not fixed.
 
 ## Partly fixed (19)
 
@@ -704,7 +698,7 @@ Fixed or built, but some part is unverified, untested in use or still missing.
 - Name and email from the form are used only mid sign-up, to create the account (which asks for an age).
 - By the operator's decision an approved volunteer gets a status only: the role stays USER, there are no alerts or dispatch, and the status screen polls about every 10 s.
 
-## Fixed or closed (41)
+## Fixed or closed (42)
 
 Fixed or closed; remaining notes are minor.
 
@@ -1056,6 +1050,13 @@ Fixed or closed; remaining notes are minor.
 - Checked in `backend/services/incident_service.py`: when a guardian accepts an alert, the single conditional update (the `claimed = ...` statement, from line 185) sets `assigned_guardian_id` (line 194) in the same update that sets the status to IN_PROGRESS (line 195), so a guardian's own acceptance does set the field and the green pin has a guardian to show.
 - Read from the code only, not run in this check.
 - The route is protected (the whole dashboard router uses `require_staff`).
+
+### I-103 Stale comment about DATABASE_URL in the environment example
+
+- **Severity:** low | **Recorded state:** low, open | **Area:** Configuration | **Original section:** Found while writing the setup guide (2026-12-06, GitHub issue #59)
+- `backend/.env.example` says `DATABASE_URL` is "currently ignored by the code (core/database.py hardcodes the path)".
+- `backend/core/database.py` reads `settings.DATABASE_URL` and applies the SQLite-only connection option when it starts with `sqlite`, so the comment is out of date.
+- Update for GitHub issue #136: the example now explains that the setting is read and how relative SQLite paths resolve.
 
 ## Notes kept from the earlier version
 

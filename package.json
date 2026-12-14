@@ -8,9 +8,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently \"npm run backend:dev\" \"npm run frontend:dev\"",
-    "backend:dev": "cd backend && python run_server.py",
-    "frontend:dev": "cd frontend && npx expo start",
+    "dev": "python3 scripts/dev.py start",
     "build": "npm run backend:build && npm run frontend:build",
     "backend:build": "cd backend && python -m pip install -r requirements.txt",
     "frontend:build": "cd frontend && npx expo build",

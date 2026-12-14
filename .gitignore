@@ -45,6 +45,7 @@ logs/
 *.log
 
 # Runtime data
+/.bachao-dev/
 pids/
 *.pid
 *.seed

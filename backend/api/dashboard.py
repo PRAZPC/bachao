@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Request, Depends, HTTPException, Form
 from fastapi.responses import HTMLResponse
+from pathlib import Path
+
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from core.database import get_db
@@ -12,7 +14,7 @@ import os
 router = APIRouter(dependencies=[Depends(require_staff)])
 
 # Setup templates
-templates = Jinja2Templates(directory="template")
+templates = Jinja2Templates(directory=Path(__file__).resolve().parents[1] / "template")
 
 @router.get("/backend-dashboard", response_class=HTMLResponse)
 async def get_backend_dashboard(

@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from pathlib import Path
+
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from core.database import get_db
@@ -9,7 +11,7 @@ from services import ability_service as abilities
 from services.ability_service import AbilityError
 
 router = APIRouter(dependencies=[Depends(require_staff)])
-templates = Jinja2Templates(directory="template")
+templates = Jinja2Templates(directory=Path(__file__).resolve().parents[1] / "template")
 
 PAGE = "/api/backend-dashboard/abilities"
 
