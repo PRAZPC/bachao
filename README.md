@@ -304,7 +304,7 @@ Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to kn
 - Road routes use the public OSRM demo server, map tiles use the public OpenStreetMap server and the web place name uses Nominatim. All three are development only, and positions go to those third parties. A keyed free-tier provider is needed before deployment.
 - SQLite is the default database, tables are created on startup, and there is no migrations folder. The rate limiter and the metrics are kept in process memory, so they do not work across several processes.
 - The project is released under the MIT license (see [`LICENSE`](LICENSE)). `frontend/app/LICENSE` is the separate MIT license of the starter kit the app workspace was built from.
-- The tooling and app have targeted tests. The legacy root `backend:test` command still expects pytest, and there is no CI.
+- GitHub Actions runs Python and Expo checks on pull requests to `master` and on pushes to `master`. See the [testing guide](docs/testing.md#continuous-integration). The legacy root `backend:test` command still expects pytest.
 - The legacy root `frontend:build` and `frontend:test` scripts still use the old frontend path.
 - `backend/Dockerfile` has not been built here and its `COPY ../packages` line points outside the compose build context. Run the backend with `python run_server.py` for now.
 - The names Bachao and Bachau are both used (for example the package `@bachau/sms-core`).

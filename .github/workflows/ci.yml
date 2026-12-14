@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+
+      - name: Check backend syntax
+        run: python -m compileall -q backend
+
+      - name: Run tooling tests
+        run: python -m unittest discover -s scripts/tests -v
+
+  app:
+    name: Expo checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend/app/apps/expo-app
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Install workspace dependencies
+        working-directory: frontend/app
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Check TypeScript
+        run: corepack pnpm exec tsc --noEmit
+
+      - name: Run Jest tests
+        run: corepack pnpm exec jest --ci --runInBand --watch=false
