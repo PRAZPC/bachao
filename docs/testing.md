@@ -19,7 +19,14 @@ corepack pnpm@9.12.0 exec tsc --noEmit
 corepack pnpm@9.12.0 exec jest --runInBand --watch=false --runTestsByPath components/__tests__/smsDraft.test.js
 ```
 
-The app has additional Jest tests and a `lint` script. The root legacy test scripts and automated CI remain outside this workflow.
+The app also has a lint script and legacy root test commands.
+
+## Continuous integration
+
+The [CI workflow](../.github/workflows/ci.yml) runs on pull requests targeting `master` and on every push to `master`, including merges. GitHub reports two jobs in the pull request checks.
+
+- **Python checks** compile the backend source and run the standard-library tooling suite on Python 3.14.
+- **Expo checks** install the workspace dependencies using the committed pnpm lockfile, then run the TypeScript gate and Jest suite on Node.js 22.
 
 ## Verification labels
 
