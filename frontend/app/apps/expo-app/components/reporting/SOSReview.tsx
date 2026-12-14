@@ -17,6 +17,8 @@ import {
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as SMS from 'expo-sms';
+import { smsDraftRecipients } from '../../app/utils/smsReceiver';
+
 import { ReviewAndSendPanel } from './ReviewAndSendPanel';
 import { SmsDraftPanel } from './SmsDraftPanel';
 import { HomeIcon } from '../home/HomeIcon';
@@ -54,6 +56,8 @@ import {
   sendOnlineSOS,
   type OnlineSOSFailure,
 } from '../../app/services/sosDelivery';
+
+const localSmoke = __DEV__ && process.env.EXPO_PUBLIC_BACHAO_LOCAL_SMOKE === '1';
 // Where the online send stands. 'failed' keeps the report on screen so the person can retry or use SMS.
 type SendStatus =
   | { kind: 'idle' }
@@ -97,7 +101,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
   const [currentLocation, setCurrentLocation] = useState<CachedLocation | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [smsMessage, setSmsMessage] = useState('');
-  const [smsHandoff, setSmsHandoff] = useState<{ body: string; receiver: string } | null>(null);
+  const [smsHandoff, setSmsHandoff] = useState<{ body: string; recipients: string[] } | null>(null);
   const [receivedPacket, setReceivedPacket] = useState('');
   const [smsFeedback, setSmsFeedback] = useState('');
   const [smsOpened, setSmsOpened] = useState(false);
@@ -114,7 +118,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
   const locationUnavailable = sosLocation?.kind === 'unavailable';
   const { canReachInternet } = useNetworkStatus();
   const preferOnline = canReachInternet && params.delivery !== 'sms' && !home?.offline;
-  const smsReceiver = getForwardingReceiver();
+  const smsRecipients = smsDraftRecipients(getForwardingReceiver(), localSmoke);
   const emergencyNumber = getEmergencyNumber(emergencyTypeId);
   const [sendStatus, setSendStatus] = useState<SendStatus>({ kind: 'idle' });
   // Get emergency type and sub-type details
@@ -162,7 +166,9 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       setIsLoading(true);
 
       // A real position only: GPS, or the last known one. Never a made-up default.
-      const result = await LocationService.getLocationForSOS();
+      const result = localSmoke
+        ? { kind: 'fresh' as const, latitude: 27.7, longitude: 85.3, accuracyM: 25, timestamp: Date.now() }
+        : await LocationService.getLocationForSOS();
       setSosLocation(result);
 
       if (result.kind === 'unavailable') {
@@ -174,7 +180,8 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       const location: CachedLocation = {
         latitude: result.latitude,
         longitude: result.longitude,
-        address: result.kind === 'fresh' ? 'Current GPS position' : 'Last known position',
+        address: localSmoke ? 'Synthetic test position'
+          : result.kind === 'fresh' ? 'Current GPS position' : 'Last known position',
         city: '',
         area: result.kind === 'fresh' ? 'Current Location' : 'Last Known Location',
         timestamp: result.timestamp,
@@ -264,14 +271,15 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       return;
     }
 
-    if (!smsReceiver) return;
+    if (!smsRecipients) return;
     Keyboard.dismiss();
     setSmsFeedback('');
     setSmsOpened(false);
-    setSmsHandoff({ body: smsMessage, receiver: smsReceiver });
+    setSmsHandoff({ body: smsMessage, recipients: smsRecipients });
   };
 
   const callEmergency = () => {
+    if (localSmoke) return;
     Linking.openURL('tel:' + emergencyNumber).catch(() =>
       Alert.alert('Could not start the call', 'Call ' + emergencyNumber + ' directly.'),
     );
@@ -286,11 +294,16 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
         setSmsFeedback('Messages is unavailable here. You can copy the draft.');
         return;
       }
-      await rememberSmsHandoff(smsHandoff.body);
-      const { result } = await SMS.sendSMSAsync([smsHandoff.receiver], smsHandoff.body);
-      setSmsOpened(result !== 'cancelled');
+      if (!localSmoke) await rememberSmsHandoff(smsHandoff.body);
+      const { result } = await SMS.sendSMSAsync(smsHandoff.recipients, smsHandoff.body);
+      if (localSmoke) {
+        setSmsFeedback('Local draft returned from Messages. Cancel the draft without adding a recipient.');
+      } else {
+        setSmsOpened(result !== 'cancelled');
+      }
     } catch {
-      setSmsFeedback('Could not open Messages. Copy the message to send it manually.');
+      setSmsFeedback(localSmoke ? 'This device could not open a recipient-free draft.'
+        : 'Could not open Messages. Copy the message to send it manually.');
     } finally {
       openingMessages.current = false;
     }
@@ -299,7 +312,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
   const copySms = async () => {
     if (!smsHandoff) return;
     try {
-      await rememberSmsHandoff(smsHandoff.body);
+      if (!localSmoke) await rememberSmsHandoff(smsHandoff.body);
       const copied = await setStringAsync(smsHandoff.body);
       setSmsFeedback(copied ? 'Message copied.' : 'Could not copy the message.');
     } catch {
@@ -417,7 +430,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       ? currentLocation.latitude.toFixed(5) + ', ' + currentLocation.longitude.toFixed(5) + ' · ±' + Math.round(currentLocation.accuracy) + ' m'
       : 'Location included in the message';
     return (
-      <SmsDraftPanel bottom={home.bottom} recipient={smsHandoff.receiver} title={details || reportTitle}
+      <SmsDraftPanel bottom={home.bottom} recipient={smsHandoff.recipients[0]} localSmoke={localSmoke} title={details || reportTitle}
         location={location} message={smsHandoff.body} waiting={smsOpened} feedback={smsFeedback}
         onBack={smsOpened ? () => setSmsOpened(false) : closeSmsHandoff}
         onOpen={openMessages} onCopy={copySms} onDone={home.onBack} />
@@ -435,18 +448,19 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
             <Text style={smsStyles.title}>{reportTitle}</Text>
             <Text style={smsStyles.body}>
               {received ? 'Bachao received your SMS report.' :
-                'Open Messages, then tap Send there to submit your report.'}
+                localSmoke ? 'Open Messages, inspect the draft, then cancel it without adding a recipient.'
+                  : 'Open Messages, then tap Send there to submit your report.'}
             </Text>
           </View>
           {!received && <Card>
             <View style={smsStyles.packet}>
               <Text style={smsStyles.body}>Recipient</Text>
-              <Text selectable style={smsStyles.value}>{smsHandoff.receiver}</Text>
+              <Text selectable style={smsStyles.value}>{smsHandoff.recipients[0] || 'No recipient (local test)'}</Text>
               <Text style={smsStyles.body}>Emergency message</Text>
               <Text selectable style={smsStyles.message}>{smsHandoff.body}</Text>
             </View>
           </Card>}
-          <SmsReceiptPanel key={smsHandoff.body} packet={smsHandoff.body} online={!!canReachInternet} onReceiptChange={setReceivedPacket} />
+          {!localSmoke && <SmsReceiptPanel key={smsHandoff.body} packet={smsHandoff.body} online={!!canReachInternet} onReceiptChange={setReceivedPacket} />}
           {!received && !!smsFeedback && (
             <Text accessibilityRole="alert" style={smsStyles.body}>{smsFeedback}</Text>
           )}
@@ -513,8 +527,8 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       : near?.guardians_nearby === 0 ? 'None within ' + near.radius_km + ' km' : 'Reply estimate unavailable';
     const delivery = preferOnline
       ? { caption: 'Guardians', value: guardianValue, detail: guardianDetail }
-      : { caption: 'Sending by', value: 'SMS', detail: smsReceiver ? 'You tap Send' : 'SMS reporting unavailable' };
-    const hold = preferOnline || !!smsReceiver;
+      : { caption: 'Sending by', value: 'SMS', detail: smsRecipients ? (localSmoke ? 'Local draft' : 'You tap Send') : 'SMS reporting unavailable' };
+    const hold = preferOnline || !!smsRecipients;
     return (
       <ReviewAndSendPanel bottom={home.bottom} title={details || reportTitle}
         category={homeCategory.key} image={homeReport?.problem?.image ?? homeCategory.image}
@@ -537,9 +551,9 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
           <HomeIcon name="warning" size={20} color="#fff" />
           <Text style={styles.disabledLabel}>{sending ? 'Submitting SOS…' : preferOnline ? 'Hold to send SOS' : 'Hold to prepare SMS'}</Text>
         </View>)}
-        {failure && preferOnline && !!smsReceiver && <Button label="Prepare SMS" onPress={sendViaSms} disabled={!readyToSend} fullWidth />}
+        {failure && preferOnline && !!smsRecipients && <Button label="Prepare SMS" onPress={sendViaSms} disabled={!readyToSend} fullWidth />}
         {locationUnavailable && <Button label="Try location again" onPress={handleRefreshLocation} variant="secondary" fullWidth />}
-        {(locationUnavailable || (!smsReceiver && showSmsOption)) && (
+        {!localSmoke && (locationUnavailable || (!smsRecipients && showSmsOption)) && (
           <Button label={'Call ' + emergencyNumber} onPress={callEmergency} variant="secondary" fullWidth />
         )}
       </ReviewAndSendPanel>
@@ -623,7 +637,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
             {onlineControl}
           </>
         )}
-        {showSmsOption && (smsReceiver ? (
+        {showSmsOption && (smsRecipients ? (
           <>
             {!failure && <Text style={smsStyles.body}>Delivery: send from Messages</Text>}
             <Button
@@ -637,7 +651,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
         ) : (
           <Text accessibilityRole="alert" style={smsStyles.body}>SMS reporting is unavailable.</Text>
         ))}
-        {(locationUnavailable || (showSmsOption && !smsReceiver)) && (
+        {!localSmoke && (locationUnavailable || (showSmsOption && !smsRecipients)) && (
           <Button
             label={'Call ' + emergencyNumber}
             variant="secondary"

@@ -595,7 +595,7 @@ const styles = StyleSheet.create({
     borderRadius: wp('3%'),
     paddingHorizontal: wp('3%'),
     paddingVertical: hp('1%'),
-    backdropFilter: 'blur(10px)',
+    ...Platform.select({ web: { backdropFilter: 'blur(10px)' } }),
   },
   headerLeft: {
     flexDirection: 'row',

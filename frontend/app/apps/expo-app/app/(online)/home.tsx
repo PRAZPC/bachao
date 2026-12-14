@@ -14,7 +14,7 @@ import { HomeTabPane } from '../../components/home/HomeTabPane';
 import { ProfileTab } from '../../components/profile/ProfileTab';
 import { HomeMap } from '../../components/home/HomeMap';
 import { HomeActivity } from '../../components/home/HomeActivity';
-import { ServiceDirectory } from '../../components/services/ServiceDirectory';
+import { ServiceDirectory } from '../../components/services/ServiceDirectoryPanel';
 import { reportCategoryForService } from '../../components/services/serviceDirectory';
 import { useServiceLocation } from '../../components/services/useServiceLocation';
 import { SOSReview } from '../../components/reporting/SOSReview';

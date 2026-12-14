@@ -5,7 +5,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HomeMap } from '../../components/home/HomeMap';
 import { HomeNavigation } from '../../components/home/HomeControls';
-import { ServiceDirectory } from '../../components/services/ServiceDirectory';
+import { ServiceDirectory } from '../../components/services/ServiceDirectoryPanel';
 import { reportCategoryForService } from '../../components/services/serviceDirectory';
 import { useServiceLocation } from '../../components/services/useServiceLocation';
 

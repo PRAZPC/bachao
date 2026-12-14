@@ -17,7 +17,7 @@ export function TrackingPanel({
   step: Exclude<ReporterStep, 'resolved' | 'cancelled'>;
   connection: SOSConnection; reference: string; category: string; art?: ImageSourcePropType;
   responder?: Responder; eta?: number; estimateDetail?: string; detail?: string;
-  emergencyNumber: string; onCall: () => void; onSafe: () => void; onBack: () => void;
+  emergencyNumber: string; onCall?: () => void; onSafe: () => void; onBack: () => void;
 }) {
   const headline = step === 'arrived' ? 'Your responder has arrived.' :
     step === 'on_the_way' ? 'Your responder is on the way.' : 'Your responder accepted.';
@@ -76,10 +76,10 @@ export function TrackingPanel({
         </>
       )}
       <View style={styles.actions}>
-        <Pressable accessibilityRole="button" style={[styles.action, styles.primary]} onPress={onCall}>
+        {onCall && <Pressable accessibilityRole="button" style={[styles.action, styles.primary]} onPress={onCall}>
           <HomeIcon name="call" color="#fff" />
           <Text style={[styles.actionText, styles.primaryText]}>{'Call ' + emergencyNumber}</Text>
-        </Pressable>
+        </Pressable>}
 
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="I am safe now" style={styles.safe} onPress={onSafe}>

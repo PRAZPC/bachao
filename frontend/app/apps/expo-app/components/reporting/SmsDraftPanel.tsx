@@ -4,9 +4,9 @@ import Svg, { Path } from 'react-native-svg';
 import { ReportSheet } from './ReportSheet';
 
 export function SmsDraftPanel({
-  bottom, recipient, title, message, location, waiting, feedback, onBack, onOpen, onCopy, onDone,
+  bottom, recipient, localSmoke, title, message, location, waiting, feedback, onBack, onOpen, onCopy, onDone,
 }: {
-  bottom: number; recipient: string; title: string; message: string; location: string;
+  bottom: number; recipient?: string; localSmoke: boolean; title: string; message: string; location: string;
   waiting: boolean; feedback: string; onBack: () => void;
   onOpen: () => void; onCopy: () => void; onDone: () => void;
 }) {
@@ -21,8 +21,8 @@ export function SmsDraftPanel({
         ) : (
           <View style={styles.gateway}>
             <View style={styles.gatewayArt} />
-            <Text accessibilityRole="header" style={styles.gatewayName}>Bachau Gateway</Text>
-            <Text style={styles.caption}>{recipient} · Not sent yet</Text>
+            <Text accessibilityRole="header" style={styles.gatewayName}>{localSmoke ? 'Local SMS draft' : 'Bachau Gateway'}</Text>
+            <Text style={styles.caption}>{localSmoke ? 'No recipient' : recipient + ' · Not sent yet'}</Text>
           </View>
         )}
         <View style={styles.bubble}>
@@ -33,7 +33,7 @@ export function SmsDraftPanel({
             <Path d="M0 0L16 16Q5 16 0 11Z" fill="#34C759" />
           </Svg>
         </View>
-        <Text style={styles.status}>{waiting ? 'Delivery is confirmed when the gateway matches your text.' : 'Tap Send in Messages'}</Text>
+        <Text style={styles.status}>{waiting ? 'Delivery is confirmed when the gateway matches your text.' : localSmoke ? 'Inspect the draft, then cancel it.' : 'Tap Send in Messages'}</Text>
         {!!feedback && <Text accessibilityRole="alert" style={styles.feedback}>{feedback}</Text>}
         <Pressable accessibilityRole="button" onPress={waiting ? onDone : onOpen} style={styles.action}>
           <Text style={styles.actionLabel}>{waiting ? 'I sent it' : 'Open Messages'}</Text>
