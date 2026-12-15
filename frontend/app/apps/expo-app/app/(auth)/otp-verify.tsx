@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Animated, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View,
+  Animated, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -31,6 +31,7 @@ export default function OTPVerificationScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [rejected, setRejected] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
   const verifying = useRef(false);
   const inputRefs = useRef<(TextInput | null)[]>([]);
   const shake = useRef(new Animated.Value(0)).current;
@@ -42,8 +43,10 @@ export default function OTPVerificationScreen() {
   }, [active, phoneNumber, reduced]);
 
   useEffect(() => {
-    if (rejected && !loading) inputRefs.current[0]?.focus();
-  }, [loading, rejected]);
+    if (!active || !rejected || loading) return;
+    const frame = requestAnimationFrame(() => inputRefs.current[0]?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [active, loading, rejected, retryKey]);
 
   const pin = digits.join('');
   const complete = /^\d{6}$/.test(pin);
@@ -79,6 +82,7 @@ export default function OTPVerificationScreen() {
     }
 
     verifying.current = true;
+    Keyboard.dismiss();
     setLoading(true);
     setError('');
     setRejected(false);
@@ -101,6 +105,7 @@ export default function OTPVerificationScreen() {
       const status = (cause as { statusCode?: number })?.statusCode;
       if (status === 400) {
         setDigits(emptyCode());
+        setRetryKey(key => key + 1);
         setRejected(true);
         setError("That code doesn't match. Try again or edit your number.");
         if (!reduced) {
@@ -131,16 +136,21 @@ export default function OTPVerificationScreen() {
               <Text accessibilityRole="header" style={styles.title}>Enter the code</Text>
             </AuthReveal>
             <AuthReveal active={active} reduced={reduced} delay={550} style={styles.subtitle}>
-              <Text style={styles.subtitleText}>
-                {phoneNumber ? `Sent to +977 ${phoneNumber}.  ` : 'Go back and enter your phone number.  '}
-                <Text accessibilityRole="button" onPress={editNumber} style={styles.edit}>Edit number</Text>
-              </Text>
+              <View style={styles.subtitleRow}>
+                <Text style={styles.subtitleText}>
+                  {phoneNumber ? `Sent to +977 ${phoneNumber}.` : 'Go back and enter your phone number.'}
+                </Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Edit number" disabled={loading}
+                  hitSlop={8} onPress={editNumber}>
+                  <Text style={[styles.subtitleText, styles.edit]}>Edit number</Text>
+                </Pressable>
+              </View>
             </AuthReveal>
             <AuthReveal active={active} reduced={reduced} delay={650} style={styles.digits}>
               <Animated.View style={{
                 transform: [{ translateX: shake.interpolate({ inputRange: [0, 0.25, 0.75, 1], outputRange: [0, -8, 8, 0] }) }],
               }}>
-                <VerificationDigits
+                <VerificationDigits key={retryKey}
                   values={digits} onChange={update} inputs={inputRefs}
                   editable={!loading} rejected={rejected}
                 />
@@ -170,6 +180,7 @@ const styles = StyleSheet.create({
     lineHeight: 35.7, letterSpacing: -1.19,
   },
   subtitle: { marginTop: 8 },
+  subtitleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
   subtitleText: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 14, lineHeight: 23 },
   edit: { color: authColors.red, fontFamily: authFonts.bold },
   digits: { marginTop: 22 },
