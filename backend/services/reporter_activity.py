@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func
+from sqlalchemy import case, func, literal, select, union_all
 from sqlalchemy.orm import Session
 
 from model.database_models import Guardian, GuardianResponse, Incident
@@ -120,41 +120,51 @@ def reporter_activity(db: Session, user_id: int, limit: int, now: datetime | Non
 
 
 def reporter_alerts(db: Session, user_id: int, limit: int) -> list[dict]:
-    reports = (
-        _reports(db, user_id)
-        .order_by(func.coalesce(Incident.updated_at, Incident.created_at).desc(), Incident.id.desc())
-        .limit(limit)
-        .all()
-    )
-    if not reports:
-        return []
+    reports = _reports(db, user_id).with_entities(
+        Incident.id, Incident.external_id, Incident.type, Incident.status,
+        Incident.created_at, Incident.resolved_at,
+    ).cte("reporter_reports")
 
-    events = (
-        db.query(GuardianResponse.incident_id, GuardianResponse.response_type, func.min(GuardianResponse.response_time))
-        .filter(
-            GuardianResponse.incident_id.in_([report.id for report in reports]),
+    received = select(
+        reports.c.id.label("report_id"), literal("received").label("kind"),
+        reports.c.created_at.label("occurred_at"), literal(0).label("sequence"),
+    ).where(reports.c.created_at.is_not(None))
+
+    responses = (
+        select(
+            GuardianResponse.incident_id, func.lower(GuardianResponse.response_type),
+            func.min(GuardianResponse.response_time),
+            case((GuardianResponse.response_type == "ARRIVED", 2), else_=1),
+        )
+        .join(reports, reports.c.id == GuardianResponse.incident_id)
+        .where(
             GuardianResponse.response_type.in_(("ACCEPTED", "ARRIVED")),
+            GuardianResponse.response_time.is_not(None),
         )
         .group_by(GuardianResponse.incident_id, GuardianResponse.response_type)
-        .all()
     )
-    by_report = {report.id: [("received", report.created_at)] for report in reports}
-    for report_id, kind, timestamp in events:
-        if timestamp is not None:
-            by_report[report_id].append((kind.lower(), timestamp))
-    for report in reports:
-        if report.resolved_at:
-            by_report[report.id].append(("closed", report.resolved_at))
-    alerts = [
+
+    closed = select(
+        reports.c.id, literal("closed"), reports.c.resolved_at, literal(3),
+    ).where(reports.c.resolved_at.is_not(None))
+
+    events = union_all(received, responses, closed).subquery()
+    # An arrival can be newer than the incident's last update, so apply the
+    # limit only after all lifecycle events have been ordered.
+    alerts = db.execute(
+        select(reports.c.external_id, reports.c.type, reports.c.status, events.c.kind, events.c.occurred_at)
+        .join(events, events.c.report_id == reports.c.id)
+        .order_by(events.c.occurred_at.desc(), reports.c.external_id.desc(), events.c.sequence.desc())
+        .limit(limit)
+    )
+    return [
         {
-            "id": report.external_id + ":" + kind,
-            "reference": report.external_id,
-            "type": report.type.value,
-            "status": report.status.value,
+            "id": reference + ":" + kind,
+            "reference": reference,
+            "type": incident_type.value,
+            "status": status.value,
             "kind": kind,
             "occurred_at": _utc(timestamp).isoformat(),
         }
-        for report in reports
-        for kind, timestamp in by_report[report.id]
+        for reference, incident_type, status, kind, timestamp in alerts
     ]
-    return sorted(alerts, key=lambda alert: (alert["occurred_at"], alert["id"]), reverse=True)[:limit]
