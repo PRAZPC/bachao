@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Alert, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -19,6 +19,7 @@ import { reportCategoryForService } from '../../components/services/serviceDirec
 import { useServiceLocation } from '../../components/services/useServiceLocation';
 import { SOSReview } from '../../components/reporting/SOSReview';
 import { useHomeTileEntrance } from '../../components/home/useHomeTileEntrance';
+import { useReportViewport } from '../../components/home/useReportViewport';
 import { type HomeCategory, type HomeProblem } from '../data/homeEmergencies';
 import { EMERGENCY_TYPES } from '../data/emergencyData';
 import { getIncidentType } from '../utils/smsEncoder';
@@ -69,7 +70,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const servicesDemo = __DEV__ && tab === 'services-demo';
-  const { height } = useWindowDimensions();
+  const { height, keyboardShown, onLayout } = useReportViewport();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const tileEntrance = useHomeTileEntrance(reduced);
@@ -77,6 +78,7 @@ export default function HomeScreen() {
   const { where, refreshing, load } = useHomeLocation();
   const [manualOffline, setManualOffline] = useState(false);
   const [state, setState] = useState<EmergencySheetState>(idle);
+  const [categoryQuery, setCategoryQuery] = useState('');
   const [collapsed, setCollapsed] = useState(false);
   const [recenter, setRecenter] = useState(0);
   const profileDemo = __DEV__ && tab === 'profile-demo';
@@ -124,7 +126,10 @@ export default function HomeScreen() {
       emergencyNumber: emergency?.emergencyNumber ?? '112',
     }, fromActivity);
   }
-  const closeReview = useCallback(() => setReview(null), []);
+  const closeReview = useCallback(() => {
+    setReview(null);
+    setState(current => current.kind === 'category' ? current : idle);
+  }, []);
   const changeReview = useCallback(() => {
     setReview(null);
     setState(current => current.kind === 'category' ? current : { kind: 'search' });
@@ -156,8 +161,10 @@ export default function HomeScreen() {
   const offline = manualOffline || !canReachInternet;
   const top = Math.max(58, insets.top + 12);
   const navBottom = Math.max(22, insets.bottom + 8);
-  const sheetBottom = navBottom + 74;
-  const sheetHeight = Math.min(emergencySheetHeight(state), Math.max(150, height - sheetBottom - top - 50));
+  const editingHome = keyboardShown && activeTab === 'home' && !tracking;
+  const sheetBottom = editingHome ? 10 : navBottom + 74;
+  const availableHeight = height - sheetBottom - top - (editingHome ? 76 : 50);
+  const sheetHeight = Math.min(emergencySheetHeight(state), Math.max(0, availableHeight));
   const latitude = where?.latitude;
   const longitude = where?.longitude;
   const mapState = useMemo(() => ({
@@ -205,12 +212,13 @@ export default function HomeScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    <View style={styles.screen} onLayout={onLayout}>
       <StatusBar style="dark" />
       <HomeMap state={mapState} />
       <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
         <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
-          reduced={reduced} canAlert={guardian || organization} onAlerts={showAlerts} showRecenter={!!review || state.kind !== 'search'}
+          reduced={reduced} canAlert={guardian || organization} onAlerts={showAlerts}
+          showMapButtons={!editingHome} showRecenter={!!review || state.kind !== 'search'}
           onRecenter={() => { setRecenter(value => value + 1); void load(canReachInternet); }} />
         {!tracking && (review ? (
           <SOSReview
@@ -220,7 +228,12 @@ export default function HomeScreen() {
           />
         ) : (
           <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
-            reduced={reduced} tileEntrance={tileEntrance} onCollapse={setCollapsed} onState={setState} onReport={report}>
+            reduced={reduced} tileEntrance={tileEntrance} categoryQuery={categoryQuery}
+            onCategoryQuery={setCategoryQuery} onCollapse={setCollapsed}
+            onState={next => {
+              if (next.kind === 'category') setCategoryQuery('');
+              setState(next);
+            }} onReport={report}>
             <ActiveReporterSos online={canReachInternet && activeTab === 'home'} onResume={resumeTracking} />
             <RecoveredSmsReceipt online={canReachInternet && activeTab === 'home'} />
           </EmergencySheet>
@@ -235,6 +248,7 @@ export default function HomeScreen() {
           reduced={reduced} animateEntrance={false} location={directory.location} locating={directory.locating} demo={servicesDemo}
           onReport={kind => {
             showTab('home');
+            setState(idle);
             report(reportCategoryForService(kind));
           }} />
       </HomeTabPane>}
@@ -246,7 +260,7 @@ export default function HomeScreen() {
       </HomeTabPane>}
       {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
         onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
-        <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
+        !editingHome && <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
     </View>
   );
 }
