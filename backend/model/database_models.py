@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, Text, ForeignKey, Enum as SQLEnum
+from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, Text, ForeignKey, Enum as SQLEnum, Index, text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from core.database import Base
@@ -336,3 +336,30 @@ class VolunteerEvent(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     application = relationship("VolunteerApplication", back_populates="events")
+
+
+class ReplayExecution(Base):
+    """Durable attempt metadata; retained when disposable synthetic fixtures are cleaned."""
+    __tablename__ = "replay_executions"
+    __table_args__ = (Index("uq_replay_active_incident", "incident_id", unique=True, sqlite_where=text("status = 'running'")),)
+    id = Column(String(36), primary_key=True)
+    incident_id = Column(Integer, nullable=True, index=True)
+    guardian_id = Column(Integer, nullable=True, index=True)
+    status = Column(String(20), nullable=False, default="running")
+    current_state = Column(String(20), nullable=False, default="UNASSIGNED")
+    started_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+    retry_count = Column(Integer, nullable=False, default=0)
+    previous_execution_id = Column(String(36), nullable=True)
+    cleanup_status = Column(String(20), nullable=False, default="retained")
+    failure = Column(Text, nullable=True)
+
+
+class ReplayEvent(Base):
+    __tablename__ = "replay_events"
+    id = Column(Integer, primary_key=True)
+    execution_id = Column(String(36), ForeignKey("replay_executions.id"), nullable=False, index=True)
+    event = Column(String(30), nullable=False)
+    result = Column(String(20), nullable=False)
+    occurred_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+    details = Column(Text, nullable=True)

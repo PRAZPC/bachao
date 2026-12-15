@@ -13,6 +13,55 @@ import os
 
 router = APIRouter(dependencies=[Depends(require_staff)])
 
+
+@router.get("/backend-dashboard/replay")
+async def replay_overview(db: Session = Depends(get_db)):
+    from services.incident_replay import fixtures
+    from model.database_models import ReplayExecution, ReplayEvent
+    try:
+        incidents, guardians = fixtures(db)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    history = []
+    for x in db.query(ReplayExecution).order_by(ReplayExecution.started_at.desc()).limit(100).all():
+        history.append({"id": x.id, "incident_id": x.incident_id, "guardian_id": x.guardian_id, "status": x.status, "state": x.current_state, "started_at": x.started_at.isoformat(), "completed_at": x.completed_at.isoformat() if x.completed_at else None, "retry_count": x.retry_count, "previous_execution_id": x.previous_execution_id, "cleanup_status": x.cleanup_status, "failure": x.failure, "events": [{"event": e.event, "result": e.result, "at": e.occurred_at.isoformat(), "details": e.details} for e in db.query(ReplayEvent).filter_by(execution_id=x.id).order_by(ReplayEvent.id).all()]})
+    return {"environment": "isolated SQLite replay" if os.getenv("BACHAO_REPLAY_ENABLED", "").lower() == "true" else "disabled", "incidents": [{"id": i.id, "reference": i.external_id, "status": i.status.value, "created_at": i.created_at.isoformat() if i.created_at else None} for i in incidents], "guardians": [{"id": g.id, "name": g.user.name} for g in guardians], "history": history}
+
+
+@router.get("/backend-dashboard/incident-replay", response_class=HTMLResponse)
+async def incident_replay_page(request: Request):
+    return templates.TemplateResponse(request, "incident_replay.html", {})
+
+
+@router.post("/backend-dashboard/replay/create")
+async def replay_create(db: Session = Depends(get_db)):
+    from services.incident_replay import create_fixtures
+    try: incident, guardian = create_fixtures(db)
+    except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc))
+    return {"incident_id": incident.id, "guardian_id": guardian.id, "reference": incident.external_id, "synthetic": True}
+
+
+@router.post("/backend-dashboard/replay/{incident_id}/run/{guardian_id}")
+async def replay_run(incident_id: int, guardian_id: int, db: Session = Depends(get_db)):
+    from services.incident_replay import replay, require_isolated_database
+    from model.database_models import Incident, Guardian
+    try: require_isolated_database(db)
+    except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc))
+    incident = db.query(Incident).filter(Incident.id == incident_id, Incident.source == "SIMULATION").first()
+    guardian = db.query(Guardian).filter(Guardian.id == guardian_id).first()
+    if incident is None or guardian is None: raise HTTPException(status_code=404, detail="Synthetic fixture not found")
+    return replay(db, incident, guardian)
+
+
+@router.delete("/backend-dashboard/replay")
+async def replay_cleanup(db: Session = Depends(get_db)):
+    from services.incident_replay import cleanup
+    try: result = cleanup(db)
+    except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc))
+    if not result.get("cleaned"):
+        raise HTTPException(status_code=500, detail=result.get("detail", "Cleanup failed"))
+    return result
+
 # Setup templates
 templates = Jinja2Templates(directory=Path(__file__).resolve().parents[1] / "template")
 

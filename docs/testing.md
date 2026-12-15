@@ -53,7 +53,7 @@ The Alerts feed tests use their own in-memory SQLite database with synthetic rep
 
 Use a fresh temporary SQLite database. Set `DATABASE_URL` before importing the backend, initialize the database with `core.init_db.init_database()`, and use the SQLAlchemy models for synthetic fixtures. Set the test's working directory to the temporary folder before importing routes so uploads stay there. Use the backend virtual environment and put the repository's `backend` and `packages` directories on the Python import path.
 
-FastAPI's test client requires `httpx`, which isn't in the backend requirements. Direct calls to route and service functions are available without it. WebSocket publishing can log event loop noise outside a running server.
+FastAPI's test client requires `httpx`, which is kept out of the production backend requirements. Install the pinned test extra with `backend/venv/bin/pip install -r backend/requirements-test.txt` before running endpoint integration tests. WebSocket publishing can log event loop noise outside a running server.
 
 ### SMS decoder
 
