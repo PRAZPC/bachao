@@ -55,6 +55,21 @@ export function photoForPlace(name: string) {
   return Object.prototype.hasOwnProperty.call(placePhotos, key) ? placePhotos[key] : undefined;
 }
 
+const featuredPlaceholderNames: Record<ServiceKind, string> = {
+  Hospitals: 'kathmandu model hospital',
+  Police: 'thamel police post',
+  Pharmacy: 'himal pharmacy',
+  Fire: 'kathmandu fire station',
+};
+
+export function featuredPhotoForPlace(name: string, category: ServiceKind) {
+  const photo = photoForPlace(name);
+  return {
+    source: photo ?? placePhotos[featuredPlaceholderNames[category]],
+    isPlaceholder: photo === undefined,
+  };
+}
+
 export type ServiceLocation = { latitude: number; longitude: number };
 
 export type DirectoryPlace = {

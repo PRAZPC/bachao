@@ -7,7 +7,7 @@ import { HomeIcon } from '../home/HomeIcon';
 import Svg, { Defs, Rect, LinearGradient, Stop } from 'react-native-svg';
 import { demoServicePlaces } from './demoServicePlaces';
 import {
-  callNow, firstAid, helplines, nearbyPlaces, photoForPlace, placeDetail, serviceArt, serviceFilters,
+  callNow, featuredPhotoForPlace, firstAid, helplines, nearbyPlaces, photoForPlace, placeDetail, serviceArt, serviceFilters,
   type ServiceFilter, type ServiceKind, type ServiceLocation,
 } from './serviceDirectory';
 
@@ -178,10 +178,15 @@ function Panel({ title, detail, order, reduced, children }: {
 }
 
 function PlaceImage({ place, featured = false }: { place: { name: string; category: ServiceKind }; featured?: boolean }) {
-  const photo = photoForPlace(place.name);
+  const featuredPhoto = featured ? featuredPhotoForPlace(place.name, place.category) : null;
+  const photo = featuredPhoto ? featuredPhoto.source : photoForPlace(place.name);
   return <View style={featured ? styles.featurePhoto : styles.thumbnail}>
     <Image source={photo ?? serviceArt[place.category]} resizeMode={photo ? 'cover' : 'contain'} fadeDuration={0}
       style={photo ? styles.fullImage : styles.illustration} />
+    {featuredPhoto?.isPlaceholder && (
+      <Text accessibilityLabel="Illustrative photo. This is not a photo of this location."
+        style={styles.placeholderPhotoLabel}>Illustrative photo</Text>
+    )}
   </View>;
 }
 
@@ -218,6 +223,9 @@ const styles = StyleSheet.create({
   filterLabelActive: { color: '#A8301A' },
   feature: { marginBottom: 4 },
   featurePhoto: { height: 132, borderRadius: 22, overflow: 'hidden', backgroundColor: authColors.soft, alignItems: 'center', justifyContent: 'center' },
+  placeholderPhotoLabel: { position: 'absolute', left: 8, bottom: 8, maxWidth: '90%', borderRadius: 12,
+    paddingHorizontal: 8, paddingVertical: 4, backgroundColor: authColors.ink, color: '#fff',
+    fontFamily: authFonts.semibold, fontSize: 12 },
   thumbnail: { width: 54, height: 54, borderRadius: 14, overflow: 'hidden', backgroundColor: authColors.soft, alignItems: 'center', justifyContent: 'center' },
   illustration: { height: '82%', width: '76%' },
   featureCopy: { paddingTop: 12, paddingHorizontal: 2, paddingBottom: 4 },
