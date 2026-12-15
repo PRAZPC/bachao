@@ -426,8 +426,12 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
   };
 
   if (smsHandoff && home) {
+    const accuracy = sosLocation && sosLocation.kind !== 'unavailable' ? sosLocation.accuracyM : null;
     const location = currentLocation
-      ? currentLocation.latitude.toFixed(5) + ', ' + currentLocation.longitude.toFixed(5) + ' · ±' + Math.round(currentLocation.accuracy) + ' m'
+      ? [
+          currentLocation.latitude.toFixed(5) + ', ' + currentLocation.longitude.toFixed(5),
+          accuracy === null ? 'Accuracy unavailable' : '±' + Math.round(accuracy) + ' m',
+        ].join(' · ')
       : 'Location included in the message';
     return (
       <SmsDraftPanel bottom={home.bottom} recipient={smsHandoff.recipients[0]} localSmoke={localSmoke} title={details || reportTitle}
