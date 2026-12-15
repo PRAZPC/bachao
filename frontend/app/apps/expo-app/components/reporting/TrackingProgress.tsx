@@ -8,6 +8,7 @@ import type { ReporterStep } from '../../app/services/reporterLive';
 
 const steps = ['Sent', 'Accepted', 'On the way', 'Arrived'] as const;
 const progress = { sent: 0, accepted: 1, on_the_way: 2, arrived: 3 };
+const sweepEase = Easing.bezier(0.22, 1, 0.36, 1);
 
 export function TrackingProgress({ step }: { step: Exclude<ReporterStep, 'resolved' | 'cancelled'> }) {
   const position = progress[step];
@@ -19,8 +20,8 @@ export function TrackingProgress({ step }: { step: Exclude<ReporterStep, 'resolv
     if (reduced || arrived) return;
     sweep.setValue(0);
     const animation = Animated.loop(Animated.timing(sweep, {
-      toValue: 1, duration: 1900, easing: Easing.out(Easing.quad), useNativeDriver: true, isInteraction: false,
-    }), { iterations: 2 });
+      toValue: 1, duration: 1900, easing: sweepEase, useNativeDriver: true, isInteraction: false,
+    }));
     animation.start();
     return () => animation.stop();
   }, [sweep, reduced, arrived, position]);
@@ -36,8 +37,8 @@ export function TrackingProgress({ step }: { step: Exclude<ReporterStep, 'resolv
               active && !arrived && styles.current]}>
               {active && !arrived && !reduced && <Animated.View pointerEvents="none"
                 style={[styles.sweep, {
-                  transform: [{ scaleX: sweep.interpolate({ inputRange: [0, 1], outputRange: [0.06, 1] }) }],
-                  opacity: sweep.interpolate({ inputRange: [0, 0.65, 1], outputRange: [0.9, 1, 0] }),
+                  transform: [{ scaleX: sweep.interpolate({ inputRange: [0, 0.65, 1], outputRange: [0.06, 1, 1] }) }],
+                  opacity: sweep.interpolate({ inputRange: [0, 0.65, 1], outputRange: [1, 1, 0] }),
                 }]}>
                 <Svg width="100%" height="100%">
                   <Defs><LinearGradient id="tracking-progress" x2="100%" y2="0%">
@@ -57,11 +58,11 @@ export function TrackingProgress({ step }: { step: Exclude<ReporterStep, 'resolv
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 6, marginTop: 4, marginBottom: 12 },
+  row: { flexDirection: 'row', gap: 6, marginTop: 4, marginBottom: 14 },
   step: { flex: 1, minWidth: 0 },
   bar: { height: 8, borderRadius: 8, overflow: 'hidden', backgroundColor: 'rgba(17,17,19,0.09)' },
   completed: { backgroundColor: authColors.red },
-  current: { backgroundColor: '#F1AA98' },
+  current: { backgroundColor: 'rgba(216,56,30,0.18)' },
   sweep: { ...StyleSheet.absoluteFillObject, transformOrigin: 'left center' },
   stepText: { marginTop: 6, fontFamily: authFonts.semibold, fontSize: 11, lineHeight: 13.2, color: authColors.muted },
   activeStep: { color: authColors.red },

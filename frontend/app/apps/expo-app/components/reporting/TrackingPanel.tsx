@@ -19,11 +19,13 @@ export function TrackingPanel({
   responder?: Responder; eta?: number; estimateDetail?: string; detail?: string;
   emergencyNumber: string; onCall?: () => void; onSafe: () => void; onBack: () => void;
 }) {
+  const interrupted = connection !== 'connected';
   const headline = step === 'arrived' ? 'Your responder has arrived.' :
-    step === 'on_the_way' ? 'Your responder is on the way.' : 'Your responder accepted.';
+    step === 'on_the_way' ? (interrupted ? 'Your responder is still on the way.' : 'Your responder is on the way.') :
+      'Your responder is coming.';
   return (
     <TrackingDrawer bottom={bottom} reduced={reduced} onHeightChange={onHeightChange} onGripLongPress={onBack}>
-      {connection !== 'connected' && (
+      {interrupted && (
         <View style={styles.notice} accessibilityRole="alert">
           <HomeIcon name="signal" color="#6B4700" />
           <Text style={styles.noticeText}>{connection === 'retrying' ?
@@ -45,7 +47,7 @@ export function TrackingPanel({
         </View>
       ) : (
         <>
-          {step === 'on_the_way' && eta !== undefined && connection === 'connected' ? (
+          {step === 'on_the_way' && eta !== undefined && !interrupted ? (
             <View style={styles.heading}>
               <Text style={styles.muted}>Responder arriving in about</Text>
               <Text accessibilityRole="header" style={styles.eta}>{eta}<Text style={styles.etaUnit}> min</Text></Text>
@@ -70,7 +72,7 @@ export function TrackingPanel({
                   <Text style={styles.muted}>{responder.role || 'Guardian'}</Text>
                 </View>
               </View>
-              {!!estimateDetail && connection === 'connected' && <Text style={styles.explanation}>{estimateDetail}</Text>}
+              {!!estimateDetail && !interrupted && <Text style={styles.explanation}>{estimateDetail}</Text>}
             </View>
           )}
         </>
@@ -83,7 +85,6 @@ export function TrackingPanel({
 
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="I am safe now" style={styles.safe} onPress={onSafe}>
-        <View style={styles.safeDot} />
         <Text style={styles.safeText}>I’m safe now</Text>
       </Pressable>
     </TrackingDrawer>
@@ -92,7 +93,7 @@ export function TrackingPanel({
 
 const styles = StyleSheet.create({
   notice: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12,
-    backgroundColor: '#FDF1D8', borderRadius: 16, marginBottom: 10 },
+    backgroundColor: '#FDF1D8', borderRadius: 14, marginBottom: 10 },
   noticeText: { flex: 1, fontFamily: authFonts.semibold, fontSize: 12.5, color: '#6B4700' },
   card: { padding: 12, borderWidth: 1, borderColor: authColors.line, borderRadius: 20,
     backgroundColor: 'rgba(255,255,255,0.8)', marginBottom: 10 },
@@ -121,7 +122,6 @@ const styles = StyleSheet.create({
   actionText: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 14.5 },
   primaryText: { color: '#fff' },
   safe: { minHeight: 48, borderRadius: 24, backgroundColor: 'rgba(17,17,19,0.06)',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, marginTop: 6 },
-  safeDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#3DB58C' },
-  safeText: { color: authColors.ink, fontFamily: authFonts.bold, fontSize: 14 },
+    justifyContent: 'center', alignItems: 'center', marginTop: 10 },
+  safeText: { color: authColors.ink, fontFamily: authFonts.bold, fontSize: 14.5 },
 });
