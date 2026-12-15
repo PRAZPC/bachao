@@ -116,6 +116,9 @@ class IncidentReplayTests(unittest.TestCase):
         paths = [("GET", "/api/backend-dashboard/incident-replay", 200), ("GET", "/api/backend-dashboard/replay", 200),
             ("POST", "/api/backend-dashboard/replay/create", 200), ("POST", "/api/backend-dashboard/replay/999/run/999", 404),
             ("DELETE", "/api/backend-dashboard/replay", 200)]
+        for method, path, _ in paths:
+            response = client.request(method, path, headers={"Accept": "application/json"})
+            self.assertEqual(response.status_code, 401, (method, path, response.text))
         for role, staff in ((UserRole.ADMIN, True), (UserRole.DISPATCHER, True), (UserRole.USER, False), (UserRole.GUARDIAN, False)):
             user = User(phone_number=f"98{len(role.value):08d}", email=f"{role.value}@example.test", name="Role test", age=30, role=role)
             self.db.add(user); self.db.commit(); self.db.refresh(user)
@@ -128,6 +131,12 @@ class IncidentReplayTests(unittest.TestCase):
             client.cookies.clear()
         self.assertEqual(client.get(paths[0][1], headers={"Accept": "text/html"}).status_code, 303)
 
+
+    def test_unsupported_staff_role_is_rejected(self):
+        from types import SimpleNamespace
+        from core.staff_auth import is_staff
+        unsupported = SimpleNamespace(is_active=True, role="volunteer")
+        self.assertFalse(is_staff(unsupported))
 
     @patch("services.incident_replay.road_route", return_value=None)
     def test_dashboard_replay_workflow_persists_history_through_cleanup(self, route):
