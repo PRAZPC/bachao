@@ -132,6 +132,37 @@ The managed backend uses `.bachao-dev/data/bachao.db` and writes sample uploads 
 
    If ADB still lists the device, `python3 scripts/dev.py reconnect` restores its missing forwards and reopens `exp://127.0.0.1:8081`. Choose `--serial SERIAL` when multiple devices are listed. A changed connection port normally needs a new connection, while the existing pairing can be reused.
 
+### Three-terminal workflow on Windows
+
+Run setup once using the steps above. For day-to-day work, use two Ubuntu WSL terminals for logs and a Windows PowerShell terminal for the phone. Run these commands from your Bachao checkout where indicated.
+
+**Terminal 1 — Ubuntu WSL, start Bachao and follow backend logs**
+
+```bash
+# From the repository root, after loading your Node version manager
+python3 scripts/dev.py start && tail -n 40 -F .bachao-dev/logs/backend.log
+```
+
+**Terminal 2 — Ubuntu WSL, follow Expo logs**
+
+```bash
+# From the repository root
+tail -n 40 -F .bachao-dev/logs/metro.log
+```
+
+**Terminal 3 — Windows PowerShell, reconnect the phone and launch Expo Go**
+
+In the first two lines, use the distro name shown by `wsl.exe --list --quiet` and the Linux checkout path shown by `pwd` in your WSL terminal. Use the address on the phone's main **Wireless debugging** screen.
+
+```powershell
+$distro = 'Ubuntu-24.04'
+$checkout = '/home/your-user/bachao'
+$device = Read-Host 'Enter the current Wireless debugging IP and port'
+wsl.exe -d $distro --cd $checkout -- python3 scripts/dev.py reconnect --connect $device
+```
+
+Closing the log terminals or pressing Ctrl+C in either one stops the log view. The backend and Expo keep running. From the repository root, use `python3 scripts/dev.py stop` to stop both services or `python3 scripts/dev.py restart` to restart them.
+
 ### Operate and diagnose
 
 | Command in WSL or Linux | What it does |
