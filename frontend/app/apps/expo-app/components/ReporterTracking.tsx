@@ -62,13 +62,20 @@ export default function ReporterTracking({
     });
   }, [reference, confirmedClosure]));
 
+  const closeConfirmation = useCallback(() => {
+    if (closeInFlight.current) return;
+    setConfirmingSafe(false);
+    setCloseError('');
+  }, []);
+
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!closeInFlight.current) onDone();
+      if (confirmingSafe) closeConfirmation();
+      else if (!closeInFlight.current) onDone();
       return true;
     });
     return () => sub.remove();
-  }, [onDone]));
+  }, [closeConfirmation, confirmingSafe, onDone]));
 
   const step = confirmedClosure ?? reporterStep(alertStatus);
   const finished = step === 'resolved' || step === 'cancelled';
@@ -93,12 +100,6 @@ export default function ReporterTracking({
   }, [alertStatus, fallbackLocation, reference]);
 
   useEffect(() => { onMapChange?.(map); }, [map, onMapChange]);
-
-  const closeConfirmation = () => {
-    if (closeInFlight.current) return;
-    setConfirmingSafe(false);
-    setCloseError('');
-  };
 
   const markSafe = async () => {
     if (closeInFlight.current || finished) return;
@@ -133,19 +134,25 @@ export default function ReporterTracking({
   const panel = finished ? <ReportClosed reference={reference} state={step}
     markedSafe={confirmedClosure === 'resolved'} onDone={onReturnHome ?? onDone} /> : (
     <>
-      <TrackingPanel
-        bottom={bottom} reduced={reduced} onHeightChange={updateSheetHeight}
-        step={step} connection={connection} reference={reference}
-        category={category?.title || kindText} art={category?.image}
-        responder={guardian ? { name: guardian.name || 'Guardian', role: guardian.certificate_type } : undefined}
-        eta={eta} estimateDetail={route ? 'Driving estimate without traffic.' :
-          guardian?.estimated_arrival_min != null ? 'Arrival estimate shared by your responder.' : undefined}
-        detail={guardians === 0 ? 'No guardian has been notified yet.' : undefined}
-        emergencyNumber={emergencyNumber} onCall={localSmoke ? undefined : callEmergencyNumber}
-        onSafe={() => setConfirmingSafe(true)} onBack={onDone}
-      />
-      <ReportClosureConfirmation visible={confirmingSafe} pending={closingReport}
-        error={closeError} onKeepTracking={closeConfirmation} onConfirm={markSafe} />
+      <View style={StyleSheet.absoluteFill} pointerEvents={confirmingSafe ? 'none' : 'box-none'}
+        accessibilityElementsHidden={confirmingSafe}
+        importantForAccessibility={confirmingSafe ? 'no-hide-descendants' : 'auto'}>
+        <TrackingPanel
+          bottom={bottom} reduced={reduced} onHeightChange={updateSheetHeight}
+          step={step} connection={connection} reference={reference}
+          category={category?.title || kindText} art={category?.image}
+          responder={guardian ? { name: guardian.name || 'Guardian', role: guardian.certificate_type } : undefined}
+          eta={eta} estimateDetail={route ? 'Driving estimate without traffic.' :
+            guardian?.estimated_arrival_min != null ? 'Arrival estimate shared by your responder.' : undefined}
+          detail={guardians === 0 ? 'No guardian has been notified yet.' : undefined}
+          emergencyNumber={emergencyNumber} onCall={localSmoke ? undefined : callEmergencyNumber}
+          onSafe={() => setConfirmingSafe(true)} onBack={onDone}
+        />
+      </View>
+      {confirmingSafe && (
+        <ReportClosureConfirmation pending={closingReport} error={closeError}
+          onKeepTracking={closeConfirmation} onConfirm={markSafe} />
+      )}
     </>
   );
 
