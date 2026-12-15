@@ -10,6 +10,7 @@ export function SmsDraftPanel({
   waiting: boolean; feedback: string; onBack: () => void;
   onOpen: () => void; onCopy: () => void; onDone: () => void;
 }) {
+  const [, , , reference] = message.split('-');
   return (
     <ReportSheet bottom={bottom} onGripPress={onBack}>
       <ScrollView style={styles.scroll} bounces={false} showsVerticalScrollIndicator={false}>
@@ -28,7 +29,12 @@ export function SmsDraftPanel({
         <View style={styles.bubble}>
           <Text style={styles.bubbleTitle}>{'BACHAU · ' + title.toUpperCase()}</Text>
           <Text style={styles.bubbleDetail}>{location}</Text>
-          {!waiting && <Text selectable style={styles.packet}>{message}</Text>}
+          {!waiting && (
+            <>
+              {!!reference && <Text style={styles.bubbleDetail}>{'Ref ' + reference}</Text>}
+              <Text selectable style={styles.packet}>{message}</Text>
+            </>
+          )}
           <Svg pointerEvents="none" width={16} height={16} viewBox="0 0 16 16" style={styles.tail}>
             <Path d="M0 0L16 16Q5 16 0 11Z" fill="#34C759" />
           </Svg>
