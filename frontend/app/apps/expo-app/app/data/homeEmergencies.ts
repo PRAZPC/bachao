@@ -56,8 +56,7 @@ export function findHomeReport(categoryKey: unknown, problemKey: unknown) {
 
 export function searchHomeProblems(query: string, selected?: HomeCategory) {
   const search = query.trim().toLowerCase();
-  const matches = (p: HomeProblem) => !search || p.title.toLowerCase().includes(search)
-    || p.category.includes(search) || !!findHomeCategory(p.category)?.title.toLowerCase().includes(search);
+  const matches = (p: HomeProblem) => !search || p.title.toLowerCase().includes(search);
   const first = homeProblems.filter(p => (!selected || p.category === selected.key) && matches(p));
   if (!selected || !search) return first;
   return first.concat(homeProblems.filter(p => p.category !== selected.key && matches(p)));

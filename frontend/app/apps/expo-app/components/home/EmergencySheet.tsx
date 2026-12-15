@@ -35,13 +35,16 @@ const headingHeight = 46;
 const categoryHeaderHeight = 60;
 const tileRows = [homeCategories.slice(0, 2), homeCategories.slice(2, 4), homeCategories.slice(4, 6)];
 
-export function EmergencySheet({ bottom, height, state, collapsed, reduced, tileEntrance, onCollapse, onState, onReport, children }: {
+export function EmergencySheet({ bottom, height, state, collapsed, reduced, tileEntrance, categoryQuery, onCategoryQuery, onCollapse, onState, onReport, children }: {
   bottom: number; height: number; state: EmergencySheetState; collapsed: boolean; reduced: boolean;
   tileEntrance: ReturnType<typeof useHomeTileEntrance>;
+  categoryQuery: string; onCategoryQuery: (query: string) => void;
   onCollapse: (value: boolean) => void; onState: (state: EmergencySheetState) => void;
   onReport: (category: HomeCategory, problem?: HomeProblem) => void; children?: ReactNode;
 }) {
-  const [query, setQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const selected = state.kind === 'category' ? state.category : undefined;
+  const query = selected ? categoryQuery : searchQuery;
   const field = useRef<TextInput>(null);
   const travel = Math.max(0, height - 40);
   const previousHeight = useRef(height);
@@ -69,7 +72,7 @@ export function EmergencySheet({ bottom, height, state, collapsed, reduced, tile
   }));
 
   useEffect(() => {
-    setQuery('');
+    setSearchQuery('');
     scrollTop.value = 0;
     if (state.kind !== 'search') return;
     const timer = setTimeout(() => field.current?.focus(), reduced ? 0 : 550);
@@ -94,7 +97,6 @@ export function EmergencySheet({ bottom, height, state, collapsed, reduced, tile
     onState(next);
   }
 
-  const selected = state.kind === 'category' ? state.category : undefined;
   const problems = state.kind === 'idle' ? [] : searchHomeProblems(query, selected);
 
   return (
@@ -140,7 +142,7 @@ export function EmergencySheet({ bottom, height, state, collapsed, reduced, tile
                         <HomeIcon name="search" />
                         <TextInput key={state.kind} ref={field} accessibilityLabel="Search problems"
                           placeholder="Search: fire, bleeding, flood" placeholderTextColor="#737373"
-                          value={query} onChangeText={setQuery} returnKeyType="search" autoCapitalize="none"
+                          value={query} onChangeText={selected ? onCategoryQuery : setSearchQuery} returnKeyType="search" autoCapitalize="none"
                           style={styles.input} />
                       </View>
                       {!selected && (
@@ -182,7 +184,7 @@ export function EmergencySheet({ bottom, height, state, collapsed, reduced, tile
                             </AuthReveal>
                           );
                         })}
-                        {selected && <ProblemRow title="Something else" category={selected} onReport={onReport} />}
+                        {selected && <ProblemRow title="Something else" detail="Not in the list" category={selected} onReport={onReport} />}
                       </>
                     )}
                   </Animated.ScrollView>
@@ -196,8 +198,8 @@ export function EmergencySheet({ bottom, height, state, collapsed, reduced, tile
   );
 }
 
-function ProblemRow({ title, category, problem, showCategory, onReport }: {
-  title: string; category: HomeCategory; problem?: HomeProblem; showCategory?: boolean;
+function ProblemRow({ title, detail, category, problem, showCategory, onReport }: {
+  title: string; detail?: string; category: HomeCategory; problem?: HomeProblem; showCategory?: boolean;
   onReport: (category: HomeCategory, problem?: HomeProblem) => void;
 }) {
   return (
@@ -206,7 +208,7 @@ function ProblemRow({ title, category, problem, showCategory, onReport }: {
         <Image source={problem?.image ?? category.image} style={styles.problemImage} resizeMode="contain" />
         <View style={styles.problemCopy}>
           <Text style={styles.problemTitle}>{title}</Text>
-          {showCategory && <Text style={styles.muted}>{category.title}</Text>}
+          {(detail || showCategory) && <Text style={styles.muted}>{detail ?? category.title}</Text>}
         </View>
         <HomeIcon name="next" size={16} />
       </View>

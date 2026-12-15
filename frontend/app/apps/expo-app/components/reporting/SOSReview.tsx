@@ -85,8 +85,8 @@ type HomeReview = {
   mapLocation: CachedLocation | null;
   onBack: () => void;
   onChange: () => void;
-  onBusyChange: (busy: boolean) => void;
-  onTrack: (report: ReporterTrack) => void;
+  onBusyChange?: (busy: boolean) => void;
+  onTrack?: (report: ReporterTrack) => void;
 };
 
 export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeReview }) {
@@ -368,7 +368,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       ).apiType;
       const result = await sendOnlineSOS({ type: apiType, fix: sosLocation, subType: reportSubType, description });
       if (result.ok) {
-        if (home) {
+        if (home?.onTrack) {
           home.onTrack({
             reference: result.response.incident_id,
             guardians: result.response.guardians_notified,
