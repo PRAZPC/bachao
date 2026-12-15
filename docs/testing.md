@@ -43,6 +43,14 @@ Tests that start servers or browsers require the owner's agreement. Record the a
 
 ### Backend function tests
 
+After running local setup, run the automated backend tests from the repository root:
+
+```bash
+PYTHONPATH=backend DATABASE_URL=sqlite:// backend/venv/bin/python -m unittest discover -s backend/tests -v
+```
+
+The Alerts feed tests use their own in-memory SQLite database with synthetic reports and guardian responses.
+
 Use a fresh temporary SQLite database. Set `DATABASE_URL` before importing the backend, initialize the database with `core.init_db.init_database()`, and use the SQLAlchemy models for synthetic fixtures. Set the test's working directory to the temporary folder before importing routes so uploads stay there. Use the backend virtual environment and put the repository's `backend` and `packages` directories on the Python import path.
 
 FastAPI's test client requires `httpx`, which isn't in the backend requirements. Direct calls to route and service functions are available without it. WebSocket publishing can log event loop noise outside a running server.
