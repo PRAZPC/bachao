@@ -8,12 +8,14 @@ import { Platform } from 'react-native';
 import { API_ENDPOINTS } from '../config/api.config';
 import { UserService } from './api';
 import ApiClient from './api/client';
+import { existingPickerPhotos, readRegistrationResume, saveRegistrationResume, type RegistrationResume } from './registrationResume';
 import type { RegisterStep3Response } from './api/types';
 
 type Draft = {
   fields: Map<string, unknown> | null;
   phone: string;
   sessionId: string;
+  expiresAt: number;
   citizenshipFrontUri: string | null;
   citizenshipBackUri: string | null;
   userPhotoUri: string | null;
@@ -23,6 +25,7 @@ const emptyDraft: Draft = {
   fields: null,
   phone: '',
   sessionId: '',
+  expiresAt: 0,
   citizenshipFrontUri: null,
   citizenshipBackUri: null,
   userPhotoUri: null,
@@ -36,6 +39,16 @@ function documentPhotos() {
     citizenshipBack: draft.citizenshipBackUri,
     photo: draft.userPhotoUri,
   };
+}
+
+function persistDraft() {
+  if (!draft.expiresAt || !draft.phone) return;
+  void saveRegistrationResume({
+    phone: draft.phone,
+    expiresAt: draft.expiresAt,
+    photos: documentPhotos(),
+    profile: (draft.fields?.get('profile.setup') ?? {}) as RegistrationResume['profile'],
+  });
 }
 
 export async function appendImage(
@@ -55,13 +68,30 @@ export async function appendImage(
 }
 
 const RegistrationDraft = {
-  start(phone: string, sessionId: string) {
-    const previous = draft.sessionId && draft.phone === phone ? draft : emptyDraft;
-    draft = { ...previous, phone, sessionId, fields: new Map(previous.fields) };
+  start(phone: string, sessionId: string, expiresAt = 0) {
+    const previous = phone && draft.phone === phone ? draft : emptyDraft;
+    draft = { ...previous, phone, sessionId, expiresAt, fields: new Map(previous.fields) };
+  },
+
+  async startVerified(phone: string, sessionId: string, expiry?: string) {
+    const previous = draft;
+    const saved = await readRegistrationResume();
+    const photos = saved?.phone === phone ? await existingPickerPhotos(saved.photos) : null;
+    if (draft !== previous) return;
+    RegistrationDraft.start(phone, sessionId, Date.parse(expiry ?? '') || 0);
+    if (saved?.phone === phone && photos && saved.expiresAt > Date.now()) {
+      draft.citizenshipFrontUri ??= photos.citizenshipFront;
+      draft.citizenshipBackUri ??= photos.citizenshipBack;
+      draft.userPhotoUri ??= photos.photo;
+      if (!draft.fields?.has('profile.setup')) draft.fields?.set('profile.setup', saved.profile);
+    }
+    if (draft.expiresAt) persistDraft();
+    else void saveRegistrationResume(null);
   },
 
   clear() {
     draft = { ...emptyDraft };
+    void saveRegistrationResume(null);
   },
 
   getPhotos: documentPhotos,
@@ -69,10 +99,14 @@ const RegistrationDraft = {
   // A mounted form can write only to the registration that opened it.
   openField<T>(key: string, initial: T) {
     const owner = draft;
+    const saved = owner.fields?.get(key);
+    const restored = key === 'profile.setup' && saved ? { ...initial, ...saved as Partial<T> } : saved;
     return {
-      initial: owner.fields?.has(key) ? owner.fields.get(key) as T : initial,
+      initial: restored === undefined ? initial : restored as T,
       save(value: T) {
-        if (owner === draft && owner.sessionId) owner.fields?.set(key, value);
+        if (owner !== draft || !owner.sessionId) return;
+        owner.fields?.set(key, value);
+        if (key === 'profile.setup') persistDraft();
       },
     };
   },
@@ -88,6 +122,7 @@ const RegistrationDraft = {
         photo: 'userPhotoUri',
       } as const;
       owner[keys[field]] = uri;
+      persistDraft();
       return documentPhotos();
     };
   },
@@ -100,6 +135,16 @@ const RegistrationDraft = {
     draft.citizenshipFrontUri = photos.citizenshipFront;
     draft.citizenshipBackUri = photos.citizenshipBack;
     draft.userPhotoUri = photos.userPhoto;
+    persistDraft();
+  },
+
+  getPhone() {
+    return draft.phone;
+  },
+
+  expireSession() {
+    draft = { ...draft, sessionId: '', expiresAt: 0 };
+    void saveRegistrationResume(null);
   },
 
   hasSession() {

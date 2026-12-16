@@ -190,7 +190,16 @@ export default function ProfileSetupScreen() {
       if (alive.current) router.replace('/(online)/home');
     } catch (cause) {
       if (!alive.current) return;
-      if (cause instanceof Error && cause.message === 'User with this email already exists') {
+      const issue = cause instanceof Error ? cause.message : '';
+      const invalidPhoto = {
+        user_photo: 'photo', citizenship_photo_front: 'citizenshipFront', citizenship_photo_back: 'citizenshipBack',
+      }[issue.match(/^(user_photo|citizenship_photo_front|citizenship_photo_back) must be a JPEG or PNG image$/)?.[1] ?? ''];
+      if (/^Invalid or expired session$|^Invalid session or incomplete previous steps$/.test(issue)) {
+        RegistrationDraft.expireSession();
+        router.replace('/(auth)/document-upload');
+      } else if (invalidPhoto) {
+        router.replace({ pathname: '/(auth)/document-upload', params: { invalidPhoto } });
+      } else if (cause instanceof Error && cause.message === 'User with this email already exists') {
         setErrors(current => ({ ...current, email: 'This email is already registered. Use a different one.' }));
         const y = positions.current.email;
         if (typeof y === 'number') scroll.current?.scrollTo({ y: Math.max(0, y - 45), animated: !reduced });
