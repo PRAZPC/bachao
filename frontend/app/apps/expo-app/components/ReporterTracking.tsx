@@ -41,6 +41,10 @@ export default function ReporterTracking({
   const bottom = Math.max(22, insets.bottom + 8);
   const [alertStatus, setAlertStatus] = useState<SOSStatusResponse | null>(initialStatus);
   const [connection, setConnection] = useState<SOSConnection>('connected');
+  const [restored, setRestored] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [rechecking, setRechecking] = useState(false);
+  const previousConnection = useRef<SOSConnection>('connected');
   const [confirmedClosure, setConfirmedClosure] = useState<'resolved' | 'cancelled' | null>(null);
   const [confirmingSafe, setConfirmingSafe] = useState(false);
   const [closingReport, setClosingReport] = useState(false);
@@ -54,13 +58,27 @@ export default function ReporterTracking({
 
   useFocusEffect(useCallback(() => {
     if (confirmedClosure) return;
-    return startSOSStatusPolling({
+    let toast: ReturnType<typeof setTimeout> | undefined;
+    const stop = startSOSStatusPolling({
       reference,
       fetchStatus: (id) => SOSService.getStatus(id),
       onStatus: setAlertStatus,
-      onConnection: setConnection,
+      onConnection: state => {
+        setRechecking(false);
+        setConnection(state);
+        if (state === previousConnection.current) return;
+        clearTimeout(toast);
+        setRestored(state === 'connected');
+        if (state === 'connected') toast = setTimeout(() => setRestored(false), 2300);
+        previousConnection.current = state;
+      },
     });
-  }, [reference, confirmedClosure]));
+    return () => {
+      stop();
+      clearTimeout(toast);
+      setRestored(false);
+    };
+  }, [reference, confirmedClosure, retryCount]));
 
   const closeConfirmation = useCallback(() => {
     if (closeInFlight.current) return;
@@ -94,10 +112,11 @@ export default function ReporterTracking({
       point: point ? { lat: point.lat, lng: point.lng } : null,
       guardian: responder ? { lat: responder.lat, lng: responder.lng } : null,
       route: reporterRoute(alertStatus),
+      stale: connection === 'stale' || connection === 'unavailable',
       vehicle: responder && (alertStatus?.type === 'Medical' || alertStatus?.type === 'Accident')
         ? 'ambulance' : undefined,
     };
-  }, [alertStatus, fallbackLocation, reference]);
+  }, [alertStatus, connection, fallbackLocation, reference]);
 
   useEffect(() => { onMapChange?.(map); }, [map, onMapChange]);
 
@@ -115,7 +134,7 @@ export default function ReporterTracking({
       setConfirmedClosure(status);
       setConfirmingSafe(false);
     } catch {
-      setCloseError('We couldn’t confirm that your report closed. Check your connection and try again.');
+      setCloseError('We couldn’t confirm you’re safe. Check again or keep tracking your report.');
     } finally {
       closeInFlight.current = false;
       setClosingReport(false);
@@ -132,19 +151,22 @@ export default function ReporterTracking({
 
   const category = homeCategories.find(item => getIncidentType(item.code).apiType === (alertStatus?.type ?? kindText));
   const panel = finished ? <ReportClosed reference={reference} state={step}
-    markedSafe={confirmedClosure === 'resolved'} onDone={onReturnHome ?? onDone} /> : (
+    markedSafe={confirmedClosure === 'resolved'} bottom={bottom} onDone={onReturnHome ?? onDone} /> : (
     <>
       <View style={StyleSheet.absoluteFill} pointerEvents={confirmingSafe ? 'none' : 'box-none'}
         accessibilityElementsHidden={confirmingSafe}
         importantForAccessibility={confirmingSafe ? 'no-hide-descendants' : 'auto'}>
         <TrackingPanel
           bottom={bottom} reduced={reduced} onHeightChange={updateSheetHeight}
-          step={step} connection={connection} reference={reference}
+          step={step} connection={connection} restored={restored} reference={reference}
+          onRetry={() => { setRechecking(true); setRetryCount(value => value + 1); }}
+          rechecking={rechecking} lastPosition={!!map.guardian}
           category={category?.title || kindText} art={category?.image}
           responder={guardian ? { name: guardian.name || 'Guardian', role: guardian.certificate_type } : undefined}
           eta={eta} estimateDetail={route ? 'Driving estimate without traffic.' :
             guardian?.estimated_arrival_min != null ? 'Arrival estimate shared by your responder.' : undefined}
-          detail={guardians === 0 ? 'No guardian has been notified yet.' : undefined}
+          detail={guardians === undefined ? 'No responder has answered yet.' :
+            `No responder has answered yet · ${guardians} ${guardians === 1 ? 'guardian' : 'guardians'} notified`}
           emergencyNumber={emergencyNumber} onCall={localSmoke ? undefined : callEmergencyNumber}
           onSafe={() => setConfirmingSafe(true)} onBack={onDone}
         />
