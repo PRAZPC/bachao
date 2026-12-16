@@ -17,11 +17,12 @@ NEW_INCIDENT_COLUMNS = {
     "location_age_s": "INTEGER",
     "location_confidence": "VARCHAR(16)",
     "search_radius_m": "INTEGER",
+    "resolution_source": "VARCHAR(16)",
 }
 
 
-def ensure_incident_location_columns(bind):
-    """Add the location quality columns to an existing incidents table.
+def ensure_incident_columns(bind):
+    """Add the incident metadata columns to an existing incidents table.
     create_all never alters existing tables, so this adds only what is missing.
     Safe to run on every start. Returns the names it added."""
     inspector = inspect(bind)
@@ -129,9 +130,9 @@ def init_database():
     """Create all database tables"""
     print("Creating database tables...")
     Base.metadata.create_all(bind=engine)
-    added = ensure_incident_location_columns(engine)
+    added = ensure_incident_columns(engine)
     if added:
-        print("Added incident location columns:", ", ".join(added))
+        print("Added incident metadata columns:", ", ".join(added))
     detail_columns = ensure_application_detail_columns(engine)
     if detail_columns:
         print("Added application detail columns:", ", ".join(detail_columns))

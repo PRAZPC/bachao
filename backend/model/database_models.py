@@ -151,6 +151,7 @@ class Incident(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     resolved_at = Column(DateTime(timezone=True), nullable=True)
+    resolution_source = Column(String(16), nullable=True)
     
     # Relationships
     creator = relationship("User", back_populates="incidents_created", foreign_keys=[creator_id])

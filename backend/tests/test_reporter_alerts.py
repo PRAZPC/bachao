@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from core.database import Base
 from model.database_models import Guardian, GuardianResponse, Incident, IncidentStatus, IncidentType, User
-from services.reporter_activity import reporter_alerts
+from services.incident_service import IncidentService
+from services.reporter_activity import reporter_activity, reporter_alerts
 
 
 class ReporterAlertsTests(unittest.TestCase):
@@ -100,3 +101,26 @@ class ReporterAlertsTests(unittest.TestCase):
         ])
         self.assertEqual(events[1]["occurred_at"], "2026-12-15T09:04:00+00:00")
         self.assertEqual(reporter_alerts(self.db, 999, 10), [])
+
+    def test_history_keeps_provenance_and_preserves_legacy_closures(self):
+        mine = self.incident("mine", 0, owner=self.reporter)
+        responder = self.incident("responded", 1, owner=self.reporter)
+        legacy = self.incident("legacy", 2, owner=self.reporter, status=IncidentStatus.RESOLVED)
+        cancelled = self.incident("cancelled", 3, owner=self.reporter)
+        IncidentService.close_reporter_sos(mine.external_id, self.reporter.id, self.db)
+        IncidentService.update_incident_status(mine.id, IncidentStatus.RESOLVED, self.db)
+        IncidentService.update_incident_status(responder.id, IncidentStatus.RESOLVED, self.db)
+        IncidentService.update_incident_status(cancelled.id, IncidentStatus.CANCELLED, self.db)
+        rows = {
+            row["reference"]: row
+            for row in reporter_activity(self.db, self.reporter.id, 20, self.start)["recent"]
+        }
+        self.assertEqual(rows[mine.external_id]["resolution_source"], "reporter")
+        self.assertEqual(rows[responder.external_id]["resolution_source"], "responder")
+        self.assertIsNone(rows[legacy.external_id]["resolution_source"])
+        self.assertEqual(rows[cancelled.external_id]["status"], "cancelled")
+        self.assertIsNotNone(rows[cancelled.external_id]["closed_at"])
+
+        IncidentService.update_incident_status(responder.id, IncidentStatus.IN_PROGRESS, self.db)
+        self.assertIsNone(responder.resolution_source)
+        self.assertIsNone(responder.resolved_at)
