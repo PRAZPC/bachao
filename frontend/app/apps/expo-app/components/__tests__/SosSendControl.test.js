@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { AppState, Pressable } from 'react-native';
+import { AppState, Modal, Pressable } from 'react-native';
 import SosSendControl from '../SosSendControl';
 
 jest.mock('expo-router', () => ({
@@ -53,6 +53,22 @@ test('sending without holding can be undone during the whole five-second window'
   expect(send).not.toHaveBeenCalled();
   press('Cancel send');
   act(() => jest.advanceTimersByTime(1000));
+  expect(JSON.stringify(tree.toJSON())).toContain('Your draft is kept.');
+  expect(send).not.toHaveBeenCalled();
+});
+
+test('Android Back cancels immediately after confirming an SOS', () => {
+  mount();
+  press('Can’t hold? Send without holding');
+  const confirmation = tree.root.findByType(Modal);
+  const close = confirmation.props.onRequestClose;
+  act(() => {
+    tree.root.findAllByType(Pressable).find(control =>
+      control.findAll(node => node.props.children === 'Send SOS').length > 0
+    ).props.onPress();
+    close();
+    jest.advanceTimersByTime(6000);
+  });
   expect(JSON.stringify(tree.toJSON())).toContain('Your draft is kept.');
   expect(send).not.toHaveBeenCalled();
 });

@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { AppState, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Button } from './ui';
 import { HomeIcon } from './home/HomeIcon';
@@ -39,26 +39,40 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
 
   const cancel = useCallback(() => transition('idle'), [transition]);
 
-  function undo() {
+  const undo = useCallback(() => {
     cancel();
     setFeedback('Cancelled. Your draft is kept.');
-  }
+  }, [cancel]);
+
+  const handleBack = useCallback(() => {
+    if (current.current === 'queued') {
+      undo();
+      return true;
+    }
+    if (current.current === 'confirm') {
+      cancel();
+      return true;
+    }
+    return false;
+  }, [cancel, undo]);
 
   useFocusEffect(useCallback(() => {
     focused.current = true;
     const sub = AppState.addEventListener('change', state => {
       if (state !== 'active') cancel();
     });
+    const back = Platform.OS === 'android' ? BackHandler.addEventListener('hardwareBackPress', handleBack) : undefined;
     const web = Platform.OS === 'web' && typeof document !== 'undefined';
     const visibilityChanged = () => { if (!foreground()) cancel(); };
     if (web) document.addEventListener('visibilitychange', visibilityChanged);
     return () => {
       focused.current = false;
       sub.remove();
+      back?.remove();
       if (web) document.removeEventListener('visibilitychange', visibilityChanged);
       cancel();
     };
-  }, [cancel]));
+  }, [cancel, handleBack]));
 
   function queue() {
     if (!focused.current || !foreground()) return cancel();
@@ -107,36 +121,35 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
     }, 25);
   }
 
-  if (home && phase === 'queued') return (
-    <Modal transparent statusBarTranslucent visible onRequestClose={undo}>
-      <View style={styles.toast}>
-        <Text accessibilityLiveRegion="polite" style={styles.toastLabel}>Sending SOS in {seconds} seconds</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancel send" style={styles.undo} onPress={undo}>
-          <Text style={styles.alternateLabel}>Undo</Text>
-        </Pressable>
-        <View pointerEvents="none" style={[styles.countdownBar, { width: `${seconds * 20}%` }]} />
-      </View>
-    </Modal>
-  );
-  if (home && phase === 'confirm') return (
-    <Modal transparent visible animationType="fade" onRequestClose={cancel}>
-      <View style={styles.modalFrame}>
-        <Pressable accessible={false} onPress={cancel} style={StyleSheet.absoluteFill} />
-        <View style={styles.dialog} accessibilityViewIsModal>
-          <View style={styles.grip} />
-          <Text accessibilityRole="header" style={styles.dialogTitle}>{prepareSms ? 'Prepare SMS now?' : 'Send SOS now?'}</Text>
-          <Text style={styles.dialogBody}>
-            {prepareSms ? 'For when you can’t hold the button. You still tap Send in Messages.' :
-              'For when you can’t hold the button. You’ll have 5 seconds to cancel.'}
-          </Text>
-          <Pressable accessibilityRole="button" onPress={queue} style={styles.primary}>
-            <Text style={styles.homeLabel}>{prepareSms ? 'Prepare SMS' : 'Send SOS'}</Text>
+  if (home && (phase === 'confirm' || phase === 'queued')) return (
+    <Modal transparent statusBarTranslucent visible animationType="fade" onRequestClose={handleBack}>
+      {phase === 'queued' ? (
+        <View style={styles.toast}>
+          <Text accessibilityLiveRegion="polite" style={styles.toastLabel}>Sending SOS in {seconds} seconds</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Cancel send" style={styles.undo} onPress={undo}>
+            <Text style={styles.alternateLabel}>Undo</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={cancel} style={styles.alternate}>
-            <Text style={styles.alternateLabel}>Back to review</Text>
-          </Pressable>
+          <View pointerEvents="none" style={[styles.countdownBar, { width: `${seconds * 20}%` }]} />
         </View>
-      </View>
+      ) : (
+        <View style={styles.modalFrame}>
+          <Pressable accessible={false} onPress={cancel} style={StyleSheet.absoluteFill} />
+          <View style={styles.dialog} accessibilityViewIsModal>
+            <View style={styles.grip} />
+            <Text accessibilityRole="header" style={styles.dialogTitle}>{prepareSms ? 'Prepare SMS now?' : 'Send SOS now?'}</Text>
+            <Text style={styles.dialogBody}>
+              {prepareSms ? 'For when you can’t hold the button. You still tap Send in Messages.' :
+                'For when you can’t hold the button. You’ll have 5 seconds to cancel.'}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={queue} style={styles.primary}>
+              <Text style={styles.homeLabel}>{prepareSms ? 'Prepare SMS' : 'Send SOS'}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={cancel} style={styles.alternate}>
+              <Text style={styles.alternateLabel}>Back to review</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
     </Modal>
   );
   if (phase === 'queued') return (
