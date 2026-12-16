@@ -13,7 +13,6 @@ from itertools import count
 from math import isfinite
 from typing import Protocol
 
-
 Time = int | float
 
 

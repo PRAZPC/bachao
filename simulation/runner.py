@@ -148,7 +148,9 @@ class _Run:
         for guardian in sorted(guardians, key=lambda item: item.guardian_id):
             if guardian.guardian_id in self._guardians:
                 raise ValueError(f"Duplicate guardian ID {guardian.guardian_id!r}")
-            org_ids = [membership.organization_id for membership in guardian.memberships]
+            org_ids = [
+                membership.organization_id for membership in guardian.memberships
+            ]
             if len(set(org_ids)) != len(org_ids):
                 raise ValueError(f"Duplicate memberships for {guardian.guardian_id!r}")
             unknown = set(org_ids).difference(self._organizations)
@@ -255,7 +257,9 @@ class _Run:
         reports = tuple(waiting.report for waiting in self._pending.values())
         ordered = tuple(self._policy.order_pending(reports))
         if len(ordered) != len(reports) or set(ordered) != set(reports):
-            raise ValueError("Dispatch policy must order every pending report exactly once")
+            raise ValueError(
+                "Dispatch policy must order every pending report exactly once"
+            )
 
         for report in ordered:
             waiting = self._pending[report.incident_id]
@@ -267,7 +271,9 @@ class _Run:
                 continue
 
             selection = self._policy.select_guardian(report, candidates)
-            choice = next((candidate for candidate in candidates if candidate == selection), None)
+            choice = next(
+                (candidate for candidate in candidates if candidate == selection), None
+            )
             if choice is None:
                 raise ValueError(
                     "Dispatch policy selected an ineligible guardian or organization"
@@ -296,7 +302,10 @@ class _Run:
             response.stage = ResponseStage.TRAVELLING
             travel = self._timing.travel_seconds(response.candidate.distance_m)
             self._emit(
-                Observation.ACCEPTED, response.report, response.candidate, response.stage
+                Observation.ACCEPTED,
+                response.report,
+                response.candidate,
+                response.stage,
             )
             self._clock.schedule_at(
                 self._clock.now + travel,
@@ -315,7 +324,9 @@ class _Run:
     def _arrive(self, state: _GuardianState, response: _Response) -> None:
         state.location = response.report.location
         response.stage = ResponseStage.SERVICING
-        self._emit(Observation.ARRIVED, response.report, response.candidate, response.stage)
+        self._emit(
+            Observation.ARRIVED, response.report, response.candidate, response.stage
+        )
         self._clock.schedule_at(
             self._clock.now + self._timing.service_seconds,
             partial(self._resolve, state, response),
@@ -338,10 +349,13 @@ class _Run:
 
     def _summarize(self) -> RunResult:
         pending = tuple(
-            sorted((waiting.report for waiting in self._pending.values()), key=report_order)
+            sorted(
+                (waiting.report for waiting in self._pending.values()), key=report_order
+            )
         )
         active = [
-            response for state in self._guardians.values()
+            response
+            for state in self._guardians.values()
             if (response := state.response) is not None
         ]
         unfinished = tuple(

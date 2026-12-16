@@ -25,9 +25,10 @@ class Location:
         ):
             return 0.0
         latitude_factor = cos(radians(self.latitude)) * cos(radians(other.latitude))
-        haversine = sin(latitude_delta / 2) ** 2 + latitude_factor * sin(
-            longitude_delta / 2
-        ) ** 2
+        haversine = (
+            sin(latitude_delta / 2) ** 2
+            + latitude_factor * sin(longitude_delta / 2) ** 2
+        )
         return 2 * 6_371_000 * asin(sqrt(min(1.0, haversine)))
 
 

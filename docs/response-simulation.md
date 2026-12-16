@@ -35,4 +35,21 @@ The lifecycle test gives a small example. A report arrives at second 2 and is ac
 
 ## Shared contract integration
 
-Once [#140](https://github.com/PRAZPC/bachao/issues/140) lands, a scenario adapter will supply the engine's inputs and a sink will translate observations to the shared writer. Run identity, manifest construction and serialization belong at that boundary. The lifecycle and horizon tests should then also run against the shared fixture and validate the output with the shared schema.
+The contract bridge builds the engine inputs from the scenario and manifest and converts engine observations into shared events. The writer validates the complete stream, including reservation ownership and the horizon records, before serializing it as JSON Lines. [Shared contract and backend mapping](simulation-contract.md)
+
+Run this from the repository root to reproduce the published example in memory.
+
+```python
+from pathlib import Path
+
+from simulation.contracts.events import read_run, serialize_events
+from simulation.integration.engine import run_scenario
+
+manifest_path = Path("simulation/scenarios/example/manifest.json")
+scenario, manifest, _ = read_run(manifest_path)
+records = run_scenario(scenario, manifest)
+output = serialize_events(records, scenario, manifest)
+assert output == (manifest_path.parent / manifest["outputs"]["events"]).read_bytes()
+```
+
+The example produces 19 events. One report is resolved, one remains pending, and one is still in service at the six-second horizon. The combined tests also verify the shared unfinished response record before arrival and when arrival occurs exactly at the cutoff.
