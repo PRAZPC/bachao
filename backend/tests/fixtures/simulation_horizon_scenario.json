@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "scenario_id": "horizon-grid-fixture",
+  "seed": 144,
+  "time_unit": "seconds",
+  "horizon_s": 6,
+  "timing": {"speed_m_per_s": 40, "service_seconds": 2},
+  "citizens": [{"id": "citizen-a"}, {"id": "citizen-b"}, {"id": "citizen-c"}],
+  "organizations": [],
+  "guardians": [],
+  "reports": [
+    {"id": "report-a", "time_s": 0, "reporter_id": "citizen-a", "location": {"latitude": 27.7, "longitude": 85.3}, "category": "Medical", "zone": "north"},
+    {"id": "report-b", "time_s": 2, "reporter_id": "citizen-b", "location": {"latitude": 27.72, "longitude": 85.34}, "category": "Fire", "zone": "south"},
+    {"id": "report-c", "time_s": 7, "reporter_id": "citizen-c", "location": {"latitude": 80, "longitude": -170}, "category": "Natural Disaster", "zone": "future"}
+  ]
+}

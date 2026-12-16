@@ -23,6 +23,11 @@ EVENT_NAMES = {"reported", "accepted", "arrived", "resolved", "assigned", "avail
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
+def _reports_within_horizon(scenario: dict[str, Any], horizon: int | float) -> list[dict[str, Any]]:
+    """Return the shared contract's inclusive set of reports belonging to this run."""
+    return [report for report in scenario["reports"] if report["time_s"] <= horizon]
+
+
 def shared_run_to_log(manifest_path: str | Path) -> dict[str, Any]:
     """Read a #140 run through its public contract reader and adapt validated data."""
     root = Path(__file__).resolve().parents[2]
@@ -38,12 +43,14 @@ def shared_run_to_log(manifest_path: str | Path) -> dict[str, Any]:
     except (OSError, ValueError) as exc:
         raise ValueError(f"Invalid shared simulation run: {exc}") from exc
     canonical_scenario = json.loads(canonical_json(scenario))
+    horizon = manifest["horizon_s"]
+    run_reports = _reports_within_horizon(scenario, horizon)
     fingerprint = hashlib.sha256(canonical_json(scenario).encode("utf-8")).hexdigest()
     metadata = {
         "run_id": manifest["run_id"], "scenario_id": manifest["scenario_id"],
         "scenario_name": None, "seed": manifest["seed"],
         "policy_id": manifest["policy"]["id"], "policy_name": None,
-        "simulation_start": 0, "simulation_horizon": manifest["horizon_s"],
+        "simulation_start": 0, "simulation_horizon": horizon,
         "time_unit": manifest["time_unit"], "time_basis": "simulation",
         "scenario_fingerprint": fingerprint,
         "scenario_fingerprint_version": "sha256-canonical-json-v1",
@@ -55,7 +62,7 @@ def shared_run_to_log(manifest_path: str | Path) -> dict[str, Any]:
         "synthetic_provenance": manifest["provenance"],
     }
     events = []
-    reports = {row["id"]: row for row in scenario["reports"]}
+    reports = {row["id"]: row for row in run_reports}
     transition_map = {
         "report_created": "reported", "guardian_accepted": "accepted",
         "guardian_arrived": "arrived", "incident_resolved": "resolved",
@@ -76,14 +83,14 @@ def shared_run_to_log(manifest_path: str | Path) -> dict[str, Any]:
         event = {"type": kind, "incident_id": record["incident_id"], "at": record["time_s"]}
         if kind == "reported":
             report = reports[record["incident_id"]]
-            event.update({"priority": report["category"], "category":report["category"], "zone": report.get("zone", "unassigned"),
+            event.update({"priority": "unspecified", "category":report["category"], "zone": report.get("zone", "unassigned"),
                           "latitude": report["location"]["latitude"], "longitude": report["location"]["longitude"]})
         if "guardian_id" in record:
             event["guardian_id"] = record["guardian_id"]
         events.append(event)
         if kind == "accepted":
             events.append({"type": "unavailable", "guardian_id": record["guardian_id"], "at": record["time_s"]})
-    locations = [row["location"] for row in scenario["reports"]]
+    locations = [row["location"] for row in run_reports]
     bin_degrees = .01
     lat0 = math.floor(min((row["latitude"] for row in locations), default=0) / bin_degrees) * bin_degrees
     lon0 = math.floor(min((row["longitude"] for row in locations), default=0) / bin_degrees) * bin_degrees
@@ -186,7 +193,7 @@ def _scenario_fingerprint(log: dict[str, Any]) -> str:
         root = Path(__file__).resolve().parents[2]
         if str(root) not in sys.path:
             sys.path.insert(0, str(root))
-        from simulation.contracts.common import canonical_json
+        from simulation.contracts.common import canonical_json, identifier
         from simulation.contracts.scenario import validate_scenario
         content = validate_scenario(content)
         metadata = log["metadata"]
@@ -197,9 +204,25 @@ def _scenario_fingerprint(log: dict[str, Any]) -> str:
         if duration != content["horizon_s"] or content["time_unit"] != metadata["time_unit"]:
             raise ValueError("scenario horizon or time unit disagrees with run metadata")
         report_events = [event for event in log.get("events", []) if isinstance(event, dict) and event.get("type") == "reported"]
-        expected_reports = [report for report in content["reports"] if report["time_s"] <= content["horizon_s"]]
-        if len(report_events) != len(expected_reports):
-            raise ValueError("scenario reports do not match event-log report records")
+        expected_reports = _reports_within_horizon(content, content["horizon_s"])
+        expected_ids = [identifier(report.get("id"), f"scenario.reports[{index}].id")
+                        for index, report in enumerate(expected_reports)]
+        actual_ids = [identifier(event.get("incident_id"), f"event-log reports[{index}].incident_id")
+                      for index, event in enumerate(report_events)]
+        if len(expected_ids) != len(set(expected_ids)):
+            raise ValueError("scenario reports do not match event-log report records: duplicate scenario report IDs")
+        if len(actual_ids) != len(set(actual_ids)):
+            raise ValueError("scenario reports do not match event-log report records: duplicate event report IDs")
+        if (len(expected_ids) != len(actual_ids) or set(expected_ids) != set(actual_ids)):
+            missing_ids = sorted(set(expected_ids) - set(actual_ids))
+            unexpected_ids = sorted(set(actual_ids) - set(expected_ids))
+            detail = []
+            if missing_ids:
+                detail.append(f"missing IDs {missing_ids}")
+            if unexpected_ids:
+                detail.append(f"unexpected IDs {unexpected_ids}")
+            raise ValueError("scenario reports do not match event-log report records" +
+                             (f": {', '.join(detail)}" if detail else ""))
         by_id = {report["id"]:report for report in expected_reports}
         start = _time(metadata.get("simulation_start", metadata.get("start")))
         for event in report_events:
@@ -211,8 +234,6 @@ def _scenario_fingerprint(log: dict[str, Any]) -> str:
                 raise ValueError("scenario report location does not match event-log report records")
             if event.get("zone") is not None and event["zone"] != report.get("zone", "unassigned"):
                 raise ValueError("scenario report zone does not match event-log report records")
-            if event.get("category") is not None and event["category"] != report["category"]:
-                raise ValueError("scenario report category does not match event-log report records")
             if event.get("category") is not None and event["category"] != report["category"]:
                 raise ValueError("scenario report category does not match event-log report records")
         encoded = canonical_json(content)
@@ -437,6 +458,9 @@ def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_m
         wait_summaries.append({"priority": key[0], "zone": key[1], "incident_count": sum(1 for x in rows if (x["priority"],x["zone"])==key),
             "accepted": wait_counts[(key,"accepted")], "assigned":wait_counts[(key,"assigned")], "still_waiting": wait_counts[(key,"waiting")], "completed_wait_mean_seconds": mean(vals) if vals else None,
             "completed_wait_median_seconds": median(vals) if vals else None, "completed_wait_max_seconds": max(vals) if vals else None})
+    incident_details = [{"incident_id": x["id"], "category": x["report"].get("category"),
+        "priority": x["priority"], "zone": x["zone"], "reported_at": _time_output(x["report"]["_time"],meta["_numeric_clock"])}
+        for x in rows]
     responders = log.get("responders")
     roster = responders.get("ids", []) if isinstance(responders, dict) else []
     if not isinstance(roster, list) or any(not isinstance(value, str) or not value.strip() for value in roster):
@@ -553,7 +577,8 @@ def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_m
         "report_to_accept": {**_duration(report_accept), "eligible": len(rows), "without_acceptance": len(rows)-len(report_accept), "unit": "seconds"},
         "report_to_assignment": {**_duration(report_assignment), "eligible": len(rows), "without_assignment": len(rows)-len(report_assignment), "unit": "seconds"},
         "report_to_arrival": {**_duration(report_arrival), "eligible": len(rows), "without_arrival": len(rows)-len(report_arrival), "unit": "seconds"},
-        "waiting_by_priority_zone": wait_summaries, "guardian_workload": {"available": bool(workload), "guardians": workload,
+        "waiting_by_priority_zone": wait_summaries, "incident_details": incident_details,
+        "guardian_workload": {"available": bool(workload), "guardians": workload,
             "definitions": {"accepted_assignments": "Distinct incident IDs with an explicit accepted event attributed to this Guardian.",
                 "assigned_assignments": "Distinct incident IDs with a confirmed assigned event attributed to this Guardian.",
                 "confirmed_assignments": "Distinct incident IDs whose earliest confirmed assignment or acceptance is attributed to this Guardian.",
@@ -635,6 +660,7 @@ def export_run(log: dict[str, Any], output: Path, *, bin_degrees: float | None =
     _write_csv(output/"hotspot_counts.csv",report["hotspots"],["row","column","south","west","north","east","incident_count"])
     _write_csv(output/"incident_trends.csv",report["trends"],["start","end","reports","assigned","accepted","arrived","resolved","queue_length","available_responders","busy_responders","unknown_availability_count","open_incident_demand","active_assignments","demand_to_capacity_ratio"])
     _write_csv(output/"waiting_by_priority_zone.csv",report["waiting_by_priority_zone"],["priority","zone","incident_count","accepted","assigned","still_waiting","completed_wait_mean_seconds","completed_wait_median_seconds","completed_wait_max_seconds"])
+    _write_csv(output/"incident_details.csv",report["incident_details"],["incident_id","category","priority","zone","reported_at"])
     guardian_rows = []
     for item in report["guardian_workload"]["guardians"]:
         duration = item["completed_assignment_duration"]
@@ -659,6 +685,26 @@ def export_run(log: dict[str, Any], output: Path, *, bin_degrees: float | None =
 
 def compare_runs(first: dict[str, Any], second: dict[str, Any], *, bin_degrees: float | None=None, bucket_minutes: int | None=None) -> dict[str, Any]:
     """Compare paired runs only when metadata and analysis configuration match."""
+    shared_source = "bachao-simulation-contract-v1"
+    first_meta = first.get("metadata", {})
+    second_meta = second.get("metadata", {})
+    first_shared = isinstance(first_meta, dict) and first_meta.get("source_format") == shared_source
+    second_shared = isinstance(second_meta, dict) and second_meta.get("source_format") == shared_source
+    first_event_version = first_meta.get("event_schema_version") if isinstance(first_meta, dict) else None
+    second_event_version = second_meta.get("event_schema_version") if isinstance(second_meta, dict) else None
+    if first_shared or second_shared or first_event_version is not None or second_event_version is not None:
+        if not (first_shared and second_shared):
+            if first_shared or second_shared:
+                raise ValueError("Paired comparison requires matching event_schema_version for shared simulation runs")
+        try:
+            from simulation.contracts.manifest import EVENT_VERSION
+        except ImportError as exc:
+            raise ValueError("Validating event_schema_version requires the shared simulation contract") from exc
+        if (type(first_event_version) is not int or type(second_event_version) is not int or
+                first_event_version != EVENT_VERSION or second_event_version != EVENT_VERSION):
+            raise ValueError("Paired comparison requires both supported event_schema_version values")
+        if first_event_version != second_event_version:
+            raise ValueError("Paired comparison requires matching event_schema_version")
     _, first_recorded = _analysis_config(first)
     _, second_recorded = _analysis_config(second)
     for key in set(first_recorded) & set(second_recorded):

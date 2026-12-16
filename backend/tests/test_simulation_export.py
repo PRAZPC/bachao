@@ -1,5 +1,6 @@
 import copy
 import contextlib
+import csv
 import io
 import json
 import tempfile
@@ -17,6 +18,34 @@ FIXTURE = Path(__file__).parent / "fixtures" / "simulation_event_log.json"
 
 def load_fixture():
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+def write_shared_run(directory, scenario, *, run_id="horizon-grid-run", policy_id="fifo-nearest"):
+    from simulation.contracts.events import make_event
+    from simulation.contracts.scenario import report_payload
+
+    directory.mkdir(parents=True, exist_ok=True)
+    repo_root = Path(__file__).resolve().parents[2]
+    base_manifest = json.loads((repo_root / "simulation" / "scenarios" / "example" / "manifest.json").read_text(encoding="utf-8"))
+    base_manifest.update({"run_id": run_id, "scenario_id": scenario["scenario_id"],
+        "seed": scenario["seed"], "horizon_s": scenario["horizon_s"],
+        "time_unit": scenario["time_unit"], "timing": scenario["timing"],
+        "policy": {"id": policy_id, "settings": {}}})
+    (directory / "scenario.json").write_text(json.dumps(scenario), encoding="utf-8")
+    (directory / "manifest.json").write_text(json.dumps(base_manifest), encoding="utf-8")
+    sequence = 0
+    records = []
+    included = [report for report in scenario["reports"] if report["time_s"] <= scenario["horizon_s"]]
+    for report in included:
+        sequence += 1
+        records.append(make_event(run_id, sequence, report["time_s"], "report_created", report["id"], report_payload(report)))
+        sequence += 1
+        records.append(make_event(run_id, sequence, report["time_s"], "no_eligible_guardian", report["id"], {}))
+    for report in included:
+        sequence += 1
+        records.append(make_event(run_id, sequence, scenario["horizon_s"], "pending_at_horizon", report["id"], {}))
+    (directory / "events.jsonl").write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
+    return directory / "manifest.json"
 
 
 class SimulationExportTests(unittest.TestCase):
@@ -345,6 +374,144 @@ class SimulationExportTests(unittest.TestCase):
             paired=json.loads((comparison_dir/"comparison_summary.json").read_text(encoding="utf-8"))
             self.assertEqual(set(paired["policies"]),{"fifo-nearest","coordinated"})
             self.assertEqual(paired["differences_second_minus_first"]["incidents.reported"],0)
+
+    def test_shared_categories_remain_distinct_from_unknown_priority_in_json_and_csv(self):
+        manifest=Path(__file__).resolve().parents[2]/"simulation"/"scenarios"/"example"/"manifest.json"
+        log=shared_run_to_log(manifest)
+        reports=[event for event in log["events"] if event["type"]=="reported"]
+        self.assertEqual({event["category"] for event in reports},{"Medical","Fire"})
+        self.assertEqual({event["priority"] for event in reports},{"unspecified"})
+        summary=summarize(log)
+        self.assertEqual({row["category"] for row in summary["incident_details"]},{"Medical","Fire"})
+        self.assertEqual({row["priority"] for row in summary["incident_details"]},{"unspecified"})
+        self.assertEqual({row["priority"] for row in summary["waiting_by_priority_zone"]},{"unspecified"})
+        self.assertEqual(sum(row["incident_count"] for row in summary["waiting_by_priority_zone"]),3)
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"out"
+            export_run(log,output)
+            encoded=json.loads((output/"summary.json").read_text(encoding="utf-8"))
+            self.assertEqual({(row["category"],row["priority"]) for row in encoded["incident_details"]},
+                             {("Medical","unspecified"),("Fire","unspecified")})
+            with (output/"incident_details.csv").open(encoding="utf-8",newline="") as stream:
+                csv_rows=list(csv.DictReader(stream))
+            self.assertEqual({(row["category"],row["priority"]) for row in csv_rows},
+                             {("Medical","unspecified"),("Fire","unspecified")})
+            with (output/"waiting_by_priority_zone.csv").open(encoding="utf-8",newline="") as stream:
+                waiting_rows=list(csv.DictReader(stream))
+            self.assertEqual({row["priority"] for row in waiting_rows},{"unspecified"})
+
+    def test_shared_hotspot_grid_excludes_future_reports_and_includes_horizon_boundary(self):
+        scenario=json.loads((Path(__file__).parent/"fixtures"/"simulation_horizon_scenario.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            with_future=shared_run_to_log(write_shared_run(root/"with-future",scenario))
+            without_future_scenario=copy.deepcopy(scenario)
+            without_future_scenario["reports"].pop()
+            without_future=shared_run_to_log(write_shared_run(root/"without-future",without_future_scenario,
+                                                               run_id="horizon-grid-no-future"))
+            self.assertEqual({event["incident_id"] for event in with_future["events"] if event["type"]=="reported"},
+                             {"report-a","report-b"})
+            self.assertEqual(with_future["spatial"],{"origin":[27.7,85.3],"shape":[2,5]})
+            self.assertEqual(with_future["spatial"],without_future["spatial"])
+            future_summary=summarize(with_future)
+            baseline_summary=summarize(without_future)
+            self.assertEqual(future_summary["incidents"]["reported"],2)
+            self.assertEqual(sum(cell["incident_count"] for cell in future_summary["hotspots"]),2)
+            self.assertEqual(future_summary["configuration"]["spatial_origin"],baseline_summary["configuration"]["spatial_origin"])
+            self.assertEqual(future_summary["configuration"]["spatial_shape"],baseline_summary["configuration"]["spatial_shape"])
+            self.assertEqual(future_summary["hotspots"],baseline_summary["hotspots"])
+
+            boundary_scenario=copy.deepcopy(without_future_scenario)
+            boundary_report=copy.deepcopy(scenario["reports"][2])
+            boundary_report["time_s"]=boundary_scenario["horizon_s"]
+            boundary_report["location"]={"latitude":27.71,"longitude":85.31}
+            boundary_scenario["reports"].append(boundary_report)
+            boundary_log=shared_run_to_log(write_shared_run(root/"at-horizon",boundary_scenario,
+                                                             run_id="horizon-grid-boundary"))
+            self.assertIn("report-c",{event["incident_id"] for event in boundary_log["events"] if event["type"]=="reported"})
+            boundary_summary=summarize(boundary_log)
+            self.assertEqual(boundary_summary["incidents"]["reported"],3)
+            self.assertEqual(sum(cell["incident_count"] for cell in boundary_summary["hotspots"]),3)
+            self.assertEqual(boundary_summary["configuration"]["spatial_shape"],[2,5])
+
+            empty_scenario=copy.deepcopy(scenario)
+            empty_scenario["reports"]=[]
+            empty_log=shared_run_to_log(write_shared_run(root/"empty",empty_scenario,
+                                                         run_id="horizon-grid-empty"))
+            empty_summary=summarize(empty_log)
+            self.assertEqual(empty_log["spatial"],{"origin":[0,0],"shape":[1,1]})
+            self.assertEqual(empty_summary["incidents"]["reported"],0)
+            self.assertEqual(sum(cell["incident_count"] for cell in empty_summary["hotspots"]),0)
+
+    def test_scenario_fingerprint_requires_unique_exact_report_id_correspondence(self):
+        valid=load_fixture()
+        second=copy.deepcopy(valid)
+        second["metadata"]["policy_id"]="other-policy"
+        second["metadata"]["policy_name"]="Other"
+        self.assertTrue(compare_runs(valid,second)["paired"])
+        reordered=copy.deepcopy(second)
+        report_events=[event for event in reordered["events"] if event["type"]=="reported"]
+        other_events=[event for event in reordered["events"] if event["type"]!="reported"]
+        reordered["events"]=list(reversed(report_events))+other_events
+        self.assertTrue(compare_runs(valid,reordered)["paired"])
+
+        mutations=[]
+        duplicate_actual=copy.deepcopy(second)
+        actual_reports=[event for event in duplicate_actual["events"] if event["type"]=="reported"]
+        actual_reports[1]["incident_id"]=actual_reports[0]["incident_id"]
+        mutations.append(("duplicate actual and missing expected",duplicate_actual,"duplicate event report IDs"))
+        duplicate_expected=copy.deepcopy(second)
+        duplicate_expected["scenario_content"]["reports"][1]["id"]=duplicate_expected["scenario_content"]["reports"][0]["id"]
+        mutations.append(("duplicate expected",duplicate_expected,"duplicate value"))
+        missing=copy.deepcopy(second)
+        missing["events"]=[event for event in missing["events"] if not (event["type"]=="reported" and event["incident_id"]=="i2")]
+        mutations.append(("missing report",missing,"do not match event-log report records"))
+        unexpected=copy.deepcopy(second)
+        next(event for event in unexpected["events"] if event["type"]=="reported" and event["incident_id"]=="i2")["incident_id"]="report-c"
+        mutations.append(("unexpected report",unexpected,"unexpected IDs"))
+        for label,candidate,message in mutations:
+            with self.subTest(case=label):
+                with self.assertRaisesRegex(ValueError,message):
+                    compare_runs(valid,candidate)
+
+    def test_shared_paired_runs_require_matching_supported_event_schema_versions(self):
+        manifest=Path(__file__).resolve().parents[2]/"simulation"/"scenarios"/"example"/"manifest.json"
+        first=shared_run_to_log(manifest)
+        second=copy.deepcopy(first)
+        second["metadata"]["run_id"]="capacity-example-coordinated"
+        second["metadata"]["policy_id"]="coordinated"
+        second["metadata"]["policy_name"]="Coordinated"
+        paired=compare_runs(first,second)
+        self.assertTrue(paired["paired"])
+        self.assertEqual(paired["differences_second_minus_first"]["incidents.reported"],0)
+
+        mismatched=copy.deepcopy(second)
+        mismatched["metadata"]["event_schema_version"]=2
+        with self.assertRaisesRegex(ValueError,"event_schema_version"):
+            compare_runs(first,mismatched)
+        missing_one=copy.deepcopy(second)
+        missing_one["metadata"].pop("event_schema_version")
+        with self.assertRaisesRegex(ValueError,"event_schema_version"):
+            compare_runs(first,missing_one)
+        missing_both=copy.deepcopy(first)
+        missing_both["metadata"].pop("event_schema_version")
+        missing_other=copy.deepcopy(second)
+        missing_other["metadata"].pop("event_schema_version")
+        with self.assertRaisesRegex(ValueError,"event_schema_version"):
+            compare_runs(missing_both,missing_other)
+        exporter_mismatch=copy.deepcopy(second)
+        exporter_mismatch["schema_version"]="2.0"
+        with self.assertRaisesRegex(ValueError,"schema_version"):
+            compare_runs(first,exporter_mismatch)
+
+        legacy=load_fixture()
+        legacy_other=copy.deepcopy(legacy)
+        legacy_other["metadata"]["policy_id"]="legacy-other"
+        declared_version=copy.deepcopy(legacy)
+        declared_version["metadata"]["policy_id"]="legacy-versioned"
+        declared_version["metadata"]["event_schema_version"]=1
+        with self.assertRaisesRegex(ValueError,"event_schema_version"):
+            compare_runs(declared_version,legacy_other)
 
 
 if __name__ == "__main__":
