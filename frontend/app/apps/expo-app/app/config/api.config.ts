@@ -20,6 +20,7 @@ export const API_CONFIG = {
 export const API_ENDPOINTS = {
   // Health
   HEALTH: '/health',
+  DIRECTIONS: '/directions',
 
   // User Registration & Profile
   USERS: {

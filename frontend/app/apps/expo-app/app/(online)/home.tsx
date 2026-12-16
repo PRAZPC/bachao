@@ -244,7 +244,13 @@ export default function HomeScreen() {
       </HomeTabPane>}
       {visited.has('services') && <HomeTabPane name="services" active={activeTab === 'services'} reduced={reduced}>
         <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-          reduced={reduced} animateEntrance={false} location={directory.location} locating={directory.locating} demo={servicesDemo} />
+          reduced={reduced} animateEntrance={false} location={directory.location} locating={directory.locating}
+          locationDenied={directory.denied} onRefreshLocation={directory.refreshLocation}
+          demo={servicesDemo} offline={manualOffline} onEmergency={() => {
+            setState(idle);
+            setCollapsed(false);
+            selectTab('home');
+          }} />
       </HomeTabPane>}
       {visited.has('profile') && <HomeTabPane name="profile" active={activeTab === 'profile'} reduced={reduced}>
         <ProfileTab top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
