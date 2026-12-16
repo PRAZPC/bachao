@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "run_id": "capacity-example-baseline",
+  "scenario_id": "capacity-example",
+  "scenario_schema_version": 1,
+  "event_schema_version": 1,
+  "scenario_path": "scenario.json",
+  "seed": 140,
+  "time_unit": "seconds",
+  "horizon_s": 6,
+  "policy": {"id": "fifo-nearest", "settings": {}},
+  "timing": {"speed_m_per_s": 40, "service_seconds": 2},
+  "code_version": "39a1b0b87676b888f8c6f741e81dbc241f53cde2",
+  "provenance": {
+    "synthetic": true,
+    "description": "Hand-authored example with fictional actors and illustrative coordinates. Engine revision is from PR #159."
+  },
+  "outputs": {"events": "events.jsonl"}
+}
