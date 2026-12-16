@@ -15,7 +15,6 @@ import { ProfileTab } from '../../components/profile/ProfileTab';
 import { HomeMap } from '../../components/home/HomeMap';
 import { HomeActivity } from '../../components/home/HomeActivity';
 import { ServiceDirectory } from '../../components/services/ServiceDirectoryPanel';
-import { reportCategoryForService } from '../../components/services/serviceDirectory';
 import { useServiceLocation } from '../../components/services/useServiceLocation';
 import { SOSReview } from '../../components/reporting/SOSReview';
 import { useHomeTileEntrance } from '../../components/home/useHomeTileEntrance';
@@ -245,12 +244,7 @@ export default function HomeScreen() {
       </HomeTabPane>}
       {visited.has('services') && <HomeTabPane name="services" active={activeTab === 'services'} reduced={reduced}>
         <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-          reduced={reduced} animateEntrance={false} location={directory.location} locating={directory.locating} demo={servicesDemo}
-          onReport={kind => {
-            showTab('home');
-            setState(idle);
-            report(reportCategoryForService(kind));
-          }} />
+          reduced={reduced} animateEntrance={false} location={directory.location} locating={directory.locating} demo={servicesDemo} />
       </HomeTabPane>}
       {visited.has('profile') && <HomeTabPane name="profile" active={activeTab === 'profile'} reduced={reduced}>
         <ProfileTab top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}

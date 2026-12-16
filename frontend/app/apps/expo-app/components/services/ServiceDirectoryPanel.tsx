@@ -11,9 +11,9 @@ import {
   type ServiceFilter, type ServiceKind, type ServiceLocation,
 } from './serviceDirectory';
 
-export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true, location, locating, demo = false, onReport }: {
+export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true, location, locating, demo = false }: {
   top: number; bottom: number; reduced: boolean; animateEntrance?: boolean; location: ServiceLocation | null; locating: boolean;
-  demo?: boolean; onReport: (kind: ServiceKind) => void;
+  demo?: boolean;
 }) {
   const reduceEntrance = reduced || !animateEntrance;
   const [selected, setSelected] = useState<ServiceFilter>('All');
@@ -98,16 +98,11 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
                 <View style={styles.featureCopy}>
                   <Text style={styles.featureTitle}>{nearest.name}</Text>
                   <Text style={styles.featureDetail}>{nearest.detail}</Text>
-                  <View style={styles.actions}>
-                    <ServiceButton accessibilityRole="button" accessibilityLabel={'Call ' + nearest.name}
-                      disabled={!nearest.phone} accessibilityState={{ disabled: !nearest.phone }}
-                      onPress={() => call(nearest.phone)} style={[styles.action, styles.primary, !nearest.phone && styles.unavailable]}>
-                      <Text style={[styles.actionLabel, styles.primaryLabel]}>Call</Text>
-                    </ServiceButton>
-                    <ServiceButton accessibilityRole="button" onPress={() => onReport(nearest.category)} style={styles.action}>
-                      <Text style={styles.actionLabel}>Report from here</Text>
-                    </ServiceButton>
-                  </View>
+                  <ServiceButton accessibilityRole="button" accessibilityLabel={'Call ' + nearest.name}
+                    disabled={!nearest.phone} accessibilityState={{ disabled: !nearest.phone }}
+                    onPress={() => call(nearest.phone)} style={[styles.featureCall, !nearest.phone && styles.unavailable]}>
+                    <Text style={[styles.actionLabel, styles.primaryLabel]}>Call</Text>
+                  </ServiceButton>
                 </View>
               </View>
               {others.length ? <View style={styles.list}>
@@ -231,10 +226,9 @@ const styles = StyleSheet.create({
   featureCopy: { paddingTop: 12, paddingHorizontal: 2, paddingBottom: 4 },
   featureTitle: { color: authColors.ink, fontFamily: authFonts.heading, fontSize: 19, lineHeight: 23, letterSpacing: -.38, marginTop: 6 },
   featureDetail: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 12, lineHeight: 18, marginTop: 2, marginBottom: 12 },
-  actions: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  action: { flex: 1, minHeight: 42, borderRadius: 21, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(17,17,19,.07)' },
+  featureCall: { width: '48%', minHeight: 42, borderRadius: 21, paddingHorizontal: 8,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: authColors.red },
   actionLabel: { fontFamily: authFonts.bold, fontSize: 14, textAlign: 'center', color: authColors.ink },
-  primary: { backgroundColor: authColors.red },
   primaryLabel: { color: '#fff' },
   unavailable: { opacity: .56 },
   callIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: authColors.soft, alignItems: 'center', justifyContent: 'center' },
