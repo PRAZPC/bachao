@@ -47,6 +47,7 @@ export interface RegisterStep1Request {
 export interface RegisterStep1Response {
     message: string;
     session_id: string;
+    session_expires_at?: string;
     next_step: number;
 }
 

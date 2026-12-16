@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuthReveal } from '../../components/auth/AuthReveal';
 import { IdentityPhotoSlot, identityScanDuration } from '../../components/auth/IdentityPhotoSlot';
+import { PhotoSourceDialog } from '../../components/auth/PhotoSourceDialog';
 import { VerificationHeader } from '../../components/auth/VerificationHeader';
 import { EntryButton } from '../../components/onboarding/EntryButton';
 import { Button } from '../../components/ui';
@@ -25,6 +26,7 @@ type PhotoKey = typeof photoSlots[number]['key'];
 
 export default function DocumentUploadScreen() {
   const router = useRouter();
+  const { invalidPhoto } = useLocalSearchParams<{ invalidPhoto?: string }>();
   const active = useIsFocused();
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
@@ -32,6 +34,12 @@ export default function DocumentUploadScreen() {
   const [picking, setPicking] = useState(false);
   const [scanning, setScanning] = useState<PhotoKey | null>(null);
   const pickerOpen = useRef(false);
+  const [choosing, setChoosing] = useState<PhotoKey | null>(null);
+  const rejectedSlot = photoSlots.find(slot => slot.key === invalidPhoto);
+  const [notice, setNotice] = useState<{ message: string; error?: boolean; settings?: boolean } | null>(() =>
+    rejectedSlot ? { message: `That photo couldn't be uploaded. Tap ${rejectedSlot.title} to choose a JPEG or PNG.`, error: true } : null);
+  const [rejected, setRejected] = useState<PhotoKey | null>(rejectedSlot?.key ?? null);
+  const choice = photoSlots.find(slot => slot.key === choosing);
 
   useEffect(() => {
     if (!scanning) return;
@@ -39,27 +47,45 @@ export default function DocumentUploadScreen() {
     return () => clearTimeout(timer);
   }, [scanning]);
 
-  async function pickDocument(key: PhotoKey) {
+  async function pickDocument(key: PhotoKey, source: 'camera' | 'gallery') {
     if (pickerOpen.current || scanning) return;
     pickerOpen.current = true;
+    setChoosing(null);
+    setNotice(null);
     setPicking(true);
     const applySelection = RegistrationDraft.selectPhoto(key);
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: 'images',
-        allowsEditing: true,
-        aspect: key === 'photo' ? [1, 1] : [4, 3],
-        quality: 0.8,
-      });
-      if (result.canceled || !result.assets[0]?.uri) return;
+      const options: ImagePicker.ImagePickerOptions = {
+        mediaTypes: 'images', allowsEditing: true, aspect: key === 'photo' ? [1, 1] : [4, 3], quality: 0.8,
+      };
+      if (source === 'camera' && Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) {
+          setNotice({ message: 'Camera access is off.', error: true, settings: true });
+          return;
+        }
+      }
+      const result = await (source === 'camera'
+        ? ImagePicker.launchCameraAsync(options) : ImagePicker.launchImageLibraryAsync(options));
+      const asset = result.canceled ? null : result.assets[0];
+      if (!asset?.uri) {
+        setNotice({ message: 'No photo chosen. Your other photos are kept.' });
+        return;
+      }
+      if (asset.mimeType && !['image/jpeg', 'image/jpg', 'image/png'].includes(asset.mimeType)) {
+        setRejected(key);
+        setNotice({ message: 'Choose a JPEG or PNG image. Your other photos are kept.', error: true });
+        return;
+      }
 
-      const updated = applySelection(result.assets[0].uri);
+      const updated = applySelection(asset.uri);
       if (updated) {
         setDocuments(updated);
+        if (key === rejected) setRejected(null);
         if (!reduced) setScanning(key);
       }
     } catch {
-      Alert.alert('Error', 'Failed to pick image');
+      setNotice({ message: 'Couldn’t open the photo picker. Try again.', error: true });
     } finally {
       pickerOpen.current = false;
       setPicking(false);
@@ -68,7 +94,7 @@ export default function DocumentUploadScreen() {
 
   const bottom = Math.max(36, insets.bottom + 12);
   const busy = picking || scanning !== null;
-  const canContinue = !busy && photoSlots.every(({ key }) => documents[key]);
+  const canContinue = !busy && !rejected && photoSlots.every(({ key }) => documents[key]);
 
   if (!RegistrationDraft.hasSession()) {
     return (
@@ -79,8 +105,11 @@ export default function DocumentUploadScreen() {
           <Text style={styles.subtitle}>
             Your registration session is no longer available. Verify your number to continue.
           </Text>
-          <Button label="Return to phone verification"
-            onPress={() => router.replace('/(auth)/sign-up')} fullWidth />
+          <Button label="Verify again" onPress={() => {
+            const phoneNumber = RegistrationDraft.getPhone();
+            if (phoneNumber) router.replace({ pathname: '/(auth)/otp-verify', params: { phoneNumber } });
+            else router.replace('/(auth)/sign-up');
+          }} fullWidth />
         </View>
       </View>
     );
@@ -105,15 +134,27 @@ export default function DocumentUploadScreen() {
           </AuthReveal>
           <AuthReveal duration={700} active={active} reduced={reduced} delay={200} style={styles.list}>
             {photoSlots.map(({ key, ...slot }) => (
-              <IdentityPhotoSlot
-                key={key}
-                {...slot}
-                uri={documents[key]}
-                scanning={scanning === key}
-                reduced={reduced}
-                disabled={busy}
-                onPress={() => pickDocument(key)}
-              />
+              <View key={key} style={styles.slotGroup}>
+                <IdentityPhotoSlot
+                  {...slot}
+                  uri={documents[key]}
+                  scanning={scanning === key}
+                  rejected={rejected === key}
+                  reduced={reduced}
+                  disabled={busy}
+                  onPress={() => Platform.OS === 'web' && !documents[key] ? void pickDocument(key, 'gallery') : setChoosing(key)}
+                />
+                {notice && (rejected ?? 'citizenshipBack') === key && (
+                  <View style={[styles.notice, notice.error && styles.noticeError]}>
+                    <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{notice.message}</Text>
+                    {notice.settings && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => {
+                      void Linking.openSettings().catch(() => setNotice({ message: 'Open Android Settings to allow camera access.', error: true }));
+                    }}>
+                      <Text style={styles.settings}>Open settings</Text>
+                    </Pressable>}
+                  </View>
+                )}
+              </View>
             ))}
           </AuthReveal>
         </View>
@@ -130,6 +171,10 @@ export default function DocumentUploadScreen() {
           />
         </AuthReveal>
       </View>
+      {choice && <PhotoSourceDialog title={choice.title} replacing={!!documents[choice.key]} reduced={reduced}
+        onCamera={() => { void pickDocument(choice.key, 'camera'); }}
+        onGallery={() => { void pickDocument(choice.key, 'gallery'); }}
+        onClose={() => setChoosing(null)} />}
     </View>
   );
 }
@@ -143,6 +188,11 @@ const styles = StyleSheet.create({
   subtitleBlock: { marginTop: 8 },
   subtitle: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 14, lineHeight: 21 },
   list: { marginTop: 22, gap: 12 },
+  slotGroup: { gap: 8 },
+  notice: { backgroundColor: '#FDF1D8', padding: 11, borderRadius: 15, gap: 8, flexDirection: 'row', alignItems: 'center' },
+  noticeError: { backgroundColor: '#FBE1DA' },
+  noticeText: { flex: 1, fontFamily: authFonts.semibold, color: authColors.ink, fontSize: 13 },
+  settings: { fontFamily: authFonts.bold, color: authColors.error, fontSize: 13, textDecorationLine: 'underline' },
   footer: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   footerContent: { width: '100%', maxWidth: 440, paddingHorizontal: 24 },
 });
