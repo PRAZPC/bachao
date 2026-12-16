@@ -248,7 +248,8 @@ export default function HomeScreen() {
       </HomeTabPane>}
       {visited.has('profile') && <HomeTabPane name="profile" active={activeTab === 'profile'} reduced={reduced}>
         <ProfileTab top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-          active={activeTab === 'profile'} animateEntrance={false} reduced={reduced} location={where} demo={profileDemo}
+          active={activeTab === 'profile'} animateEntrance={false} reduced={reduced} location={where} offline={offline} demo={profileDemo}
+          onRefreshLocation={() => { void load(true); }}
           onOpenAccount={() => router.push('/(online)/account-details')}
           onSignOut={() => router.push({ pathname: '/(online)/account-details', params: { action: 'sign-out' } })} />
       </HomeTabPane>}

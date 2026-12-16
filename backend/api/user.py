@@ -4,7 +4,7 @@ from fastapi import APIRouter, Form, File, UploadFile, HTTPException, Depends
 from fastapi.security import HTTPBearer
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
-from model.user import PhoneVerification, BasicInfo
+from model.user import PhoneVerification, BasicInfo, MedicalIdUpdate
 from services.user_service import UserService
 from core.database import get_db
 from core.auth import get_current_user
@@ -15,8 +15,10 @@ import shutil
 
 from core.dev_otp import otp_matches, VERIFY_PHONE_OTP, LOGIN_OTP, REGISTER_STEP1_OTP
 from core.phone import canonicalize_phone
+from api.emergency_contacts import router as emergency_contacts_router
 
 router = APIRouter()
+router.include_router(emergency_contacts_router, prefix="/profile/contacts")
 security = HTTPBearer()
 
 # Create uploads directory if it doesn't exist
@@ -253,10 +255,33 @@ async def get_user_profile(current_user: User = Depends(get_current_user)):
         "emergency_contact_name": current_user.emergency_contact_name,
         "emergency_contact_phone": current_user.emergency_contact_phone,
         "blood_group": current_user.blood_group,
+        "medical_allergies": current_user.medical_allergies,
+        "medical_conditions": current_user.medical_conditions,
         "role": current_user.role.value,
         "is_verified": current_user.is_verified,
         "created_at": current_user.created_at
     }
+
+@router.put("/profile/medical-id")
+async def update_medical_id(
+    body: MedicalIdUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Save private medical details owned by the signed-in user."""
+    blood = (body.blood_group or "").strip().upper().replace("−", "-")
+    if blood and blood not in {"A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"}:
+        raise HTTPException(status_code=422, detail="Choose a listed blood group.")
+    current_user.blood_group = blood or None
+    current_user.medical_allergies = (body.allergies or "").strip() or None
+    current_user.medical_conditions = (body.conditions or "").strip() or None
+    db.commit()
+    return {
+        "blood_group": current_user.blood_group,
+        "medical_allergies": current_user.medical_allergies,
+        "medical_conditions": current_user.medical_conditions,
+    }
+
 
 @router.get("/profile/photo/{kind}")
 async def get_own_photo(kind: str, current_user: User = Depends(get_current_user)):

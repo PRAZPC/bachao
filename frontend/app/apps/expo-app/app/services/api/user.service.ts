@@ -14,6 +14,8 @@ import type {
   UserProfile,
 } from './types';
 
+export type EmergencyContact = { id: string; name: string; phone_number: string };
+
 export class UserService {
   /**
    * Step 1: Phone verification with OTP
@@ -153,6 +155,25 @@ export class UserService {
   /**
    * Get current user profile
    */
+  static getEmergencyContacts() {
+    return ApiClient.get<{ contacts: EmergencyContact[] }>(API_ENDPOINTS.USERS.CONTACTS);
+  }
+
+  static saveEmergencyContact(details: Omit<EmergencyContact, 'id'>, id?: string) {
+    return id ? ApiClient.put<EmergencyContact>(API_ENDPOINTS.USERS.CONTACT(id), details) :
+      ApiClient.post<EmergencyContact>(API_ENDPOINTS.USERS.CONTACTS, details);
+  }
+
+  static removeEmergencyContact(id: string) {
+    return ApiClient.delete(API_ENDPOINTS.USERS.CONTACT(id));
+  }
+
+  static saveMedicalId(details: { blood_group: string | null; allergies: string; conditions: string }) {
+    return ApiClient.put<Pick<UserProfile, 'blood_group' | 'medical_allergies' | 'medical_conditions'>>(
+      API_ENDPOINTS.USERS.MEDICAL_ID, details,
+    );
+  }
+
   static async getUserProfile(): Promise<UserProfile> {
     return ApiClient.get<UserProfile>(API_ENDPOINTS.USERS.PROFILE);
   }
