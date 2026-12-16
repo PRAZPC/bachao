@@ -341,8 +341,14 @@ class VolunteerEvent(Base):
 class ReplayExecution(Base):
     """Durable attempt metadata; retained when disposable synthetic fixtures are cleaned."""
     __tablename__ = "replay_executions"
-    __table_args__ = (Index("uq_replay_active_incident", "incident_id", unique=True, sqlite_where=text("status = 'running'")),)
+    __table_args__ = (
+        Index("uq_replay_active_fixture", "fixture_reference", unique=True,
+              sqlite_where=text("status = 'running'")).ddl_if(dialect="sqlite"),
+    )
     id = Column(String(36), primary_key=True)
+    # Legacy audit rows may lack a provable fixture reference.
+    fixture_reference = Column(String(50), nullable=True, index=True)
+    lease_expires_at = Column(DateTime(timezone=True), nullable=True)
     incident_id = Column(Integer, nullable=True, index=True)
     guardian_id = Column(Integer, nullable=True, index=True)
     status = Column(String(20), nullable=False, default="running")

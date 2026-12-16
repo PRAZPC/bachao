@@ -40,22 +40,13 @@ def valid_position(lat, lng) -> bool:
     return math.isfinite(lat) and math.isfinite(lng) and abs(lat) <= 90 and abs(lng) <= 180
 
 
-def apply_guardian_location(guardian, latitude: float, longitude: float, db, *, synthetic: bool = False):
+def apply_guardian_location(guardian, latitude: float, longitude: float, db, *, commit: bool = True):
     """Shared validated location write used by the authenticated endpoint and isolated replay adapter."""
     from services.guardian_service import GuardianService
-    from model.database_models import Incident
     if not valid_position(latitude, longitude):
         raise ValueError("latitude or longitude is out of range")
-    if synthetic:
-        assigned = db.query(Incident).filter(Incident.assigned_guardian_id == guardian.id,
-            Incident.source == "SIMULATION").first()
-        if not guardian.user or not (guardian.user.email or "").startswith("replay-"):
-            raise PermissionError("Synthetic guardian required")
-        # During MOVING, the associated simulation must already have accepted this guardian.
-        if not assigned:
-            raise PermissionError("Synthetic guardian is not assigned to a simulation")
     previous = (guardian.current_lat, guardian.current_lng, guardian.last_location_update)
-    updated = GuardianService.update_guardian_location(guardian.id, latitude, longitude, db)
+    updated = GuardianService.update_guardian_location(guardian.id, latitude, longitude, db, commit=commit)
     return updated, previous
 
 

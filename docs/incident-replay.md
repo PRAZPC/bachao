@@ -1,21 +1,40 @@
 # Staff incident replay
 
-The Incident Replay page is available to authenticated ADMIN and DISPATCHER staff at `/api/backend-dashboard/incident-replay`. All replay APIs are protected by the same `require_staff` dependency.
+The Incident Replay page is at /api/backend-dashboard/incident-replay. The page and its APIs require an active ADMIN or DISPATCHER account. Create a synthetic scenario, select the guardian with the incident’s matching reference, and run the lifecycle. Previous attempts and routing diagnostics are visible after refresh and after cleanup.
 
-Replay is disabled unless `BACHAO_REPLAY_ENABLED=true`. It accepts an in-memory SQLite database, or a SQLite URL whose exact value is also set in `BACHAO_REPLAY_DB_URL`, whose URL contains `replay`, and whose URL is not the conventional `bachao.db`. The database URL is checked from the active SQLAlchemy connection. Never point this at production or a database containing real users.
+## Database setup and fixture identity
 
-Create a synthetic scenario from the page. It creates an incident with source `SIMULATION` and paired replay ownership markers, plus a guardian with replay-only email and simulation certificate markers. Replay uses the existing guardian response service for acceptance, arrival and completion, and the same validated location update operation used by the authenticated location endpoint for movement. Routing diagnostics use the existing OSRM demo route helper and report unavailable when it returns no route. Replay does not call the guardian endpoint over HTTP, invoke the location endpoint tracking publisher, or publish WebSocket events. The focused integration test mocks and asserts both WebSocket publish and location tracking publication remain untouched through a complete lifecycle. Repository call-path inspection found no outbound SMS, phone-call, push-notification or guardian-alert provider reachable from replay. The backend SMS route is inbound gateway intake only; SMS ingress, SOS broadcasts, severity alerts and organization alerts are separate application paths and are not called by replay. The normal authenticated location endpoint still follows its existing tracking publication path.
+Set BACHAO_REPLAY_ENABLED=true. File-backed databases also require BACHAO_REPLAY_DB_URL to exactly match the application’s SQLAlchemy SQLite URL. Use a dedicated filename with a replay component, such as sqlite:///local-replay.sqlite. SQLite URI and query options are rejected. The check uses the active session’s database URL and checks the resolved filename as well. Use a file-backed SQLite database for staff workflows, concurrency, and restart testing. Use in-memory SQLite only for tests with a shared connection and sequential calls.
 
-Each execution and lifecycle event is stored in `replay_executions` and `replay_events`. Dashboard refreshes retrieve this persisted history. Cleanup requires confirmation and deletes only replay incidents matching the source, reference and description markers, plus guardians matching both replay-only account and simulation certificate markers; execution/event history is retained with a cleanup marker.
+The incident must have source SIMULATION, a valid SIM reference, the exact synthetic description, and no reporter account. The guardian must have the replay email with the same reference suffix, the Guardian role, and both simulation certificate markers. Discovery and cleanup use these same marker checks. Replays require the two fixtures from the same scenario.
 
-Run the focused checks with the backend virtual environment:
+Execution history uses the unique incident reference, which new fixtures generate from a UUID. Integer incident and guardian IDs are retained as audit context and used for live relational lookups. A new fixture can reuse either row ID and still has independent history.
+
+The first replay operation on a database from the original PR adds the fixture reference, lease column, and replacement index transactionally. Stop old backend processes before upgrading. Legacy attempts are associated with a live fixture only when the original paired timestamp markers and attempt start time establish the association. Cleaned or ambiguous audit rows retain their original IDs and events with an empty fixture reference. Legacy running attempts become interrupted during the upgrade.
+
+## Execution and recovery
+
+SQLite takes a write reservation with BEGIN IMMEDIATE before each claim, lifecycle checkpoint, renewal, or cleanup. A partial unique index permits one running attempt per fixture reference. Each attempt ID is also its ownership token. The worker checks the token, lease, and fixture identity inside every lifecycle write transaction.
+
+The lease lasts 60 seconds. Checkpoints renew it, and a separate short database transaction renews it every 15 seconds during file-backed routing. Workers release the database lock while contacting OSRM, so different fixtures can route concurrently. If a process crashes or cannot renew its lease for a full lease interval, the next run may mark the old attempt interrupted and claim a successor. An expired worker cannot save results, add failure events, or change fixture state. Committed lifecycle history survives a process exit. A transaction that was in progress at exit rolls back. Pause or renewal delays beyond the lease can interrupt an otherwise healthy worker. Use one host with a stable system clock and a local SQLite file.
+
+Acceptance, movement, arrival, and completion each commit their domain changes and audit checkpoints together. Completion also commits the execution’s completed status. On retry, the adapter checks the persisted incident state, guardian assignment, and ordered responses. It reuses committed transitions and records reconciliation when an older attempt lacks a checkpoint. Inconsistent fixtures produce a conflict and can be cleaned up. Unexpected failures roll back the current stage, preserve earlier checkpoints, and surface as server errors. The audit records a safe failure message while the request’s exception follows the server error path.
+
+Cleanup is a single transaction. An active lease prevents deletion. Expired attempts can be marked interrupted as part of cleanup. Cleanup refuses to break references from unrelated incidents or responses. It retains execution and event history, and marks the attempts whose fixtures it removed. A failed deletion rolls back and, if the database remains available, stores a cleanup failure event.
+
+## Routing and HTTP responses
+
+Only the synthetic coordinates are sent to the public OSRM demo server. The existing route/distance callers keep their straight-line fallback. Replay records a safe category and message for unavailable routes, timeouts, provider errors, and malformed responses. The lifecycle continues when routing is unavailable. Neither raw provider responses nor exception strings are exposed in replay history.
+
+The replay APIs return a structured detail object with code and message for domain errors. HTTP 403 covers disabled or unsafe databases and non-owned or mismatched fixtures. HTTP 404 covers missing fixtures. HTTP 409 covers active or completed attempts, inconsistent lifecycle data, interrupted ownership, and cleanup conflicts. FastAPI returns HTTP 422 for invalid path parameters. Authentication still returns HTTP 401 or 403, and page navigation redirects unauthenticated browsers to sign-in.
+
+Replay calls the guardian response and validated location persistence services directly. Endpoint-level guardian alerts, tracking publications, WebSocket broadcasts, SMS, voice calls, and push notifications are outside this call path. Keep the replay database dedicated to synthetic fixtures and test staff accounts.
+
+## Checks
+
+Install backend/requirements-test.txt in the backend virtual environment. From the repository root:
 
 ```bash
-PYTHONPATH=backend DATABASE_URL=sqlite:// backend/venv/bin/python -m unittest discover -s backend/tests -p 'test_incident_replay.py' -v
+PYTHONPATH=backend DATABASE_URL=sqlite:// python -m unittest discover -s backend/tests -p 'test_incident_replay.py' -v
+node --test backend/tests/test_incident_replay_ui.cjs
 ```
-
-Install `backend/requirements-test.txt` in that virtual environment to run the FastAPI staff-route and authenticated guardian-location endpoint tests. The repository's normal `requirements.txt` remains the runtime dependency set.
-
-The replay adapter is intentionally local to the staff interface. Future generated-fixture infrastructure (issue #145) can be connected by supplying fixture creation while retaining these execution/event records and staff routes.
-
-Retries create linked execution attempts and consult persisted successful checkpoints so acceptance and movement are not repeated after a later failure. An active attempt is rejected, and a completed or resolved incident cannot be replayed. SQLite enforces one running execution per incident with a partial unique index; concurrent claims are rejected and are covered with a disposable file-backed SQLite test. Cleanup runs in one transaction; failures roll back fixture deletions and retain a cleanup failure event/status. Route-provider exceptions are recorded as unavailable diagnostics while the valid incident lifecycle continues. Staff-route authorization and authenticated location behavior have integration coverage. The dashboard has been exercised in a real browser against disposable SQLite, including lifecycle completion, a controlled movement failure, checkpointed retry, cleanup and unauthenticated redirect. There are no external delivery providers in this backend call graph to exercise; other production notification/broadcast paths are outside replay and were inspected but not executed. Do not use this feature as a production diagnostic or dispatch tool.
