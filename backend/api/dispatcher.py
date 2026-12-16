@@ -35,6 +35,7 @@ def list_incidents(
         # Regular users can only see their own incidents
         incidents = IncidentService.get_incidents_for_user(current_user.id, db)
     
+    show_reporter = current_user.role != UserRole.GUARDIAN
     return [
         {
             "id": incident.id,
@@ -44,8 +45,8 @@ def list_incidents(
             "longitude": incident.longitude,
             "source": incident.source,
             "status": incident.status.value,
-            "creator": incident.creator.name if incident.creator else None,
-            "sender_phone": incident.sender_phone,
+            "creator": incident.creator.name if show_reporter and incident.creator else None,
+            "sender_phone": incident.sender_phone if show_reporter else None,
             "created_at": incident.created_at.isoformat(),
             "updated_at": incident.updated_at.isoformat() if incident.updated_at else None,
             **location_fields(incident),
@@ -73,6 +74,7 @@ def list_active_incidents(
             if i.id in active_ids
         ]
     
+    show_reporter = current_user.role != UserRole.GUARDIAN
     return [
         {
             "id": incident.id,
@@ -81,7 +83,7 @@ def list_active_incidents(
             "latitude": incident.latitude,
             "longitude": incident.longitude,
             "source": incident.source,
-            "creator": incident.creator.name if incident.creator else None,
+            "creator": incident.creator.name if show_reporter and incident.creator else None,
             "created_at": incident.created_at.isoformat(),
             **location_fields(incident),
             **severity_fields(incident)

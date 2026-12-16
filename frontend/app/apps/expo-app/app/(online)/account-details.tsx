@@ -17,6 +17,7 @@ import { Button, Card, Row } from '../../components/ui';
 import { authColors, authFonts } from '../config/authTheme';
 import { colors, radius, spacing, typography } from '../config/theme';
 import Session from '../services/session';
+import { RoleApplicationDraft } from '../services/roleApplicationDraft';
 import { UserService } from '../services/api/user.service';
 import { GuardiansService } from '../services/api/guardians.service';
 import { OrganizationsService } from '../services/api/organization.service';
@@ -259,7 +260,8 @@ export default function AccountProfile() {
                           : undefined}
                       />
                     ) : guardianQuery.isSuccess && !guardianQuery.isFetching ? (
-                      <Row title="Apply to be a guardian"
+                      <Row title={RoleApplicationDraft.has('guardian') ? 'Continue guardian application' : 'Apply to be a guardian'}
+                        subtitle={RoleApplicationDraft.has('guardian') ? 'Draft saved' : undefined}
                         onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/guardian', params: { from: 'profile' } })} />
                     ) : null}
                   </Card>
@@ -274,7 +276,8 @@ export default function AccountProfile() {
                         subtitle={volunteer.stage.replace(/_/g, ' ')}
                         onPress={() => router.push('/(online)/volunteer-status')} />
                     ) : volunteerQuery.isSuccess && !volunteerQuery.isFetching ? (
-                      <Row title="Apply to volunteer"
+                      <Row title={RoleApplicationDraft.has('volunteer-kyc') ? 'Continue volunteer application' : 'Apply to volunteer'}
+                        subtitle={RoleApplicationDraft.has('volunteer-kyc') ? 'Draft saved' : undefined}
                         onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params: { from: 'profile' } })} />
                     ) : null}
                   </Card>
@@ -288,7 +291,8 @@ export default function AccountProfile() {
                       <Row title="View organization status" subtitle={organization.name}
                         onPress={() => router.push('/(online)/organization-status')} />
                     ) : organizationQuery.isSuccess && !organizationQuery.isFetching ? (
-                      <Row title="Apply as an organization"
+                      <Row title={RoleApplicationDraft.has('organization') ? 'Continue organization application' : 'Apply as an organization'}
+                        subtitle={RoleApplicationDraft.has('organization') ? 'Draft saved' : undefined}
                         onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } })} />
                     ) : null}
                   </Card>

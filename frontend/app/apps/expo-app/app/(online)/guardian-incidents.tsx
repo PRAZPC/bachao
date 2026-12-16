@@ -10,9 +10,11 @@ import {
   AppState,
   StatusBar,
   Linking,
+  TextInput,
+  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AppBar, Button, Card, Field, StatusChip } from '../../components/ui';
+import { AppBar, Button, Card, StatusChip } from '../../components/ui';
 import { colors, spacing, typography } from '../config/theme';
 import { GuardiansService } from '../services/api/guardians.service';
 import type { ActiveIncident, GuardianProfile } from '../services/api/types';
@@ -38,6 +40,13 @@ import {
   myAlertRouteText,
 } from '../services/guardianIncidents';
 import type { MyAlert } from '../services/guardianIncidents';
+import {
+  GuardianOutcome, GuardianResponseButton, GuardianResponseSheet, GuardianStages, type GuardianEnd,
+} from '../../components/guardian/GuardianResponseSheet';
+import { authColors, authFonts } from '../config/authTheme';
+import { homeCategories } from '../data/homeEmergencies';
+import { getIncidentType } from '../utils/smsEncoder';
+import { homeMapDefault } from '../services/homeMapHtml';
 
 type Gate = 'loading' | 'guardian' | 'not_guardian' | 'error';
 type Notice = { kind: 'ok' | 'error'; text: string } | null;
@@ -53,6 +62,8 @@ export default function GuardianIncidentsScreen() {
   const currentAlert = React.useRef<MyAlert | null>(null);
   const safeIncident = React.useRef<number | null>(null);
   const refreshSequence = React.useRef(0);
+  const selectedAlert = React.useRef<number | null>(null);
+  const sendingResponse = React.useRef(false);
   const needsAvailabilityRefresh = React.useRef(false);
 
   const updateMyAlert = useCallback((alert: MyAlert | null) => {
@@ -66,7 +77,15 @@ export default function GuardianIncidentsScreen() {
   const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
   const [actions] = useState(createActionClock);
   const [live, setLive] = useState<GuardianSocketState>('offline');
-  const [mapFor, setMapFor] = useState<number | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [showResponse, setShowResponse] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [outcome, setOutcome] = useState<GuardianEnd | null>(null);
+
+  const clearReview = useCallback(() => {
+    selectedAlert.current = null;
+    setReviewing(false);
+  }, []);
 
   const loadProfile = useCallback(async () => {
     setGate('loading');
@@ -95,13 +114,10 @@ export default function GuardianIncidentsScreen() {
         const next = toMyAlert(mine);
         if (currentAlert.current && currentAlert.current.id !== next?.id) {
           needsAvailabilityRefresh.current = true;
-          setMapFor(null);
-          setNotice({
-            kind: 'ok',
-            text: safeIncident.current === currentAlert.current.id
-              ? 'The reporter marked themselves safe. Your response to that alert has ended.'
-              : 'This alert is no longer assigned to you.',
-          });
+          clearReview();
+          setClosing(false);
+          setShowResponse(false);
+          setOutcome(safeIncident.current === currentAlert.current.id ? 'safe' : 'ended');
         }
         updateMyAlert(next);
       }
@@ -124,13 +140,18 @@ export default function GuardianIncidentsScreen() {
     try {
       const list = await GuardiansService.getActiveIncidents();
       if (stillCurrent()) {
-        setIncidents(Array.isArray(list) ? list : []);
+        const open = Array.isArray(list) ? list : [];
+        if (selectedAlert.current !== null && !open.some(item => item.id === selectedAlert.current)) {
+          clearReview();
+          setOutcome('unavailable');
+        }
+        setIncidents(open);
         setListFailed(false);
       }
     } catch {
       if (stillCurrent()) setListFailed(true);
     }
-  }, [actions, updateMyAlert]);
+  }, [actions, clearReview, updateMyAlert]);
 
   useEffect(() => {
     if (!approved) return undefined;
@@ -221,7 +242,7 @@ export default function GuardianIncidentsScreen() {
   };
 
   const respond = async (incident: ActiveIncident, type: 'ACCEPTED' | 'DECLINED') => {
-    if (busy) return;
+    if (busy || sendingResponse.current) return;
     let eta: number | undefined;
     if (type === 'ACCEPTED') {
       const parsed = parseArrivalMinutes(arrivalText);
@@ -231,33 +252,40 @@ export default function GuardianIncidentsScreen() {
       }
       eta = parsed;
     }
+    sendingResponse.current = true;
     setBusy(true);
     setNotice(null);
     actions.begin();
     try {
       await GuardiansService.respond(incident.id, type, eta);
+      clearReview();
       if (type === 'ACCEPTED') {
+        setShowResponse(true);
         updateMyAlert({ id: incident.id, type: incident.type, latitude: incident.latitude, longitude: incident.longitude, stage: 'ACCEPTED' });
         setIncidents((prev) => prev.filter((i) => i.id !== incident.id));
         setProfile((p) => (p ? { ...p, is_available: false } : p));
         setNotice({ kind: 'ok', text: 'You took this alert. Go to the location and mark when you arrive.' });
       } else {
         setDeclined((prev) => [...prev, incident.id]);
-        setNotice({ kind: 'ok', text: 'Declined. The alert stays open for other guardians.' });
+        setOutcome('declined');
       }
     } catch (e: any) {
       if (e?.statusCode === 409 || e?.statusCode === 404) {
+        clearReview();
+        setOutcome('unavailable');
         setIncidents((prev) => prev.filter((i) => i.id !== incident.id));
       }
       setNotice({ kind: 'error', text: describeRespondError(e) });
     } finally {
       actions.end();
+      sendingResponse.current = false;
       setBusy(false);
     }
   };
 
   const progress = async (type: 'ARRIVED' | 'COMPLETED') => {
-    if (busy || !myAlert) return;
+    if (busy || sendingResponse.current || !myAlert) return;
+    sendingResponse.current = true;
     setBusy(true);
     setNotice(null);
     actions.begin();
@@ -268,6 +296,8 @@ export default function GuardianIncidentsScreen() {
         setNotice({ kind: 'ok', text: 'Arrival recorded.' });
       } else {
         updateMyAlert(null);
+        setClosing(false);
+        setShowResponse(false);
         setProfile((p) => (p ? { ...p, is_available: true } : p));
         setNotice({ kind: 'ok', text: 'Alert completed. You are available again.' });
       }
@@ -275,6 +305,7 @@ export default function GuardianIncidentsScreen() {
       setNotice({ kind: 'error', text: describeRespondError(e) });
     } finally {
       actions.end();
+      sendingResponse.current = false;
       setBusy(false);
       void refresh();
     }
@@ -293,9 +324,27 @@ export default function GuardianIncidentsScreen() {
   };
 
   const reviewAlert = (id: number) => {
+    setNotice(null);
     setArrivalText('10');
-    setMapFor(id);
+    selectedAlert.current = id;
+    setReviewing(true);
   };
+  const selected = reviewing ? incidents.find(incident => incident.id === selectedAlert.current) : null;
+  const shown = selected ?? (showResponse ? myAlert : null);
+  const heading = selected ? 'Incoming alert' : closing ? 'Close incident?' :
+    myAlert?.stage === 'ARRIVED' ? 'You’ve arrived' : 'You’re on the way';
+  const art = shown && homeCategories.find(category => getIncidentType(category.code).apiType === shown.type)?.image;
+  const shownDistance = selected && myPos ? distanceKm(myPos.lat, myPos.lng, selected.latitude, selected.longitude) : null;
+
+  function closeResponse() {
+    if (sendingResponse.current) return;
+    if (closing) setClosing(false);
+    else {
+      clearReview();
+      setShowResponse(false);
+    }
+    setNotice(null);
+  }
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -338,12 +387,7 @@ export default function GuardianIncidentsScreen() {
                 <View style={styles.stack}>
                   <StatusChip label={myAlert.stage === 'ACCEPTED' ? 'On the way' : 'Arrived'} tone="info" />
                   <Text accessibilityRole="header" style={styles.title}>{myAlert.type}</Text>
-                  <IncidentMap
-                    pins={incidentPins(myAlert.latitude, myAlert.longitude, myAlert.type, myPos)}
-                    route={myAlertRoute(myAlert)}
-                  />
-                  {!!myAlertRouteText(myAlert) && <Text style={styles.body}>{myAlertRouteText(myAlert)}</Text>}
-                  <Button label="Open directions" variant="secondary" onPress={() => openNavigation(myAlert)} fullWidth />
+                  <Button label="View response" variant="secondary" onPress={() => setShowResponse(true)} fullWidth />
                 </View>
               </Card>
             ) : (
@@ -397,33 +441,14 @@ export default function GuardianIncidentsScreen() {
                   const details = [
                     ago === null ? '' : String(ago) + ' min ago',
                     distance === null ? '' : 'About ' + distance.toFixed(1) + ' km away',
-                    incident.creator ? 'Reported by ' + incident.creator : '',
                   ].filter(Boolean).join(' · ');
-                  const reviewing = mapFor === incident.id;
 
                   return (
                     <Card key={incident.id}>
                       <View style={styles.stack}>
                         <Text style={styles.title}>{incident.type}</Text>
                         {!!details && <Text style={styles.body}>{details}</Text>}
-                        {reviewing ? (
-                          <>
-                            <IncidentMap pins={incidentPins(incident.latitude, incident.longitude, incident.type, myPos)} />
-                            <Field
-                              label="Arrival estimate in minutes"
-                              value={arrivalText}
-                              onChangeText={setArrivalText}
-                              keyboardType="number-pad"
-                              maxLength={4}
-                              editable={!busy}
-                            />
-                            <Button label="Accept alert" disabled={busy} onPress={() => respond(incident, 'ACCEPTED')} fullWidth />
-                            <Button label="Decline alert" variant="secondary" disabled={busy} onPress={() => respond(incident, 'DECLINED')} fullWidth />
-                            <Button label="Close details" variant="ghost" disabled={busy} onPress={() => setMapFor(null)} fullWidth />
-                          </>
-                        ) : (
-                          <Button label="Review alert" variant="secondary" disabled={busy} onPress={() => reviewAlert(incident.id)} fullWidth />
-                        )}
+                        <Button label="Review alert" variant="secondary" disabled={busy} onPress={() => reviewAlert(incident.id)} fullWidth />
                       </View>
                     </Card>
                   );
@@ -431,17 +456,59 @@ export default function GuardianIncidentsScreen() {
               </>
             )}
           </ScrollView>
-          {myAlert && (
-            <View style={styles.footer}>
-              {myAlert.stage === 'ACCEPTED' ? (
-                <Button label="I have arrived" disabled={busy} onPress={() => progress('ARRIVED')} fullWidth />
-              ) : (
-                <Button label="Complete response" disabled={busy} onPress={() => progress('COMPLETED')} fullWidth />
-              )}
-            </View>
-          )}
         </>
       )}
+      {outcome && <GuardianOutcome kind={outcome} onBack={() => { setOutcome(null); setNotice(null); }} />}
+      {!outcome && shown && <GuardianResponseSheet title={heading} onBack={closeResponse}
+        map={<IncidentMap fill pins={incidentPins(shown.latitude, shown.longitude, shown.type, myPos)}
+          view={{ lat: shown.latitude, lng: shown.longitude, zoom: homeMapDefault.zoom }} route={myAlertRoute(myAlert)} />}>
+        {notice?.kind === 'error' && <Text accessibilityRole="alert" style={styles.responseError}>{notice.text}</Text>}
+        {selected ? (
+          <>
+            <View style={styles.responseAbout}>
+              {art && <Image source={art} style={styles.art} resizeMode="contain" />}
+              <View style={styles.responseCopy}>
+                <Text style={styles.responseLabel}>{selected.type}</Text>
+                {shownDistance !== null && <Text style={styles.responseText}>{shownDistance.toFixed(1)} km away</Text>}
+              </View>
+            </View>
+            <Text style={styles.responseText}>Reporter details are shared after you accept.</Text>
+            <TextInput accessibilityLabel="Arrival estimate in minutes" placeholder="Arrival estimate in minutes"
+              value={arrivalText} onChangeText={setArrivalText} keyboardType="number-pad" maxLength={4}
+              editable={!busy} style={styles.estimate} />
+            <GuardianResponseButton label="Accept" primary disabled={busy} onPress={() => void respond(selected, 'ACCEPTED')} />
+            <GuardianResponseButton label="Decline" disabled={busy} onPress={() => void respond(selected, 'DECLINED')} />
+          </>
+        ) : myAlert && (
+          <>
+            <GuardianStages step={closing ? 3 : myAlert.stage === 'ARRIVED' ? 2 : 1} />
+            {closing ? (
+              <>
+                <Text style={styles.responseText}>This tells the reporter and the control room it’s closed.</Text>
+                <GuardianResponseButton label="Confirm closure" primary disabled={busy} onPress={() => void progress('COMPLETED')} />
+                <GuardianResponseButton label="Not yet" disabled={busy} onPress={() => setClosing(false)} />
+              </>
+            ) : myAlert.stage === 'ARRIVED' ? (
+              <>
+                <Text style={styles.responseText}>Stay with the reporter until help is no longer needed.</Text>
+                <GuardianResponseButton label="Close incident" primary disabled={busy} onPress={() => setClosing(true)} />
+              </>
+            ) : (
+              <>
+                <View style={styles.responseAbout}>
+                  <View style={styles.responseCopy}>
+                    <Text style={styles.responseText}>Reporter</Text>
+                    <Text style={styles.responseLabel}>{myAlert.reporter || 'Name unavailable'}</Text>
+                  </View>
+                  {!!myAlertRouteText(myAlert) && <Text style={styles.responseCopy}>{myAlertRouteText(myAlert)}</Text>}
+                </View>
+                <GuardianResponseButton label="I’ve arrived" primary disabled={busy} onPress={() => void progress('ARRIVED')} />
+                <GuardianResponseButton label="Open in Maps" disabled={busy} onPress={() => openNavigation(myAlert)} />
+              </>
+            )}
+          </>
+        )}
+      </GuardianResponseSheet>}
     </SafeAreaView>
   );
 }
@@ -453,10 +520,14 @@ const styles = StyleSheet.create({
   stack: { gap: spacing.sm },
   title: { ...typography.title, color: colors.text },
   body: { ...typography.body, color: colors.text2 },
-  footer: {
-    padding: spacing.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.surface1,
-  },
+  responseAbout: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFFBF',
+    padding: 12, borderWidth: 1, borderColor: authColors.line, borderRadius: 20 },
+  responseCopy: { flex: 1 },
+  responseText: { fontFamily: authFonts.body, color: authColors.muted, fontSize: 14, lineHeight: 19 },
+  responseLabel: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 16 },
+  responseError: { fontFamily: authFonts.semibold, color: authColors.error, fontSize: 13,
+    backgroundColor: '#FBE1DA', padding: 10, borderRadius: 15, overflow: 'hidden' },
+  art: { width: 58, height: 58 },
+  estimate: { minHeight: 44, borderWidth: 1, borderColor: authColors.line, borderRadius: 14,
+    paddingHorizontal: 12, fontFamily: authFonts.body, color: authColors.ink, backgroundColor: '#FFFFFFBF' },
 });

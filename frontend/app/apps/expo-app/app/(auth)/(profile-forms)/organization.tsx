@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useRegistrationField } from '../../hooks/useRegistrationField';
+import { useRoleApplicationExit } from '../../hooks/useRoleApplicationExit';
+import { LeaveRoleApplication } from '../../../components/profile/LeaveRoleApplication';
 import {
   FlatList,
   Image,
@@ -59,10 +61,6 @@ const OrganizationRegistrationScreen = () => {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
 
-  const leaveApplication = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace('/(online)/account-details');
-  };
   const [formData, setFormData] = useRegistrationField('organization.formData', {
     organizationName: '',
     organizationType: '',
@@ -76,13 +74,14 @@ const OrganizationRegistrationScreen = () => {
     specialization: '',
     emergencyVehicles: '',
     additionalDetails: '',
-  });
+  }, from === 'profile');
 
   const [dropdownVisible, setDropdownVisible] = useState(false);
-  const [documentUri, setDocumentUri] = useRegistrationField<string | null>('organization.documentUri', null);
-  const [ownerAge, setOwnerAge] = useRegistrationField('organization.ownerAge', '');
+  const [documentUri, setDocumentUri] = useRegistrationField<string | null>('organization.documentUri', null, from === 'profile');
+  const [ownerAge, setOwnerAge] = useRegistrationField('organization.ownerAge', '', from === 'profile');
   const submitInFlight = React.useRef(false);
   const [submitting, setSubmitting] = useState(false);
+  const applicationExit = useRoleApplicationExit(from, 'organization', submitting);
   const [error, setError] = useState('');
   // Mid sign-up the account is created together with the application, which needs the age.
   const needsAge = RegistrationDraft.hasSession();
@@ -178,6 +177,7 @@ const OrganizationRegistrationScreen = () => {
         additionalDetails: formData.additionalDetails,
         contactPhone: formData.primaryContactPhone,
       });
+      applicationExit.clearDraft();
       if (from === 'profile') {
         router.replace('/(online)/organization-status');
       } else {
@@ -208,7 +208,7 @@ const OrganizationRegistrationScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <AppBar title="Organization application" onBack={submitting ? undefined : leaveApplication} />
+      <AppBar title="Organization application" onBack={submitting ? undefined : applicationExit.requestLeave} />
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
         <ScrollView
@@ -465,6 +465,8 @@ const OrganizationRegistrationScreen = () => {
           </View>
         </View>
       </Modal>
+      {applicationExit.confirming && <LeaveRoleApplication keep={applicationExit.keep}
+        discard={applicationExit.discard} stay={applicationExit.stay} />}
     </SafeAreaView>
   );
 };
