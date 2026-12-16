@@ -1,0 +1,264 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bachao simulation event v1",
+  "type": "object",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "event_id",
+    "sequence",
+    "time_s",
+    "type",
+    "incident_id",
+    "payload"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "run_id": {
+      "$ref": "#/$defs/id"
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}:[1-9][0-9]*$"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "time_s": {
+      "type": "number",
+      "minimum": 0
+    },
+    "type": {
+      "enum": [
+        "report_created",
+        "responder_recommended",
+        "guardian_accepted",
+        "guardian_declined",
+        "no_eligible_guardian",
+        "guardian_arrived",
+        "incident_resolved",
+        "responder_released",
+        "pending_at_horizon",
+        "unfinished_at_horizon"
+      ]
+    },
+    "incident_id": {
+      "$ref": "#/$defs/id"
+    },
+    "guardian_id": {
+      "$ref": "#/$defs/id"
+    },
+    "organization_id": {
+      "$ref": "#/$defs/id"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "report_created"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "reporter_id": {
+                "$ref": "#/$defs/id"
+              },
+              "location": {
+                "type": "object",
+                "properties": {
+                  "latitude": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "longitude": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  }
+                },
+                "required": [
+                  "latitude",
+                  "longitude"
+                ],
+                "additionalProperties": false
+              },
+              "category": {
+                "enum": [
+                  "Medical",
+                  "Police",
+                  "Fire",
+                  "General",
+                  "Natural Disaster",
+                  "Accident"
+                ]
+              },
+              "subtype": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)?$",
+                "maxLength": 40
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "location_accuracy_m": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "location_age_s": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2592000
+              },
+              "zone": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "required": [
+              "reporter_id",
+              "location",
+              "category"
+            ],
+            "additionalProperties": false
+          },
+          "guardian_id": false,
+          "organization_id": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "responder_recommended"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "distance_m": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "distance_m"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "guardian_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "unfinished_at_horizon"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "stage": {
+                "enum": [
+                  "travelling",
+                  "servicing"
+                ]
+              }
+            },
+            "required": [
+              "stage"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "guardian_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "no_eligible_guardian",
+              "pending_at_horizon"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          },
+          "guardian_id": false,
+          "organization_id": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "guardian_accepted",
+              "guardian_declined",
+              "guardian_arrived",
+              "incident_resolved",
+              "responder_released"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "guardian_id"
+        ]
+      }
+    }
+  ]
+}
