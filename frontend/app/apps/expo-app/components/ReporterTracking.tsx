@@ -9,7 +9,7 @@ import { SOSService } from '../app/services/api/sos.service';
 import type { SOSStatusResponse } from '../app/services/api/types';
 import { homeCategories } from '../app/data/homeEmergencies';
 import { startSOSStatusPolling, type SOSConnection } from '../app/services/sosStatusPoller';
-import { reporterPins, reporterRoute, reporterStep, routeSummary } from '../app/services/reporterLive';
+import { isResponderPositionStale, reporterPins, reporterRoute, reporterStep, routeSummary } from '../app/services/reporterLive';
 import type { TrackingMapState } from '../app/services/homeMapHtml';
 import { getIncidentType } from '../app/utils/smsEncoder';
 import { HomeMap } from './home/HomeMap';
@@ -98,6 +98,7 @@ export default function ReporterTracking({
   const step = confirmedClosure ?? reporterStep(alertStatus);
   const finished = step === 'resolved' || step === 'cancelled';
   const guardian = alertStatus?.guardian;
+  const stalePosition = isResponderPositionStale(alertStatus);
   const route = routeSummary(alertStatus);
   const etaValue = route ? guardian?.route?.minutes : guardian?.estimated_arrival_min;
   const eta = typeof etaValue === 'number' && Number.isFinite(etaValue) && etaValue >= 0
@@ -112,11 +113,11 @@ export default function ReporterTracking({
       point: point ? { lat: point.lat, lng: point.lng } : null,
       guardian: responder ? { lat: responder.lat, lng: responder.lng } : null,
       route: reporterRoute(alertStatus),
-      stale: connection === 'stale' || connection === 'unavailable',
+      stale: stalePosition || connection === 'stale' || connection === 'unavailable',
       vehicle: responder && (alertStatus?.type === 'Medical' || alertStatus?.type === 'Accident')
         ? 'ambulance' : undefined,
     };
-  }, [alertStatus, connection, fallbackLocation, reference]);
+  }, [alertStatus, connection, fallbackLocation, reference, stalePosition]);
 
   useEffect(() => { onMapChange?.(map); }, [map, onMapChange]);
 
@@ -160,9 +161,9 @@ export default function ReporterTracking({
           bottom={bottom} reduced={reduced} onHeightChange={updateSheetHeight}
           step={step} connection={connection} restored={restored} reference={reference}
           onRetry={() => { setRechecking(true); setRetryCount(value => value + 1); }}
-          rechecking={rechecking} lastPosition={!!map.guardian}
+          rechecking={rechecking} lastPosition={!!map.guardian} stalePosition={stalePosition}
           category={category?.title || kindText} art={category?.image}
-          responder={guardian ? { name: guardian.name || 'Guardian', role: guardian.certificate_type } : undefined}
+          responder={guardian ? { name: guardian.name, role: guardian.certificate_type, verified: guardian.verified } : undefined}
           eta={eta} estimateDetail={route ? 'Driving estimate without traffic.' :
             guardian?.estimated_arrival_min != null ? 'Arrival estimate shared by your responder.' : undefined}
           detail={guardians === undefined ? 'No responder has answered yet.' :

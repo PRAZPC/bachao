@@ -3,6 +3,7 @@
 import { cleanPins, cleanRoute } from './mapHtml';
 import type { MapPin } from './mapHtml';
 import type { SOSStatusResponse } from './api/types';
+import { SOS_STATUS_STALE_AFTER_MS } from './sosStatusPoller';
 
 export type ReporterStep = 'sent' | 'accepted' | 'on_the_way' | 'arrived' | 'resolved' | 'cancelled';
 
@@ -30,6 +31,11 @@ export function reporterStep(status: StatusLike): ReporterStep {
     return isNum(guardian.latitude) && isNum(guardian.longitude) ? 'on_the_way' : 'accepted';
   }
   return 'sent';
+}
+
+export function isResponderPositionStale(status: StatusLike): boolean {
+  const age = status?.guardian?.position_age_s;
+  return reporterStep(status) === 'on_the_way' && isNum(age) && age * 1000 >= SOS_STATUS_STALE_AFTER_MS;
 }
 
 export function reporterStepLabel(step: ReporterStep): string {
