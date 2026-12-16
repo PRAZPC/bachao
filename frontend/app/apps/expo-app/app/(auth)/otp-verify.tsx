@@ -16,8 +16,6 @@ import { authColors, authFonts } from '../config/authTheme';
 import { UserService } from '../services/api';
 import RegistrationDraft from '../services/registrationDraft';
 
-const emptyCode = () => ['', '', '', '', '', ''];
-
 export default function OTPVerificationScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -27,28 +25,27 @@ export default function OTPVerificationScreen() {
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
 
-  const [digits, setDigits] = useState(emptyCode);
+  const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [rejected, setRejected] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const verifying = useRef(false);
-  const inputRefs = useRef<(TextInput | null)[]>([]);
+  const inputRef = useRef<TextInput>(null);
   const shake = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!active || !phoneNumber) return;
-    const focus = setTimeout(() => inputRefs.current[0]?.focus(), reduced ? 0 : 700);
+    const focus = setTimeout(() => inputRef.current?.focus(), reduced ? 0 : 700);
     return () => clearTimeout(focus);
   }, [active, phoneNumber, reduced]);
 
   useEffect(() => {
     if (!active || !rejected || loading) return;
-    const frame = requestAnimationFrame(() => inputRefs.current[0]?.focus());
+    const frame = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [active, loading, rejected, retryKey]);
 
-  const pin = digits.join('');
   const complete = /^\d{6}$/.test(pin);
 
   function editNumber() {
@@ -58,18 +55,18 @@ export default function OTPVerificationScreen() {
     else router.replace('/(auth)/sign-up');
   }
 
-  function update(next: string[]) {
-    setDigits(next);
+  function update(next: string) {
+    setPin(next);
     setError('');
     setRejected(false);
   }
 
-  function openDocuments(sessionId?: string) {
+  async function openDocuments(sessionId?: string, expiresAt?: string) {
     if (!sessionId) {
       setError('Registration could not start. Try verifying again.');
       return;
     }
-    RegistrationDraft.start(phoneNumber, sessionId);
+    await RegistrationDraft.startVerified(phoneNumber, sessionId, expiresAt);
     Keyboard.dismiss();
     router.push('/(auth)/document-upload');
   }
@@ -89,13 +86,13 @@ export default function OTPVerificationScreen() {
     try {
       if (signingUp) {
         const registration = await UserService.registerStep1({ phone_number: phoneNumber, otp: Number(pin) });
-        openDocuments(registration.session_id);
+        await openDocuments(registration.session_id, registration.session_expires_at);
         return;
       }
 
       const verification = await UserService.verifyPhone(phoneNumber, Number(pin));
       if (verification.is_new_user) {
-        openDocuments(verification.session_id);
+        await openDocuments(verification.session_id, verification.session_expires_at);
       } else {
         RegistrationDraft.clear();
         Keyboard.dismiss();
@@ -104,7 +101,7 @@ export default function OTPVerificationScreen() {
     } catch (cause: unknown) {
       const status = (cause as { statusCode?: number })?.statusCode;
       if (status === 400) {
-        setDigits(emptyCode());
+        setPin('');
         setRetryKey(key => key + 1);
         setRejected(true);
         setError("That code doesn't match. Try again or edit your number.");
@@ -151,7 +148,7 @@ export default function OTPVerificationScreen() {
                 transform: [{ translateX: shake.interpolate({ inputRange: [0, 0.25, 0.75, 1], outputRange: [0, -8, 8, 0] }) }],
               }}>
                 <VerificationDigits key={retryKey}
-                  values={digits} onChange={update} inputs={inputRefs}
+                  value={pin} onChange={update} input={inputRef}
                   editable={!loading} rejected={rejected}
                 />
               </Animated.View>
