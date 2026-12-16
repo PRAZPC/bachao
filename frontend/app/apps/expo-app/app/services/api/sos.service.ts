@@ -49,6 +49,7 @@ export type ReporterActivityEntry = {
     status: 'active' | 'in_progress' | 'resolved' | 'cancelled';
     created_at: string;
     closed_at: string | null;
+    resolution_source?: 'reporter' | 'responder' | null;
     reply_minutes: number | null;
 };
 

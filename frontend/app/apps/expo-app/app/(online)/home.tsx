@@ -222,7 +222,7 @@ export default function HomeScreen() {
         ))}
       </HomeTabPane>
       {visited.has('activity') && <HomeTabPane name="activity" active={activeTab === 'activity'} reduced={reduced}>
-        <HomeActivity active={activeTab === 'activity'} animateEntrance={false} reduced={reduced} />
+        <HomeActivity active={activeTab === 'activity'} offline={offline} animateEntrance={false} reduced={reduced} />
       </HomeTabPane>}
       {visited.has('services') && <HomeTabPane name="services" active={activeTab === 'services'} reduced={reduced}>
         <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}

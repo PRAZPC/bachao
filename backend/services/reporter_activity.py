@@ -48,6 +48,7 @@ def _entry(incident: Incident, accepted_at: datetime | None) -> dict:
         "status": incident.status.value,
         "created_at": created.isoformat(),
         "closed_at": _utc(incident.resolved_at).isoformat() if incident.resolved_at else None,
+        "resolution_source": incident.resolution_source,
         "reply_minutes": round(elapsed / 60) if elapsed is not None and elapsed >= 0 else None,
     }
 
