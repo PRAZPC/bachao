@@ -85,7 +85,7 @@ export function TrackingDrawer({ bottom, reduced, onHeightChange, onGripLongPres
               importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}>
               <GestureDetector gesture={listGesture}>
                 <Animated.ScrollView style={styles.body} onScroll={onScroll} scrollEventThrottle={16}
-                  bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false}>
+                  bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                   {children}
                 </Animated.ScrollView>
               </GestureDetector>

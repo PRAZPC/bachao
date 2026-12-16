@@ -4,14 +4,12 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
-  ScrollView,
+  TextInput,
   ActivityIndicator,
-  StatusBar,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { AppBar, Button, Card, Field, StatusChip } from '../../components/ui';
-import { colors, spacing, typography } from '../config/theme';
+import { RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
+import { authColors, authFonts } from '../config/authTheme';
 import { OrganizationsService } from '../services/api/organization.service';
 import type { MyOrganization } from '../services/api/organization.service';
 import {
@@ -139,25 +137,23 @@ export default function OrganizationMembersScreen() {
   const members = sortMembers(org?.members ?? []);
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <AppBar title="Organization members" onBack={goBack} />
-      {gate === 'loading' && <ActivityIndicator size="large" color={colors.text} style={styles.loader} />}
+    <RoleStatusSheet title="Organization members" gripName="members" onBack={goBack}>
+      {gate === 'loading' && <ActivityIndicator size="large" color={authColors.red} style={styles.loader} />}
       {gate === 'none' && (
         <Text style={[styles.body, styles.loader]}>This account does not belong to an organization.</Text>
       )}
       {gate === 'error' && (
-        <View style={styles.content}>
+        <RoleStatusCard>
           <Text accessibilityRole="alert" style={styles.body}>Could not load your organization.</Text>
-          <Button label="Try again" onPress={() => load(true)} fullWidth />
-        </View>
+          <RoleStatusAction label="Try again" onPress={() => load(true)} />
+        </RoleStatusCard>
       )}
 
       {gate === 'ready' && org && (
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <>
           <View style={styles.stack}>
             <Text accessibilityRole="header" style={styles.title}>{org.name}</Text>
-            <StatusChip
+            <RoleStatusLabel
               label={approved ? 'Approved' : org.stage.replace(/_/g, ' ')}
               tone={approved ? 'ok' : 'neutral'}
             />
@@ -169,12 +165,12 @@ export default function OrganizationMembersScreen() {
           {notice && <Text accessibilityRole="alert" style={styles.body}>{notice.text}</Text>}
 
           {mayManage && (
-            <Card>
+            <RoleStatusCard>
               <View style={styles.stack}>
                 <Text accessibilityRole="header" style={styles.title}>Add a member</Text>
                 <Text style={styles.body}>Use the phone number on their existing Bachao account.</Text>
-                <Field
-                  label="Phone number"
+                <TextInput
+                  accessibilityLabel="Phone number" placeholder="Phone number" style={memberStyles.phone}
                   value={phone}
                   onChangeText={setPhone}
                   keyboardType="phone-pad"
@@ -182,9 +178,9 @@ export default function OrganizationMembersScreen() {
                   maxLength={20}
                   editable={!busy}
                 />
-                <Button label="Add member" onPress={addMember} disabled={busy || !phone.trim()} fullWidth />
+                <RoleStatusAction label="Add member" onPress={addMember} disabled={busy || !phone.trim()} />
               </View>
-            </Card>
+            </RoleStatusCard>
           )}
 
           {approved && (
@@ -198,36 +194,35 @@ export default function OrganizationMembersScreen() {
             const roles = mayManage ? roleChoices(org, member) : [];
             const removable = mayManage && canRemoveMember(org, member);
             return (
-              <Card key={id}>
+              <RoleStatusCard key={id}>
                 <View style={styles.stack}>
                   <Text style={styles.title}>{name}</Text>
-                  <StatusChip label={roleLabel(member.role)} tone="neutral" />
+                  <RoleStatusLabel label={roleLabel(member.role)} tone="neutral" />
                   <Text style={styles.body}>{member.phone_number || 'No phone number'}</Text>
 
                   {removable && confirmId === id ? (
                     <>
                       <Text style={styles.body}>Remove {name} from this organization?</Text>
-                      <Button label="Confirm removal" variant="danger" disabled={busy} onPress={() => removeMember(id)} fullWidth />
-                      <Button label="Keep member" variant="ghost" disabled={busy} onPress={() => setConfirmId(null)} fullWidth />
+                      <RoleStatusAction label="Confirm removal" variant="danger" disabled={busy} onPress={() => removeMember(id)} />
+                      <RoleStatusAction label="Keep member" variant="ghost" disabled={busy} onPress={() => setConfirmId(null)} />
                     </>
                   ) : roleFor === id && roles.length > 0 ? (
                     <>
                       {roles.map((role) => (
-                        <Button
+                        <RoleStatusAction
                           key={role}
                           label={'Make ' + roleLabel(role)}
                           variant="secondary"
                           disabled={busy}
                           onPress={() => changeRole(id, role)}
-                          fullWidth
                         />
                       ))}
-                      <Button label="Cancel role change" variant="ghost" disabled={busy} onPress={() => setRoleFor(null)} fullWidth />
+                      <RoleStatusAction label="Cancel role change" variant="ghost" disabled={busy} onPress={() => setRoleFor(null)} />
                     </>
                   ) : (
                     <>
                       {roles.length > 0 && (
-                        <Button
+                        <RoleStatusAction
                           label="Change role"
                           variant="secondary"
                           disabled={busy}
@@ -235,11 +230,10 @@ export default function OrganizationMembersScreen() {
                             setConfirmId(null);
                             setRoleFor(id);
                           }}
-                          fullWidth
                         />
                       )}
                       {removable && (
-                        <Button
+                        <RoleStatusAction
                           label="Remove member"
                           variant="ghost"
                           disabled={busy}
@@ -247,26 +241,22 @@ export default function OrganizationMembersScreen() {
                             setRoleFor(null);
                             setConfirmId(id);
                           }}
-                          fullWidth
                         />
                       )}
                     </>
                   )}
                 </View>
-              </Card>
+              </RoleStatusCard>
             );
           })}
-        </ScrollView>
+        </>
       )}
-    </SafeAreaView>
+    </RoleStatusSheet>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  loader: { margin: spacing.lg },
-  content: { padding: spacing.lg, gap: spacing.md },
-  stack: { gap: spacing.sm },
-  title: { ...typography.title, color: colors.text },
-  body: { ...typography.body, color: colors.text2 },
+const memberStyles = StyleSheet.create({
+  phone: { minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: authColors.line,
+    backgroundColor: authColors.white, paddingHorizontal: 14, color: authColors.ink,
+    fontFamily: authFonts.body, fontSize: 14 },
 });

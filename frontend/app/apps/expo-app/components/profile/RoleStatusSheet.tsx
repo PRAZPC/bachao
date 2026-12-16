@@ -11,7 +11,7 @@ import { TrackingDrawer } from '../reporting/ReportSheet';
 
 const ignoreHeight = () => {};
 
-export function RoleStatusSheet({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+export function RoleStatusSheet({ title, onBack, children, gripName = 'application status' }: { title: string; onBack: () => void; children: ReactNode; gripName?: string }) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   useFocusEffect(useCallback(() => {
@@ -28,7 +28,7 @@ export function RoleStatusSheet({ title, onBack, children }: { title: string; on
       <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onBack} />
       <View style={[styles.bounds, { top: insets.top }]} pointerEvents="box-none">
         <TrackingDrawer bottom={Math.max(12, insets.bottom)} reduced={reduced} onHeightChange={ignoreHeight}
-          gripName="application status">
+          gripName={gripName}>
           <View style={styles.content}>
             <View style={styles.header}>
               <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
@@ -48,10 +48,15 @@ export function RoleStatusCard({ children }: { children: ReactNode }) {
   return <View style={styles.card}>{children}</View>;
 }
 
-export function RoleStatusAction({ label, onPress }: { label: string; onPress: () => void }) {
+export function RoleStatusAction({ label, onPress, disabled, variant }: {
+  label: string; onPress: () => void; disabled?: boolean; variant?: 'danger' | 'ghost' | 'secondary';
+}) {
+  const secondary = variant === 'ghost' || variant === 'secondary';
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.action}>
-      <Text style={styles.actionLabel}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
+      onPress={onPress} style={[styles.action, secondary && styles.secondary, variant === 'danger' && styles.danger,
+        disabled && styles.disabled]}>
+      <Text style={[styles.actionLabel, secondary && styles.secondaryLabel]}>{label}</Text>
     </Pressable>
   );
 }
@@ -81,6 +86,10 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderColor: authColors.line, borderRadius: 22, backgroundColor: '#FFFFFFC9', padding: 14, gap: 10 },
   action: { minHeight: 48, paddingHorizontal: 14, borderRadius: 24, backgroundColor: authColors.ink,
     alignItems: 'center', justifyContent: 'center' },
+  secondary: { backgroundColor: authColors.soft },
+  secondaryLabel: { color: authColors.ink },
+  danger: { backgroundColor: authColors.red },
+  disabled: { opacity: 0.55 },
   actionLabel: { fontFamily: authFonts.bold, fontSize: 14, color: authColors.white },
   badge: { alignSelf: 'flex-start', overflow: 'hidden', borderRadius: 18, paddingHorizontal: 10, paddingVertical: 5,
     backgroundColor: authColors.soft, fontFamily: authFonts.semibold, fontSize: 12, color: authColors.ink },
