@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Incident Replay</title><script src="https://cdn.tailwindcss.com"></script></head>
+<body class="bg-slate-50 text-slate-900"><main class="max-w-5xl mx-auto p-6 space-y-5">
+<header><a class="text-red-700" href="/api/backend-dashboard">← Staff dashboard</a><h1 class="text-3xl font-bold mt-3">Incident Replay</h1><p class="text-slate-600">Synthetic-only workflow. No real emergency notifications are sent.</p></header>
+<section class="bg-white rounded-xl p-5 shadow"><div class="flex justify-between"><h2 class="text-xl font-semibold">Simulation overview</h2><span id="env" class="rounded-full bg-amber-100 px-3 py-2">Checking…</span></div><p id="summary" class="my-4">Loading…</p><button id="create" class="bg-red-700 text-white rounded px-4 py-2">Create synthetic scenario</button> <button id="cleanup" class="border rounded px-4 py-2">Clean up synthetic records</button></section>
+<section class="bg-white rounded-xl p-5 shadow"><h2 class="text-xl font-semibold">Incidents and replay</h2><label for="guardian" class="block mt-4 text-sm font-medium">Synthetic guardian</label><select id="guardian" class="mt-1 w-full sm:w-auto border rounded px-3 py-2"><option value="">Create or select a synthetic guardian</option></select><div id="list" class="divide-y mt-3"></div><h3 class="text-lg font-semibold mt-5">Incident timeline</h3><ol id="timeline" class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3"></ol><pre id="details" class="whitespace-pre-wrap text-sm bg-slate-100 p-4 mt-4 rounded" aria-live="polite"></pre><h3 class="text-lg font-semibold mt-5">Previous attempts</h3><div id="history" class="mt-2 space-y-2"></div></section><p id="error" class="text-red-700" role="alert"></p></main>
+<script>
+const base = '/api/backend-dashboard/replay';
+const error = document.querySelector('#error');
+const guardianSelect = document.querySelector('#guardian');
+const details = document.querySelector('#details');
+let latestEvents = [];
+
+async function request(url, method = 'GET') {
+  const response = await fetch(url, {method, headers: {Accept: 'application/json'}});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = data.detail;
+    const message = typeof detail === 'string' ? detail : detail?.message;
+    const validation = Array.isArray(detail) ? detail.map(issue => issue.msg).join('. ') : '';
+    throw Error(message || validation || data.message || `Request failed (${response.status})`);
+  }
+  return data;
+}
+
+function renderTimeline() {
+  const timeline = document.querySelector('#timeline');
+  timeline.replaceChildren();
+  for (const name of ['UNASSIGNED', 'ACCEPTED', 'MOVING', 'ROUTING', 'ARRIVED', 'CLOSED']) {
+    const event = latestEvents.findLast(event => event.event === name);
+    const item = document.createElement('li');
+    item.className = 'rounded border bg-slate-50 p-3';
+    item.textContent = `${name} · ${event?.result || 'not run'}${event?.at ? ` · ${event.at}` : ''}`;
+    timeline.append(item);
+  }
+}
+
+async function runReplay(incident, button) {
+  try {
+    error.textContent = '';
+    if (!guardianSelect.value) throw Error('Select the synthetic guardian for this incident first.');
+    button.disabled = true;
+    button.textContent = 'Running…';
+    const result = await request(`${base}/${incident.id}/run/${guardianSelect.value}`, 'POST');
+    latestEvents = result.history || result.events || [];
+    details.textContent = `Replay ${result.status} · execution ${result.execution_id}\n${JSON.stringify(result, null, 2)}`;
+    error.textContent = 'Replay completed successfully.';
+    renderTimeline();
+    await refresh();
+  } catch (failure) {
+    error.textContent = failure.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Run / retry lifecycle';
+  }
+}
+
+async function refresh() {
+  const env = document.querySelector('#env');
+  try {
+    const data = await request(base);
+    env.textContent = data.environment;
+    document.querySelector('#summary').textContent =
+      `${data.incidents.length} synthetic incidents · ${data.guardians.length} synthetic guardians`;
+    const selected = guardianSelect.value;
+    guardianSelect.replaceChildren(new Option('Select synthetic guardian', ''));
+    data.guardians.forEach(guardian => {
+      guardianSelect.add(new Option(`${guardian.name} · ${guardian.reference}`, String(guardian.id)));
+    });
+    if (data.guardians.some(guardian => String(guardian.id) === selected)) guardianSelect.value = selected;
+
+    const list = document.querySelector('#list');
+    list.replaceChildren();
+    data.incidents.forEach(incident => {
+      const row = document.createElement('div');
+      row.className = 'py-3 flex justify-between gap-4';
+      const label = document.createElement('span');
+      label.textContent = `${incident.reference} · ${incident.status} · synthetic`;
+      const button = document.createElement('button');
+      button.className = 'text-red-700 underline';
+      button.textContent = 'Run / retry lifecycle';
+      button.onclick = () => runReplay(incident, button);
+      row.append(label, button);
+      list.append(row);
+    });
+
+    const history = document.querySelector('#history');
+    history.replaceChildren();
+    (data.history || []).forEach(attempt => {
+      const article = document.createElement('article');
+      article.className = 'rounded border p-3';
+      const fixture = attempt.fixture_reference ? `${attempt.fixture_reference} · ` : '';
+      article.textContent = `${fixture}Attempt ${attempt.id} · ${attempt.status} · ${attempt.state} · ${attempt.started_at} · cleanup: ${attempt.cleanup_status}`;
+      const events = document.createElement('div');
+      events.className = 'text-sm text-slate-600 mt-1';
+      events.textContent = attempt.events.map(event => {
+        const diagnostic = event.details && JSON.parse(event.details);
+        const reason = diagnostic?.failure || diagnostic?.reason;
+        return `${event.event}: ${event.result} (${event.at})${reason ? ` — ${reason}` : ''}`;
+      }).join(' → ');
+      article.append(events);
+      history.append(article);
+    });
+  } catch (failure) {
+    env.textContent = 'Unavailable';
+    throw failure;
+  }
+}
+
+document.querySelector('#create').onclick = async event => {
+  const button = event.currentTarget;
+  try {
+    error.textContent = '';
+    button.disabled = true;
+    button.textContent = 'Creating…';
+    const result = await request(base + '/create', 'POST');
+    details.textContent = `Synthetic incident ${result.reference} created.`;
+    error.textContent = 'Synthetic scenario created successfully.';
+    await refresh();
+    guardianSelect.value = String(result.guardian_id);
+  } catch (failure) {
+    error.textContent = failure.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Create synthetic scenario';
+  }
+};
+
+document.querySelector('#cleanup').onclick = async event => {
+  if (!confirm('Delete synthetic replay fixtures from this isolated database?')) return;
+  const button = event.currentTarget;
+  const originalLabel = button.textContent;
+  const wasDisabled = button.disabled;
+  let cleaned = false;
+  try {
+    error.textContent = '';
+    button.disabled = true;
+    button.textContent = 'Cleaning…';
+    await request(base, 'DELETE');
+    cleaned = true;
+    details.textContent = 'Synthetic fixtures cleaned up. Execution history is retained.';
+    latestEvents = [];
+    renderTimeline();
+    await refresh();
+    error.textContent = 'Synthetic cleanup completed successfully.';
+  } catch (failure) {
+    const prefix = cleaned ? 'Fixtures were removed, but the dashboard could not refresh.' : 'Cleanup failed.';
+    error.textContent = `${prefix} ${failure.message}`;
+  } finally {
+    button.disabled = wasDisabled;
+    button.textContent = originalLabel;
+  }
+};
+
+refresh().catch(failure => { error.textContent = failure.message; });
+</script></body></html>

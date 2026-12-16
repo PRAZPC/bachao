@@ -126,7 +126,9 @@ class GuardianService:
         guardian_id: int,
         latitude: float,
         longitude: float,
-        db: Session
+        db: Session,
+        *,
+        commit: bool = True,
     ) -> Guardian:
         """Update guardian's current location"""
         guardian = db.query(Guardian).filter(Guardian.id == guardian_id).first()
@@ -137,8 +139,11 @@ class GuardianService:
         guardian.current_lng = longitude
         guardian.last_location_update = datetime.utcnow()
         
-        db.commit()
-        db.refresh(guardian)
+        if commit:
+            db.commit()
+            db.refresh(guardian)
+        else:
+            db.flush()
         
         return guardian
     

@@ -9,11 +9,14 @@ keyed free-tier provider and check its terms. The positions go to that third par
   A failed lookup is remembered for a few seconds so a dead server does not slow every status check.
 - The path is thinned to at most MAX_POINTS points. The travel time is the server's driving estimate (no traffic).
 """
+import http.client
 import json
 import logging
 import math
 import time
 import urllib.request
+from dataclasses import dataclass
+from threading import Lock
 from typing import Optional
 
 logger = logging.getLogger("bachao.routing")
@@ -26,15 +29,20 @@ CACHE_MAX = 200
 MAX_POINTS = 150
 
 _cache = {}
+_cache_lock = Lock()
 _now = time.monotonic
 
 
 def clear_cache() -> None:
-    _cache.clear()
+    with _cache_lock:
+        _cache.clear()
 
 
 def _num(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    try:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _valid(lat, lng) -> bool:
@@ -85,22 +93,54 @@ def parse_osrm(body) -> Optional[dict]:
     }
 
 
-def road_route(lat1, lng1, lat2, lng2, fetch_json=None) -> Optional[dict]:
-    """Road route from (lat1, lng1) to (lat2, lng2), or None. fetch_json(url, timeout) is for tests."""
+@dataclass(frozen=True)
+class RouteDiagnostic:
+    route: Optional[dict] = None
+    category: Optional[str] = None
+    message: Optional[str] = None
+
+
+def road_route_diagnostics(lat1, lng1, lat2, lng2, fetch_json=None) -> RouteDiagnostic:
+    """Return a route or a safe, cacheable diagnostic without the provider's raw response."""
     if not (_valid(lat1, lng1) and _valid(lat2, lng2)):
-        return None
+        return RouteDiagnostic(category="unavailable", message="The route coordinates are invalid.")
     key = (round(lat1, 3), round(lng1, 3), round(lat2, 4), round(lng2, 4))
-    now = _now()
-    hit = _cache.get(key)
-    if hit is not None and hit[0] > now:
-        return hit[1]
-    result = None
+    with _cache_lock:
+        hit = _cache.get(key)
+        if hit is not None and hit[0] > _now():
+            return hit[1]
+    url = "%s/%.5f,%.5f;%.5f,%.5f?overview=full&geometries=geojson&steps=false" % (OSRM_URL, lng1, lat1, lng2, lat2)
     try:
-        url = "%s/%.5f,%.5f;%.5f,%.5f?overview=full&geometries=geojson&steps=false" % (OSRM_URL, lng1, lat1, lng2, lat2)
-        result = parse_osrm((fetch_json or _http_json)(url, TIMEOUT_S))
+        body = (fetch_json or _http_json)(url, TIMEOUT_S)
+    except (json.JSONDecodeError, UnicodeError):
+        result = RouteDiagnostic(category="malformed_response", message="OSRM returned invalid JSON.")
+    except (OSError, http.client.HTTPException) as exc:
+        if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
+            result = RouteDiagnostic(category="timeout", message="OSRM did not respond within the routing timeout.")
+        else:
+            result = RouteDiagnostic(category="provider_error", message="The OSRM request failed.")
+    else:
+        route = parse_osrm(body)
+        code = body.get("code") if isinstance(body, dict) else None
+        if route is not None:
+            result = RouteDiagnostic(route=route)
+        elif code in ("NoRoute", "NoSegment"):
+            result = RouteDiagnostic(category="unavailable", message="OSRM found no route for these positions.")
+        elif isinstance(code, str) and code != "Ok":
+            result = RouteDiagnostic(category="provider_error", message="OSRM rejected the routing request.")
+        else:
+            result = RouteDiagnostic(category="malformed_response", message="OSRM returned an unusable route response.")
+    with _cache_lock:
+        if len(_cache) >= CACHE_MAX:
+            _cache.pop(next(iter(_cache)), None)
+        _cache[key] = (_now() + (CACHE_OK_S if result.route else CACHE_FAIL_S), result)
+    return result
+
+
+def road_route(lat1, lng1, lat2, lng2, fetch_json=None) -> Optional[dict]:
+    """Return the route or keep the existing callers' straight-line fallback."""
+    try:
+        return road_route_diagnostics(lat1, lng1, lat2, lng2, fetch_json).route
     except Exception:
         logger.warning("road route lookup failed")
-    if len(_cache) >= CACHE_MAX:
-        _cache.pop(next(iter(_cache)), None)
-    _cache[key] = (now + (CACHE_OK_S if result else CACHE_FAIL_S), result)
-    return result
+        return None

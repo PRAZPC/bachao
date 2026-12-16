@@ -40,6 +40,16 @@ def valid_position(lat, lng) -> bool:
     return math.isfinite(lat) and math.isfinite(lng) and abs(lat) <= 90 and abs(lng) <= 180
 
 
+def apply_guardian_location(guardian, latitude: float, longitude: float, db, *, commit: bool = True):
+    """Shared validated location write used by the authenticated endpoint and isolated replay adapter."""
+    from services.guardian_service import GuardianService
+    if not valid_position(latitude, longitude):
+        raise ValueError("latitude or longitude is out of range")
+    previous = (guardian.current_lat, guardian.current_lng, guardian.last_location_update)
+    updated = GuardianService.update_guardian_location(guardian.id, latitude, longitude, db, commit=commit)
+    return updated, previous
+
+
 def distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     r = 6371000.0
     p1, p2 = math.radians(lat1), math.radians(lat2)

@@ -192,13 +192,16 @@ class GuardianResponseService:
         response_lat: Optional[float] = None,
         response_lng: Optional[float] = None,
         notes: Optional[str] = None,
-        db: Session = None
+        db: Session = None,
+        *,
+        commit: bool = True,
     ) -> GuardianResponse:
         """Record a guardian response and keep the incident and the guardian in step.
 
         ACCEPTED claims an open incident (only one guardian can win), marks the guardian busy and
         counts the response. DECLINED is only for an open incident. ARRIVED and COMPLETED are only
         for the guardian the incident is assigned to; COMPLETED resolves it and frees the guardian.
+        Callers using commit=False own the transaction and must roll it back on failure.
         """
         if response_type not in GuardianResponseService.VALID_RESPONSES:
             raise GuardianResponseError(
@@ -247,7 +250,8 @@ class GuardianResponseService:
                 )
             )
             if claimed != 1:
-                db.rollback()
+                if commit:
+                    db.rollback()
                 raise GuardianResponseError("This alert has already been taken or closed", 409)
             guardian.is_available = False
             guardian.total_responses = (guardian.total_responses or 0) + 1
@@ -270,8 +274,11 @@ class GuardianResponseService:
             response.actual_arrival = datetime.utcnow()
         db.add(response)
 
-        db.commit()
-        db.refresh(response)
+        if commit:
+            db.commit()
+            db.refresh(response)
+        else:
+            db.flush()
 
         return response
 
