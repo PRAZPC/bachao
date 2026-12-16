@@ -12,6 +12,7 @@ export type TrackingMapState = {
   guardian: { lat: number; lng: number } | null;
   route: [number, number][];
   vehicle?: 'ambulance';
+  stale?: boolean;
   ambulanceImage?: string;
 };
 
@@ -35,6 +36,7 @@ export function homeMapUpdate(state: HomeMapState) {
     guardian: state.tracking.guardian && cleanView({ ...state.tracking.guardian, zoom: homeMapDefault.zoom }),
     route: cleanRoute(state.tracking.route),
     ambulanceImage: state.tracking.ambulanceImage,
+    stale: state.tracking.stale,
   };
   const destination = state.directions && cleanView({ ...state.directions.destination, zoom: homeMapDefault.zoom });
   const directions = destination && state.directions
@@ -64,6 +66,7 @@ body.directions .fallback svg{display:none}
 body.directions .fallback::after{content:'Map unavailable';position:absolute;inset:0;display:grid;place-items:center;padding-bottom:30vh;color:#555;font:600 14px system-ui}
 .guardian-pin{width:20px;height:20px;border-radius:50%;background:#0E8F7E;border:3px solid #fff;box-shadow:0 2px 6px #0003}
 .guardian-pin img{display:none}
+.guardian-pin.stale-pin{filter:grayscale(1);opacity:.72}
 .guardian-pin.ambulance-pin{width:62px;height:62px;border:0;border-radius:0;background:transparent;box-shadow:none}
 .guardian-pin.ambulance-pin img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 4px #0005)}
 .location{width:18px;height:18px;box-sizing:border-box;border:3px solid #fff;border-radius:50%;background:#2d6cff}
@@ -288,13 +291,15 @@ function initializeHomeMap() {
       }
       lastReport = report;
       const guardian = tracking?.guardian ?? null;
+      const stale = !!tracking?.stale;
       const route = tracking?.route || [];
       const image = tracking?.ambulanceImage;
       if (image && guardianImage.getAttribute('src') !== image) guardianImage.setAttribute('src', image);
       guardianElement.classList.toggle('ambulance-pin', !!image);
+      guardianElement.classList.toggle('stale-pin', stale);
       const guardianMoved = guardian?.lat !== previousGuardian?.lat || guardian?.lng !== previousGuardian?.lng;
-      if (guardian && (guardianMoved || (reducedMotion && guardianFrame !== null))) {
-        moveGuardian(guardian, route.map(([lat, lng]) => [lng, lat]), reducedMotion);
+      if (guardian && (guardianMoved || ((reducedMotion || stale) && guardianFrame !== null))) {
+        moveGuardian(guardian, route.map(([lat, lng]) => [lng, lat]), reducedMotion || stale);
         if (!guardianVisible) guardianMarker.addTo(map);
         guardianVisible = true;
       } else if (!guardian && guardianVisible) {

@@ -144,6 +144,7 @@ export interface CreateSOSResponse {
 export interface SOSStatusGuardian {
     name: string | null;
     certificate_type: string | null;
+    verified?: boolean;
     stage: string | null;
     estimated_arrival_min: number | null;
     distance_km?: number | null; // rounded, only while the guardian is on the way
