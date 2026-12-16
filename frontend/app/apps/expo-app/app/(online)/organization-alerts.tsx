@@ -7,11 +7,18 @@ import {
   SafeAreaView,
   ScrollView,
   ActivityIndicator,
-  StatusBar,
+  Image,
+  Pressable,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AppBar, Button, Card, StatusChip } from '../../components/ui';
-import { colors, spacing, typography } from '../config/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { authColors, authFonts } from '../config/authTheme';
+import { HomeGlass } from '../../components/home/HomeGlass';
+import { HomeIcon } from '../../components/home/HomeIcon';
+import { OrganizationMembersList } from '../../components/organization/OrganizationMembersList';
+import { homeCategories } from '../data/homeEmergencies';
+import { getIncidentType } from '../utils/smsEncoder';
+import { homeMapDefault } from '../services/homeMapHtml';
 import { API_CONFIG } from '../config/api.config';
 import ApiClient from '../services/api/client';
 import { OrganizationsService } from '../services/api/organization.service';
@@ -29,9 +36,24 @@ import type { SocketState } from '../services/organizationAlerts';
 
 type Gate = 'loading' | 'member' | 'not_member' | 'error';
 type Notice = { kind: 'ok' | 'error'; text: string } | null;
+const tabs = ['Alerts', 'Incident', 'Members'] as const;
+
+function OrganizationAction({ title, onPress, primary = false, disabled = false }: {
+  title: string; onPress: () => void; primary?: boolean; disabled?: boolean;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
+      onPress={onPress} style={[styles.action, primary && styles.primary]}>
+      <Text style={[styles.label, primary && styles.white]}>{title}</Text>
+    </Pressable>
+  );
+}
 
 export default function OrganizationAlertsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [tab, setTab] = useState<typeof tabs[number]>('Alerts');
+  const [loaded, setLoaded] = useState(false);
   const [gate, setGate] = useState<Gate>('loading');
   const [abilities, setAbilities] = useState<OrganizationAbilities | null>(null);
   const [incidents, setIncidents] = useState<OrganizationIncident[]>([]);
@@ -40,6 +62,7 @@ export default function OrganizationAlertsScreen() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const loading = useRef(false);
+  const revision = useRef(0);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
   const submitting = useRef(false);
@@ -60,14 +83,17 @@ export default function OrganizationAlertsScreen() {
   }, [loadAbilities]);
 
   const refresh = useCallback(async () => {
-    if (loading.current) return;
+    if (loading.current || submitting.current) return;
     loading.current = true;
+    const currentRevision = revision.current;
     try {
       const out = await OrganizationsService.getIncidents();
+      if (currentRevision !== revision.current) return;
       setIncidents(Array.isArray(out.incidents) ? out.incidents : []);
       setListFailed(false);
+      setLoaded(true);
     } catch {
-      setListFailed(true);
+      if (currentRevision === revision.current) setListFailed(true);
     } finally {
       loading.current = false;
     }
@@ -107,12 +133,16 @@ export default function OrganizationAlertsScreen() {
       !statusChoices(abilities, incident).includes(status)
     ) return;
     submitting.current = true;
+    revision.current += 1;
     setBusy(true);
     setNotice(null);
     try {
       await OrganizationsService.setIncidentStatus(incident.id, status);
       setPendingStatus(null);
-      if (status === 'resolved' || status === 'cancelled') setSelectedId(null);
+      if (status === 'resolved' || status === 'cancelled') {
+        setSelectedId(null);
+        setTab('Alerts');
+      }
       setNotice({ kind: 'ok', text: `Status set to ${statusLabel(status)}.` });
       setIncidents((prev) =>
         status === 'resolved' || status === 'cancelled'
@@ -127,140 +157,157 @@ export default function OrganizationAlertsScreen() {
     }
   };
 
-  const now = Date.now();
+  const selected = incidents.find(incident => incident.id === selectedId);
+  const canOpen = !!abilities && (abilities.can_view_details || abilities.can_update_status);
+  const showDetails = tab === 'Incident' && canOpen;
+  const choices = abilities && selected ? statusChoices(abilities, selected) : [];
+  const confirmation = pendingStatus && choices.includes(pendingStatus) ? pendingStatus : null;
+
+  function selectTab(next: typeof tabs[number]) {
+    if (busy) return;
+    setNotice(null);
+    setPendingStatus(null);
+    setTab(next);
+  }
+
+  function openIncident(incident: OrganizationIncident) {
+    setSelectedId(incident.id);
+    selectTab('Incident');
+  }
+
+  function row(incident: OrganizationIncident) {
+    const age = incident.created_at ? minutesAgo(incident.created_at, Date.now()) : null;
+    const icon = homeCategories.find(category => getIncidentType(category.code).apiType === incident.type);
+    return (
+      <Pressable key={incident.id} accessibilityRole="button" onPress={() => openIncident(incident)} disabled={busy} style={styles.row}>
+        {icon && <View style={styles.photo}><Image source={icon.image} style={styles.image} resizeMode="contain" /></View>}
+        <View style={styles.copy}>
+          <Text style={styles.label}>{icon?.title ?? incident.type}</Text>
+          {age !== null && <Text style={styles.muted}>{age} min ago</Text>}
+        </View>
+        <Text style={styles.tag}>{statusLabel(incident.status)}</Text>
+      </Pressable>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <AppBar title="Organization alerts" onBack={goBack} />
-
-      {gate === 'loading' && <ActivityIndicator size="large" color={colors.text} style={styles.loader} />}
-      {gate === 'not_member' && (
-        <Text style={[styles.body, styles.loader]}>
-          Your organization role does not have access to alerts.
-        </Text>
-      )}
-      {gate === 'error' && (
-        <View style={styles.content}>
-          <Text accessibilityRole="alert" style={styles.body}>Could not load your organization permissions.</Text>
-          <Button label="Try again" onPress={loadAbilities} fullWidth />
-        </View>
-      )}
-
-      {member && abilities && (
-        <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.stack}>
-            <Text accessibilityRole="header" style={styles.title}>{abilities.organization?.name}</Text>
-            <StatusChip
-              label={live === 'live' ? 'Live updates' : 'Checking every 10 seconds'}
-              tone={live === 'live' ? 'ok' : 'neutral'}
-            />
-            <Text style={styles.body}>
-              {abilities.incident_types.length ? 'Alert types: ' + abilities.incident_types.join(', ') : 'All alert types'}
-              {!abilities.can_update_status ? ' · View only' : ''}
-            </Text>
+      {showDetails && selected && <View style={StyleSheet.absoluteFill}>
+        <IncidentMap fill pins={incidentPins(selected.latitude, selected.longitude, selected.type, null)}
+          view={{ lat: selected.latitude, lng: selected.longitude, zoom: homeMapDefault.zoom }} />
+      </View>}
+      <View pointerEvents="box-none" style={[styles.anchor, { bottom: Math.max(16, insets.bottom + 8) }]}>
+        <HomeGlass sheet style={styles.sheet}>
+          <View style={styles.grip} />
+          <View style={styles.header}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} style={styles.back}>
+              <HomeIcon name="back" />
+            </Pressable>
+            <View style={styles.copy}>
+              <Text style={styles.muted}>Organization</Text>
+              <Text accessibilityRole="header" style={styles.title}>{abilities?.organization?.name || 'Organization alerts'}</Text>
+            </View>
           </View>
-
-          {notice && (
-            <Text accessibilityRole="alert" style={styles.body}>{notice.text}</Text>
-          )}
-
-          <Text accessibilityRole="header" style={styles.title}>Active incidents</Text>
-          {listFailed && (
-            <Text accessibilityRole="alert" style={styles.body}>
-              Could not refresh. Showing the last available list.
-            </Text>
-          )}
-          {!listFailed && incidents.length === 0 && (
-            <Text style={styles.body}>No active incidents for your organization.</Text>
-          )}
-
-          {incidents.map((incident) => {
-            const age = incident.created_at ? minutesAgo(incident.created_at, now) : null;
-            const selected = selectedId === incident.id;
-            const choices = statusChoices(abilities, incident);
-            const confirmation = selected && pendingStatus && choices.includes(pendingStatus)
-              ? pendingStatus
-              : null;
-
-            return (
-              <Card key={incident.id}>
-                <View style={styles.stack}>
-                  <StatusChip label={statusLabel(incident.status)} tone="info" />
-                  <Text style={styles.title}>{incident.type}</Text>
-                  {age !== null && <Text style={styles.body}>{age} min ago</Text>}
-                  <Button
-                    label={selected ? 'Close details' : 'Review incident'}
-                    variant="secondary"
-                    disabled={busy}
-                    onPress={() => {
-                      setPendingStatus(null);
-                      setSelectedId(selected ? null : incident.id);
-                    }}
-                    fullWidth
-                  />
-                  {selected && (
-                    <>
-                      <IncidentMap pins={incidentPins(incident.latitude, incident.longitude, incident.type, null)} />
-                      <Text selectable style={styles.body}>
-                        {incident.latitude.toFixed(5)}, {incident.longitude.toFixed(5)}
-                        {incident.location_confidence ? ' · ' + incident.location_confidence : ''}
-                        {incident.search_radius_m ? ' · about ' + incident.search_radius_m + ' m' : ''}
+          {member && <View style={styles.tabs}>
+            {tabs.map(item => (
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: item === tab }}
+                key={item} style={[styles.chip, item === tab && styles.active]} onPress={() => selectTab(item)}>
+                <Text style={[styles.label, item === tab && styles.white]}>{item}</Text>
+              </Pressable>
+            ))}
+          </View>}
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+            {(gate === 'loading' || (member && tab !== 'Members' && !loaded && !listFailed)) &&
+              <View accessible accessibilityLabel="Loading organization alerts" style={styles.list}>
+                {[0, 1, 2].map(item => <View key={item} style={styles.skeleton} />)}
+              </View>}
+            {gate === 'not_member' && <Text style={styles.notice}>Your organization role does not have access to alerts.</Text>}
+            {gate === 'error' && <OrganizationAction title="Couldn’t load permissions. Retry" onPress={loadAbilities} />}
+            {notice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice.text}</Text>}
+            {member && abilities && (
+              tab === 'Members' && abilities.organization ? (
+                <OrganizationMembersList key={abilities.organization.id} organizationId={abilities.organization.id}
+                  onManage={() => router.push('/(online)/organization-members')} />
+              ) : tab === 'Incident' && !canOpen ? (
+                <Text style={styles.notice}>Your role can’t open this. Ask an organization admin.</Text>
+              ) : showDetails && selected ? (
+                <>
+                  <View style={styles.row}>
+                    <View style={styles.copy}>
+                      <Text style={styles.label}>{selected.type}</Text>
+                      <Text style={styles.muted}>
+                        {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
+                        {selected.search_radius_m ? ` · about ${selected.search_radius_m} m` : ''}
                       </Text>
-                      {!!incident.reported_by && <Text style={styles.body}>Reported by {incident.reported_by}</Text>}
-                      {!!incident.description && <Text style={styles.body}>{incident.description}</Text>}
-                      {confirmation ? (
-                        <>
-                          <Text style={styles.body}>This will remove the incident from the active list.</Text>
-                          <Button
-                            label={confirmation === 'resolved' ? 'Confirm resolution' : 'Confirm cancellation'}
-                            variant="danger"
-                            disabled={busy}
-                            onPress={() => changeStatus(incident, confirmation)}
-                            fullWidth
-                          />
-                          <Button label="Keep incident open" variant="ghost" disabled={busy} onPress={() => setPendingStatus(null)} fullWidth />
-                        </>
-                      ) : (
-                        choices.map((status) => (
-                          <Button
-                            key={status}
-                            label={
-                              status === 'in_progress' ? 'Start response' :
-                              status === 'resolved' ? 'Resolve incident' :
-                              status === 'cancelled' ? 'Cancel incident' :
-                              'Set ' + statusLabel(status)
-                            }
-                            variant={status === 'in_progress' ? 'primary' : 'outline'}
-                            disabled={busy}
-                            onPress={() => {
-                              if (status === 'resolved' || status === 'cancelled') {
-                                setPendingStatus(status);
-                              } else {
-                                void changeStatus(incident, status);
-                              }
-                            }}
-                            fullWidth
-                          />
-                        ))
-                      )}
+                      {abilities.can_view_details && !!selected.reported_by && <Text style={styles.muted}>Reported by {selected.reported_by}</Text>}
+                      {abilities.can_view_details && !!selected.description && <Text style={styles.muted}>{selected.description}</Text>}
+                    </View>
+                    <Text style={styles.tag}>{statusLabel(selected.status)}</Text>
+                  </View>
+                  {confirmation ? (
+                    <>
+                      <Text style={styles.muted}>This will remove the incident from the active list.</Text>
+                      <OrganizationAction title={confirmation === 'resolved' ? 'Confirm resolution' : 'Confirm cancellation'}
+                        primary disabled={busy} onPress={() => { void changeStatus(selected, confirmation); }} />
+                      <OrganizationAction title="Keep incident open" disabled={busy} onPress={() => setPendingStatus(null)} />
                     </>
-                  )}
-                </View>
-              </Card>
-            );
-          })}
-        </ScrollView>
-      )}
+                  ) : choices.map(status => (
+                    <OrganizationAction key={status} primary={status === 'in_progress'} disabled={busy}
+                      title={status === 'in_progress' ? 'Start response' : status === 'resolved' ? 'Resolve incident' : 'Cancel incident'}
+                      onPress={() => {
+                        if (status === 'in_progress') void changeStatus(selected, status);
+                        else setPendingStatus(status);
+                      }} />
+                  ))}
+                </>
+              ) : (
+                <>
+                  {listFailed && <OrganizationAction title="Couldn’t refresh. Retry" onPress={refresh} />}
+                  {loaded && !incidents.length && <View style={styles.row}>
+                    <View style={styles.copy}>
+                      <Text style={styles.label}>No alerts right now</Text>
+                      <Text style={styles.muted}>New alerts appear here.</Text>
+                    </View>
+                  </View>}
+                  {incidents.map(row)}
+                  {loaded && !listFailed && <Text style={styles.muted}>{live === 'live' ? 'Live updates' : 'Checking every 10 seconds'}</Text>}
+                </>
+              )
+            )}
+          </ScrollView>
+        </HomeGlass>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  loader: { margin: spacing.lg },
-  content: { padding: spacing.lg, gap: spacing.md },
-  stack: { gap: spacing.sm },
-  title: { ...typography.title, color: colors.text },
-  body: { ...typography.body, color: colors.text2 },
+  screen: { flex: 1, backgroundColor: '#ECE9E2' },
+  anchor: { position: 'absolute', top: 74, left: 10, right: 10, alignItems: 'center', justifyContent: 'flex-end' },
+  sheet: { width: '100%', maxHeight: '100%', maxWidth: 520, borderRadius: 32, padding: 14 },
+  grip: { width: 36, height: 4, borderRadius: 4, alignSelf: 'center', backgroundColor: '#00000026', marginBottom: 12 },
+  header: { flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 10 },
+  back: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, borderColor: authColors.line,
+    backgroundColor: '#FFFFFFBF', alignItems: 'center', justifyContent: 'center' },
+  copy: { flex: 1, minWidth: 0 },
+  title: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 22 },
+  label: { fontFamily: authFonts.semibold, color: authColors.ink, fontSize: 14 },
+  muted: { fontFamily: authFonts.body, color: authColors.muted, fontSize: 13 },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  chip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20, backgroundColor: '#FFFFFF' },
+  active: { backgroundColor: authColors.ink },
+  white: { color: '#FFFFFF' },
+  scroll: { maxHeight: 420, flexGrow: 0, flexShrink: 1 },
+  list: { gap: 10 },
+  skeleton: { height: 62, borderRadius: 20, backgroundColor: '#FFFFFFB3' },
+  notice: { fontFamily: authFonts.semibold, fontSize: 13, color: '#6B4700', borderRadius: 15, padding: 11,
+    backgroundColor: '#FDF1D8', overflow: 'hidden' },
+  row: { flexDirection: 'row', gap: 10, alignItems: 'center', borderWidth: 1, borderColor: authColors.line,
+    backgroundColor: '#FFFFFFBF', borderRadius: 22, padding: 12 },
+  photo: { width: 54, height: 54, borderRadius: 14, backgroundColor: authColors.soft, alignItems: 'center', justifyContent: 'center' },
+  image: { width: 50, height: 50 },
+  tag: { fontFamily: authFonts.bold, color: '#0A6B5E', fontSize: 11, paddingHorizontal: 8, paddingVertical: 4,
+    backgroundColor: '#E4F5F1', overflow: 'hidden', borderRadius: 14 },
+  action: { minHeight: 50, borderRadius: 25, backgroundColor: '#1111130F', justifyContent: 'center', alignItems: 'center' },
+  primary: { backgroundColor: authColors.red },
 });

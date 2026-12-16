@@ -78,6 +78,7 @@ export type MyAlert = {
   longitude: number;
   stage: 'ACCEPTED' | 'ARRIVED';
   route?: MyAlertRoute | null;
+  reporter?: string | null;
 };
 
 /** The server's answer about the current alert, in the shape the screen keeps. */
@@ -91,6 +92,7 @@ export function toMyAlert(result: GuardianMyAlertResult | null | undefined): MyA
     longitude: a.longitude,
     stage: a.stage === 'ARRIVED' ? 'ARRIVED' : 'ACCEPTED',
     route: a.route ?? null,
+    reporter: a.creator ?? null,
   };
 }
 
