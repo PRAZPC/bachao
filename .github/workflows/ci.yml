@@ -29,6 +29,11 @@ jobs:
       - name: Run tooling tests
         run: python -m unittest discover -s scripts/tests -v
 
+      - name: Run simulation export tests
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest discover -s backend/tests -p 'test_simulation_export.py' -v
+
   app:
     name: Expo checks
     runs-on: ubuntu-latest
