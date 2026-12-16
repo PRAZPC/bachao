@@ -1,0 +1,89 @@
+import { useCallback, type ReactNode } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useReducedMotion } from 'react-native-reanimated';
+import { useFocusEffect } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+
+import { authColors, authFonts } from '../../app/config/authTheme';
+import { HomeIcon } from '../home/HomeIcon';
+import { TrackingDrawer } from '../reporting/ReportSheet';
+
+const ignoreHeight = () => {};
+
+export function RoleStatusSheet({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  useFocusEffect(useCallback(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack();
+      return true;
+    });
+    return () => back.remove();
+  }, [onBack]));
+
+  return (
+    <View style={styles.screen} accessibilityViewIsModal>
+      <StatusBar style="dark" />
+      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onBack} />
+      <View style={[styles.bounds, { top: insets.top }]} pointerEvents="box-none">
+        <TrackingDrawer bottom={Math.max(12, insets.bottom)} reduced={reduced} onHeightChange={ignoreHeight}
+          gripName="application status">
+          <View style={styles.content}>
+            <View style={styles.header}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
+                <HomeIcon name="back" />
+              </Pressable>
+              <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+            </View>
+            {children}
+          </View>
+        </TrackingDrawer>
+      </View>
+    </View>
+  );
+}
+
+export function RoleStatusCard({ children }: { children: ReactNode }) {
+  return <View style={styles.card}>{children}</View>;
+}
+
+export function RoleStatusAction({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.action}>
+      <Text style={styles.actionLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function RoleStatusLabel({ label, tone }: { label: string; tone?: 'ok' | 'warn' | 'info' | 'danger' | 'neutral' }) {
+  return <Text style={[styles.badge, tone === 'ok' && styles.green,
+    (tone === 'warn' || tone === 'danger') && styles.amber]}>{label}</Text>;
+}
+
+export const roleStatusText = StyleSheet.create({
+  loader: { margin: 18 },
+  stack: { gap: 8 },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  title: { fontFamily: authFonts.heading, fontSize: 18, color: authColors.ink },
+  body: { fontFamily: authFonts.body, fontSize: 14, color: authColors.muted },
+  stepLabel: { fontFamily: authFonts.semibold, fontSize: 14, color: authColors.ink, flex: 1 },
+});
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#11111326' },
+  bounds: { ...StyleSheet.absoluteFillObject },
+  content: { gap: 10, paddingBottom: 2 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  back: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: authColors.line,
+    backgroundColor: authColors.white, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, fontFamily: authFonts.heading, fontSize: 22, color: authColors.ink },
+  card: { borderWidth: 1, borderColor: authColors.line, borderRadius: 22, backgroundColor: '#FFFFFFC9', padding: 14, gap: 10 },
+  action: { minHeight: 48, paddingHorizontal: 14, borderRadius: 24, backgroundColor: authColors.ink,
+    alignItems: 'center', justifyContent: 'center' },
+  actionLabel: { fontFamily: authFonts.bold, fontSize: 14, color: authColors.white },
+  badge: { alignSelf: 'flex-start', overflow: 'hidden', borderRadius: 18, paddingHorizontal: 10, paddingVertical: 5,
+    backgroundColor: authColors.soft, fontFamily: authFonts.semibold, fontSize: 12, color: authColors.ink },
+  green: { backgroundColor: '#E4F5F1', color: '#0A6B5E' },
+  amber: { backgroundColor: '#FDF1D8', color: '#8A5A00' },
+});
