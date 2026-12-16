@@ -14,6 +14,8 @@ import { HomeTabPane } from '../../components/home/HomeTabPane';
 import { ProfileTab } from '../../components/profile/ProfileTab';
 import { HomeMap } from '../../components/home/HomeMap';
 import { HomeActivity } from '../../components/home/HomeActivity';
+import { ServiceDirections } from '../../components/services/ServiceDirections';
+import type { DirectoryPlace } from '../../components/services/serviceDirectory';
 import { ServiceDirectory } from '../../components/services/ServiceDirectoryPanel';
 import { useServiceLocation } from '../../components/services/useServiceLocation';
 import { SOSReview } from '../../components/reporting/SOSReview';
@@ -23,7 +25,7 @@ import { type HomeCategory, type HomeProblem } from '../data/homeEmergencies';
 import { EMERGENCY_TYPES } from '../data/emergencyData';
 import { getIncidentType } from '../utils/smsEncoder';
 import type { ActiveReporterReport } from '../services/api/sos.service';
-import type { TrackingMapState } from '../services/homeMapHtml';
+import type { HomeMapState, TrackingMapState } from '../services/homeMapHtml';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { GuardiansService } from '../services/api/guardians.service';
 import { OrganizationsService } from '../services/api/organization.service';
@@ -83,7 +85,13 @@ export default function HomeScreen() {
   const profileDemo = __DEV__ && tab === 'profile-demo';
   const [activeTab, setActiveTab] = useState<HomeTab>(() => linkedTab(tab));
   const [visited, setVisited] = useState<ReadonlySet<HomeTab>>(() => new Set(['home', linkedTab(tab)]));
-  const showsMapOverlay = activeTab !== 'home';
+  const [destination, setDestination] = useState<DirectoryPlace | null>(null);
+  const [directionsMap, setDirectionsMap] = useState<HomeMapState | null>(null);
+  const showsMapOverlay = activeTab !== 'home' && !destination;
+  const closeDirections = useCallback(() => {
+    setDestination(null);
+    setDirectionsMap(null);
+  }, []);
   const directory = useServiceLocation(activeTab === 'services' && !servicesDemo);
   const [review, setReview] = useState<{ category: HomeCategory; problem?: HomeProblem } | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -147,6 +155,7 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (destination) { closeDirections(); return true; }
       if (tracking || review) return false;
       if (showsMapOverlay) { showTab('home'); return true; }
       if (state.kind === 'idle') return false;
@@ -155,7 +164,7 @@ export default function HomeScreen() {
       return true;
     });
     return () => subscription.remove();
-  }, [review, showTab, showsMapOverlay, state.kind, tracking]));
+  }, [closeDirections, destination, review, showTab, showsMapOverlay, state.kind, tracking]));
 
   const offline = manualOffline || !canReachInternet;
   const top = Math.max(58, insets.top + 12);
@@ -213,7 +222,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.screen} onLayout={onLayout}>
       <StatusBar style="dark" />
-      <HomeMap state={mapState} />
+      <HomeMap state={destination ? directionsMap ?? mapState : mapState} />
       <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
         <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
           reduced={reduced} canAlert={guardian || organization} onAlerts={showAlerts}
@@ -242,9 +251,15 @@ export default function HomeScreen() {
         <HomeActivity active={activeTab === 'activity'} animateEntrance={false} reduced={reduced}
           onResume={report => resumeTracking(report, true)} />
       </HomeTabPane>}
-      {visited.has('services') && <HomeTabPane name="services" active={activeTab === 'services'} reduced={reduced}>
+      {visited.has('services') && <HomeTabPane name="services" active={activeTab === 'services' && !destination} reduced={reduced}>
         <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-          reduced={reduced} animateEntrance={false} location={directory.location} locating={directory.locating} demo={servicesDemo} />
+          reduced={reduced} animateEntrance={false} location={directory.location} locating={directory.locating}
+          locationDenied={directory.denied} onRefreshLocation={directory.refreshLocation}
+          demo={servicesDemo} offline={manualOffline} onDirections={setDestination} onEmergency={() => {
+            setState(idle);
+            setCollapsed(false);
+            selectTab('home');
+          }} />
       </HomeTabPane>}
       {visited.has('profile') && <HomeTabPane name="profile" active={activeTab === 'profile'} reduced={reduced}>
         <ProfileTab top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
@@ -253,9 +268,11 @@ export default function HomeScreen() {
           onOpenAccount={() => router.push('/(online)/account-details')}
           onSignOut={() => router.push({ pathname: '/(online)/account-details', params: { action: 'sign-out' } })} />
       </HomeTabPane>}
+      {destination && <ServiceDirections place={destination} offline={manualOffline} reduced={reduced}
+        onBack={closeDirections} onMapChange={setDirectionsMap} toolbarTop={top} />}
       {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
         onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
-        !editingHome && <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
+        !editingHome && !destination && <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
     </View>
   );
 }
