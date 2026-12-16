@@ -56,6 +56,7 @@ def find_repeat(db, note: Optional[str], sender: Optional[str], data) -> Optiona
             Incident.source == data.source,
             Incident.description == note,
             Incident.sender_phone == sender,
+            Incident.sub_type == data.sub_type,
             Incident.latitude == data.lat,
             Incident.longitude == data.lng,
         )
