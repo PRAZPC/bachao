@@ -35,6 +35,7 @@ export const API_ENDPOINTS = {
   SMS_RECEIPT: '/sms/receipt',
   SOS: {
     ACTIVITY: '/sos/activity',
+    ALERTS: '/sos/alerts',
     CREATE: '/sos',
     ACTIVE: '/sos/active',
     DISPATCH_PREVIEW: '/sos/dispatch-preview',

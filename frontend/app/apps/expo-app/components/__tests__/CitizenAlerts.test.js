@@ -1,0 +1,91 @@
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+import { Pressable } from 'react-native';
+import { CitizenAlerts } from '../alerts/CitizenAlerts';
+import ApiClient from '../../app/services/api/client';
+import { SOSService } from '../../app/services/api/sos.service';
+
+jest.mock('expo-router', () => ({
+  useFocusEffect: callback => require('react').useEffect(callback, [callback]),
+}));
+jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
+jest.mock('../home/HomeGlass', () => ({ HomeGlass: 'HomeGlass' }));
+jest.mock('../../app/services/smsHandoffStorage', () => ({ readSmsHandoff: async () => null }));
+jest.mock('../../app/services/api/client', () => ({
+  __esModule: true,
+  default: { getSessionVersion: jest.fn(), subscribeSession: jest.fn() },
+}));
+jest.mock('../../app/services/api/sos.service', () => ({
+  SOSService: { getAlerts: jest.fn(), getActiveReport: jest.fn() },
+}));
+
+const closed = {
+  id: 'closed-report:closed', reference: 'closed-report', type: 'Medical', status: 'resolved',
+  kind: 'closed', occurred_at: '2026-12-01T18:00:00Z',
+};
+const active = { reference: 'live-report', type: 'Fire', status: 'active' };
+const listeners = new Set();
+let tree;
+let session;
+let props;
+
+beforeEach(() => {
+  session = 1;
+  props = { open: true, visible: true, online: true, bottom: 96, reduced: true, onClose: jest.fn(), onTrack: jest.fn() };
+  ApiClient.getSessionVersion.mockImplementation(() => session);
+  ApiClient.subscribeSession.mockImplementation(listener => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  });
+  SOSService.getAlerts.mockResolvedValue([closed]);
+  SOSService.getActiveReport.mockResolvedValue(active);
+});
+
+afterEach(async () => {
+  if (tree) await act(async () => tree.unmount());
+  tree = undefined;
+  listeners.clear();
+  jest.resetAllMocks();
+});
+
+function findButton(text) {
+  return tree.root.findAllByType(Pressable).find(button =>
+    button.findAll(node => node.props.children === text).length > 0);
+}
+
+function rendered() {
+  return JSON.stringify(tree.toJSON());
+}
+
+test('the active shortcut tracks its server reference and a closed event is read-only', async () => {
+  await act(async () => { tree = create(<CitizenAlerts {...props} />); });
+  await act(async () => findButton('Resume tracking').props.onPress());
+  expect(props.onTrack).toHaveBeenCalledWith(active);
+  await act(async () => findButton('Report closed').props.onPress());
+  expect(rendered()).toContain('Closed reports are read-only.');
+  expect(findButton('Open tracking')).toBeUndefined();
+});
+
+test('going offline keeps this account’s alerts and changing accounts removes them', async () => {
+  await act(async () => { tree = create(<CitizenAlerts {...props} />); });
+  await act(async () => { tree.update(<CitizenAlerts {...props} online={false} />); });
+  expect(rendered()).toContain('Showing saved alerts.');
+  expect(rendered()).toContain('Report closed');
+  expect(findButton('Resume tracking').props.disabled).toBe(true);
+  await act(async () => {
+    session += 1;
+    listeners.forEach(listener => listener());
+  });
+  expect(rendered()).toContain('Reconnect to see your alerts.');
+  expect(rendered()).not.toContain('Report closed');
+  expect(SOSService.getAlerts).toHaveBeenCalledTimes(1);
+});
+
+test('a failed feed can retry and show the empty state', async () => {
+  SOSService.getActiveReport.mockResolvedValue(null);
+  SOSService.getAlerts.mockRejectedValueOnce(new Error('request failed')).mockResolvedValue([]);
+  await act(async () => { tree = create(<CitizenAlerts {...props} />); });
+  expect(rendered()).toContain('Couldn’t refresh.');
+  await act(async () => findButton('Retry').props.onPress());
+  expect(rendered()).toContain('No alerts yet');
+});

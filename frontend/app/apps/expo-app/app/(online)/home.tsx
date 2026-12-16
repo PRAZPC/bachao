@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
+import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import ReporterTracking, { type ReporterTrack } from '../../components/ReporterTracking';
-import ActiveReporterSos from '../../components/ActiveReporterSos';
-import RecoveredSmsReceipt from '../../components/RecoveredSmsReceipt';
+import { CitizenAlerts } from '../../components/alerts/CitizenAlerts';
 import { EmergencySheet, emergencySheetHeight, type EmergencySheetState } from '../../components/home/EmergencySheet';
 import { HomeNavigation, HomeToolbar, type HomeTab } from '../../components/home/HomeControls';
 import { HomeTabPane } from '../../components/home/HomeTabPane';
@@ -90,7 +89,7 @@ export default function HomeScreen() {
   const [tracking, setTracking] = useState<ReporterTrack | null>(null);
   const [trackingMap, setTrackingMap] = useState<TrackingMapState | null>(null);
   const [trackingHeight, setTrackingHeight] = useState(340);
-  const [returnToActivity, setReturnToActivity] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
 
   const showTab = useCallback((next: HomeTab) => {
     setVisited(previous => previous.has(next) ? previous : new Set([...previous, next]));
@@ -101,29 +100,30 @@ export default function HomeScreen() {
     if (tab) showTab(linkedTab(tab));
   }, [showTab, tab]);
 
-  const startTracking = useCallback((next: ReporterTrack, fromActivity = false) => {
+  const startTracking = useCallback((next: ReporterTrack) => {
     setReview(null);
     showTab('home');
     setTrackingMap(null);
     setTrackingHeight(340);
-    setReturnToActivity(fromActivity);
     setTracking(next);
-  }, []);
-  const leaveTracking = useCallback((toActivity: boolean) => {
+  }, [showTab]);
+  const closeTracking = useCallback(() => {
     setTracking(null);
     setTrackingMap(null);
-    showTab(toActivity ? 'activity' : 'home');
+    showTab('home');
   }, [showTab]);
-  const closeTracking = useCallback(() => leaveTracking(returnToActivity), [leaveTracking, returnToActivity]);
-  const returnHomeAfterTracking = useCallback(() => leaveTracking(false), [leaveTracking]);
+  const returnHomeAfterTracking = useCallback(() => {
+    setAlertsOpen(false);
+    closeTracking();
+  }, [closeTracking]);
 
-  function resumeTracking(report: ActiveReporterReport, fromActivity = false) {
+  function resumeTracking(report: Pick<ActiveReporterReport, 'type' | 'reference'>) {
     const emergency = EMERGENCY_TYPES.find(item => getIncidentType(item.backendCode).apiType === report.type);
     startTracking({
       reference: report.reference,
       kindText: report.type,
       emergencyNumber: emergency?.emergencyNumber ?? '112',
-    }, fromActivity);
+    });
   }
   const closeReview = useCallback(() => {
     setReview(null);
@@ -190,20 +190,6 @@ export default function HomeScreen() {
     showTab(tab);
   }
 
-  function showAlerts() {
-    if (guardian && organization) {
-      Alert.alert('Alerts', undefined, [
-        { text: 'Guardian alerts', onPress: () => router.push('/(online)/guardian-incidents') },
-        { text: 'Organization alerts', onPress: () => router.push('/(online)/organization-alerts') },
-        { text: 'Cancel', style: 'cancel' },
-      ]);
-    } else if (guardian) {
-      router.push('/(online)/guardian-incidents');
-    } else if (organization) {
-      router.push('/(online)/organization-alerts');
-    }
-  }
-
   function report(category: HomeCategory, problem?: HomeProblem) {
     Keyboard.dismiss();
     setCollapsed(false);
@@ -216,10 +202,10 @@ export default function HomeScreen() {
       <HomeMap state={mapState} />
       <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
         <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
-          reduced={reduced} canAlert={guardian || organization} onAlerts={showAlerts}
+          reduced={reduced} canAlert={!review && !tracking} onAlerts={() => setAlertsOpen(true)}
           showMapButtons={!editingHome} showRecenter={!!review || state.kind !== 'search'}
           onRecenter={() => { setRecenter(value => value + 1); void load(canReachInternet); }} />
-        {!tracking && (review ? (
+        {!tracking && !alertsOpen && (review ? (
           <SOSReview
             key={review.category.key + ':' + (review.problem?.key ?? '')}
             params={{ homeCategory: review.category.key, homeProblem: review.problem?.key }}
@@ -232,15 +218,11 @@ export default function HomeScreen() {
             onState={next => {
               if (next.kind === 'category') setCategoryQuery('');
               setState(next);
-            }} onReport={report}>
-            <ActiveReporterSos online={canReachInternet && activeTab === 'home'} onResume={resumeTracking} />
-            <RecoveredSmsReceipt online={canReachInternet && activeTab === 'home'} />
-          </EmergencySheet>
+            }} onReport={report} />
         ))}
       </HomeTabPane>
       {visited.has('activity') && <HomeTabPane name="activity" active={activeTab === 'activity'} reduced={reduced}>
-        <HomeActivity active={activeTab === 'activity'} animateEntrance={false} reduced={reduced}
-          onResume={report => resumeTracking(report, true)} />
+        <HomeActivity active={activeTab === 'activity'} animateEntrance={false} reduced={reduced} />
       </HomeTabPane>}
       {visited.has('services') && <HomeTabPane name="services" active={activeTab === 'services'} reduced={reduced}>
         <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
@@ -252,6 +234,10 @@ export default function HomeScreen() {
           onOpenAccount={() => router.push('/(online)/account-details')}
           onSignOut={() => router.push({ pathname: '/(online)/account-details', params: { action: 'sign-out' } })} />
       </HomeTabPane>}
+      <CitizenAlerts open={alertsOpen} visible={alertsOpen && !tracking} online={!offline}
+        bottom={sheetBottom} reduced={reduced} onClose={() => setAlertsOpen(false)} onTrack={resumeTracking}
+        onGuardian={guardian ? () => router.push('/(online)/guardian-incidents') : undefined}
+        onOrganization={organization ? () => router.push('/(online)/organization-alerts') : undefined} />
       {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
         onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
         !editingHome && <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}

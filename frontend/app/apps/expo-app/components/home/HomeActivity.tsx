@@ -5,14 +5,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Rect, LinearGradient, Stop } from 'react-native-svg';
 
-import ActiveReporterSos from '../ActiveReporterSos';
-import RecoveredSmsReceipt from '../RecoveredSmsReceipt';
 import { ActivityCards } from './ActivityCards';
 import { AuthReveal } from '../auth/AuthReveal';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { homeCategories } from '../../app/data/homeEmergencies';
 import { useNetworkStatus } from '../../app/hooks/useNetworkStatus';
-import { SOSService, type ReporterActivityEntry, type ReporterActivity, type ActiveReporterReport } from '../../app/services/api/sos.service';
+import { SOSService, type ReporterActivityEntry, type ReporterActivity } from '../../app/services/api/sos.service';
 import { getIncidentType } from '../../app/utils/smsEncoder';
 
 const filters = ['All', 'Medical', 'Accident', 'Fire'] as const;
@@ -24,8 +22,8 @@ function reportStatus(report: ReporterActivityEntry) {
   return report.status === 'in_progress' ? 'In progress' : 'Active';
 }
 
-export function HomeActivity({ active = true, animateEntrance = true, reduced, onResume }: {
-  active?: boolean; animateEntrance?: boolean; reduced: boolean; onResume: (report: ActiveReporterReport) => void;
+export function HomeActivity({ active = true, animateEntrance = true, reduced }: {
+  active?: boolean; animateEntrance?: boolean; reduced: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { canReachInternet } = useNetworkStatus();
@@ -112,8 +110,6 @@ export function HomeActivity({ active = true, animateEntrance = true, reduced, o
           </View>
         )}
         {data && !reports?.length && <Text style={styles.copy}>No reports to show.</Text>}
-        <ActiveReporterSos online={canReachInternet && active} onResume={onResume} />
-        <RecoveredSmsReceipt online={canReachInternet && active} />
       </ScrollView>
     </View>
   );
