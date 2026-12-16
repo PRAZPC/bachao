@@ -12,6 +12,27 @@
     "time_unit": "seconds",
     "time_basis": "simulation"
   },
+  "scenario_content": {
+    "schema_version": 1,
+    "scenario_id": "four-incidents-kathmandu-grid",
+    "seed": 144,
+    "time_unit": "seconds",
+    "horizon_s": 14400,
+    "timing": {"speed_m_per_s": 40, "service_seconds": 2},
+    "citizens": [{"id":"citizen-1"},{"id":"citizen-2"},{"id":"citizen-3"},{"id":"citizen-4"}],
+    "organizations": [],
+    "guardians": [
+      {"id":"g1","location":{"latitude":27.7,"longitude":85.3},"categories":["Medical"],"available":true},
+      {"id":"g2","location":{"latitude":27.7,"longitude":85.3},"categories":["Medical"],"available":true}
+    ],
+    "reports": [
+      {"id":"i1","time_s":0,"reporter_id":"citizen-1","location":{"latitude":27.701,"longitude":85.301},"category":"Medical","zone":"north"},
+      {"id":"i2","time_s":1200,"reporter_id":"citizen-2","location":{"latitude":27.702,"longitude":85.302},"category":"Medical","zone":"north"},
+      {"id":"i3","time_s":4500,"reporter_id":"citizen-3","location":{"latitude":27.711,"longitude":85.311},"category":"Medical","zone":"south"},
+      {"id":"i4","time_s":9000,"reporter_id":"citizen-4","location":{"latitude":27.711,"longitude":85.311},"category":"Medical","zone":"south"}
+    ],
+    "availability_changes": []
+  },
   "analysis": {"bin_degrees": 0.01, "bucket_minutes": 60},
   "spatial": {"origin": [27.7, 85.3], "shape": [3, 3]},
   "responders": {"capacity_unit": "individual_guardians", "one_guardian_per_incident": true, "ids": ["g1", "g2"]},

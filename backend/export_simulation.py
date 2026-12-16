@@ -4,12 +4,16 @@ import json
 import sys
 from pathlib import Path
 
-from services.simulation_export import compare_runs, export_run, summarize, _write_csv, _chart
+from services.simulation_export import compare_runs, export_run, summarize, shared_run_to_log, _write_csv, _chart
 
 
 def _load(path: str):
+    source = Path(path)
+    manifest_path = source / "manifest.json" if source.is_dir() else source
+    if manifest_path.name == "manifest.json":
+        return shared_run_to_log(manifest_path)
     try:
-        with open(path, encoding="utf-8") as stream:
+        with open(source, encoding="utf-8") as stream:
             value = json.load(stream)
     except OSError as exc:
         raise ValueError(f"Cannot read input file {path}: {exc}") from exc
@@ -21,8 +25,8 @@ def _load(path: str):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Create offline reports for synthetic simulation event logs")
-    parser.add_argument("event_log", help="versioned JSON simulation event log")
+    parser = argparse.ArgumentParser(description="Create offline reports from a synthetic event log or #140 simulation run manifest")
+    parser.add_argument("event_log", help="versioned event log or manifest.json/directory from a shared simulation run")
     parser.add_argument("output", type=Path, help="output directory")
     parser.add_argument("--compare", metavar="SECOND_EVENT_LOG", help="paired policy event log")
     parser.add_argument("--bin-degrees", type=float)
@@ -35,6 +39,7 @@ def main(argv=None):
             args.output.mkdir(parents=True, exist_ok=True)
             comparison_manifest={"schema_version":result["schema_version"],"synthetic":True,"paired":True,
                 "scenario_id":result["scenario_id"],"scenario_name":result["scenario_name"],"seed":result["seed"],
+                "scenario_fingerprint":result["scenario_fingerprint"],
                 "simulation_start":result["simulation_start"],"simulation_horizon":result["simulation_horizon"],"time_unit":result["time_unit"],
                 "policy_runs":{policy_id:{"run_id":summary["metadata"]["run_id"],"policy_name":summary["metadata"]["policy_name"],
                     "analysis":summary["configuration"]} for policy_id,summary in result["policies"].items()}}
@@ -42,7 +47,7 @@ def main(argv=None):
             (args.output / "comparison_summary.json").write_text(json.dumps(result, indent=2, allow_nan=False)+"\n", encoding="utf-8")
             _write_csv(args.output / "comparison_metrics.csv", [{"metric":k,"second_minus_first":v} for k,v in result["differences_second_minus_first"].items()])
             _write_csv(args.output / "hotspot_comparison.csv", result["hotspot_differences"], ["row","column","first_count","second_count","difference"])
-            _write_csv(args.output / "waiting_comparison.csv", result["waiting_group_differences"], ["priority","zone","incident_count","accepted","still_waiting","completed_wait_mean_seconds","completed_wait_median_seconds","completed_wait_max_seconds"])
+            _write_csv(args.output / "waiting_comparison.csv", result["waiting_group_differences"], ["priority","zone","incident_count","accepted","assigned","still_waiting","completed_wait_mean_seconds","completed_wait_median_seconds","completed_wait_max_seconds"])
             _write_csv(args.output / "responder_capacity_comparison.csv", result["responder_capacity_differences"], ["at","available_responders","busy_responders","open_incident_demand","active_assignments","demand_to_capacity_ratio"])
             first_summary=summarize(first,bin_degrees=args.bin_degrees,bucket_minutes=args.bucket_minutes)
             first_id=first_summary["metadata"]["policy_id"]
@@ -51,10 +56,15 @@ def main(argv=None):
             trend_rows=[]
             for left,right in zip(first_summary["trends"],second_summary["trends"]):
                 trend_rows.append({"bucket":left["start"],"first_reports":left["reports"],"second_reports":right["reports"],
+                    "first_assigned":left.get("assigned",0),"second_assigned":right.get("assigned",0),
                     "first_queue":left["queue_length"],"second_queue":right["queue_length"],
                     "first_available":left.get("available_responders"),"second_available":right.get("available_responders")})
             context=f'Scenario {result["scenario_name"]}; seed {result["seed"]}; policies {first_summary["metadata"]["policy_name"]} vs {second_summary["metadata"]["policy_name"]}; horizon {result["horizon"]}'
-            _chart(args.output/"incident_trends_comparison.svg","Policy incident arrivals over simulated time",trend_rows,[("first_reports",first_summary["metadata"]["policy_name"]),("second_reports",second_summary["metadata"]["policy_name"])],context)
+            _chart(args.output/"incident_trends_comparison.svg","Policy incident reports and assignments over simulated time",trend_rows,
+                [("first_reports",f'{first_summary["metadata"]["policy_name"]} reports'),
+                 ("first_assigned",f'{first_summary["metadata"]["policy_name"]} assigned'),
+                 ("second_reports",f'{second_summary["metadata"]["policy_name"]} reports'),
+                 ("second_assigned",f'{second_summary["metadata"]["policy_name"]} assigned')],context)
             _chart(args.output/"queue_comparison.svg","Policy queue lengths over simulated time",trend_rows,[("first_queue",first_summary["metadata"]["policy_name"]),("second_queue",second_summary["metadata"]["policy_name"])],context)
             if first_summary["responder_capacity"]["available"] and second_summary["responder_capacity"]["available"]:
                 _chart(args.output/"responder_capacity_comparison.svg","Available Guardian counts by policy",trend_rows,

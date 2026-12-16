@@ -6,9 +6,11 @@ docs/simulation-exports.md for the versioned JSON event-log format.
 from __future__ import annotations
 
 import csv
+import hashlib
 from html import escape
 import json
 import math
+import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -16,7 +18,82 @@ from statistics import mean, median
 from typing import Any
 
 SYNTHETIC_LABEL = "SYNTHETIC SIMULATION DATA — NOT REAL-WORLD EMERGENCY STATISTICS"
-EVENT_NAMES = {"reported", "accepted", "arrived", "resolved", "assigned", "available", "unavailable"}
+EVENT_NAMES = {"reported", "accepted", "arrived", "resolved", "assigned", "available", "unavailable",
+               "responder_recommended", "assignment_proposed", "recommended"}
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def shared_run_to_log(manifest_path: str | Path) -> dict[str, Any]:
+    """Read a #140 run through its public contract reader and adapt validated data."""
+    root = Path(__file__).resolve().parents[2]
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    try:
+        from simulation.contracts.common import canonical_json
+        from simulation.contracts.events import read_run
+    except ImportError as exc:
+        raise ValueError("Shared simulation contracts are unavailable") from exc
+    try:
+        scenario, manifest, records = read_run(Path(manifest_path))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Invalid shared simulation run: {exc}") from exc
+    canonical_scenario = json.loads(canonical_json(scenario))
+    fingerprint = hashlib.sha256(canonical_json(scenario).encode("utf-8")).hexdigest()
+    metadata = {
+        "run_id": manifest["run_id"], "scenario_id": manifest["scenario_id"],
+        "scenario_name": None, "seed": manifest["seed"],
+        "policy_id": manifest["policy"]["id"], "policy_name": None,
+        "simulation_start": 0, "simulation_horizon": manifest["horizon_s"],
+        "time_unit": manifest["time_unit"], "time_basis": "simulation",
+        "scenario_fingerprint": fingerprint,
+        "scenario_fingerprint_version": "sha256-canonical-json-v1",
+        "source_format": "bachao-simulation-contract-v1",
+        "event_schema_version": manifest["event_schema_version"],
+        "scenario_schema_version": manifest["scenario_schema_version"],
+        "policy_settings": manifest["policy"]["settings"],
+        "code_version": manifest["code_version"],
+        "synthetic_provenance": manifest["provenance"],
+    }
+    events = []
+    reports = {row["id"]: row for row in scenario["reports"]}
+    transition_map = {
+        "report_created": "reported", "guardian_accepted": "accepted",
+        "guardian_arrived": "arrived", "incident_resolved": "resolved",
+    }
+    for change in scenario.get("availability_changes", []):
+        events.append({"type": "available" if change["available"] else "unavailable",
+                       "guardian_id": change["guardian_id"], "at": change["time_s"]})
+    for record in records:
+        kind = transition_map.get(record["type"])
+        # A recommendation is a candidate reservation, not confirmed acceptance.
+        if kind is None:
+            if record["type"] == "responder_recommended":
+                events.append({"type":"responder_recommended", "incident_id":record["incident_id"],
+                               "guardian_id":record["guardian_id"], "at":record["time_s"]})
+            elif record["type"] == "responder_released":
+                events.append({"type": "available", "guardian_id": record["guardian_id"], "at": record["time_s"]})
+            continue
+        event = {"type": kind, "incident_id": record["incident_id"], "at": record["time_s"]}
+        if kind == "reported":
+            report = reports[record["incident_id"]]
+            event.update({"priority": report["category"], "category":report["category"], "zone": report.get("zone", "unassigned"),
+                          "latitude": report["location"]["latitude"], "longitude": report["location"]["longitude"]})
+        if "guardian_id" in record:
+            event["guardian_id"] = record["guardian_id"]
+        events.append(event)
+        if kind == "accepted":
+            events.append({"type": "unavailable", "guardian_id": record["guardian_id"], "at": record["time_s"]})
+    locations = [row["location"] for row in scenario["reports"]]
+    bin_degrees = .01
+    lat0 = math.floor(min((row["latitude"] for row in locations), default=0) / bin_degrees) * bin_degrees
+    lon0 = math.floor(min((row["longitude"] for row in locations), default=0) / bin_degrees) * bin_degrees
+    rows = max(1, math.floor((max((row["latitude"] for row in locations), default=lat0) - lat0) / bin_degrees) + 1)
+    cols = max(1, math.floor((max((row["longitude"] for row in locations), default=lon0) - lon0) / bin_degrees) + 1)
+    return {"schema_version": "1.0", "metadata": metadata, "analysis":{"bin_degrees":bin_degrees,"bucket_minutes":60}, "events": events,
+            "scenario_content": canonical_scenario, "spatial": {"origin": [lat0, lon0], "shape": [rows, cols]},
+            "responders": {"capacity_unit": "individual_guardians", "one_guardian_per_incident": True,
+                           "ids": [guardian["id"] for guardian in scenario["guardians"]],
+                           "initial_availability":{guardian["id"]:guardian["available"] for guardian in scenario["guardians"]}}}
 
 
 def replay_records_to_log(incidents: list[Any], executions: list[Any], replay_events: list[Any], metadata: dict[str, Any]) -> dict[str, Any]:
@@ -54,13 +131,100 @@ def replay_records_to_log(incidents: list[Any], executions: list[Any], replay_ev
     return {"schema_version": "1.0", "metadata": wall_clock_metadata, "events": events}
 
 
-def _time(value: str) -> datetime:
+def _time(value: str | int | float) -> datetime:
+    if isinstance(value, bool):
+        raise ValueError("Event timestamps must be ISO-8601 or finite simulation seconds")
+    if isinstance(value, (int, float)):
+        if not math.isfinite(value):
+            raise ValueError("Event timestamps must be finite")
+        try:
+            return _EPOCH + timedelta(seconds=value)
+        except OverflowError as exc:
+            raise ValueError("Event timestamp is out of range") from exc
     if not isinstance(value, str):
-        raise ValueError("Event timestamps must be ISO-8601 strings")
+        raise ValueError("Event timestamps must be ISO-8601 or finite simulation seconds")
     result = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if result.tzinfo is None:
         result = result.replace(tzinfo=timezone.utc)
     return result.astimezone(timezone.utc)
+
+
+def _time_output(value: datetime, numeric_clock: bool) -> str | float:
+    return (value - _EPOCH).total_seconds() if numeric_clock else value.isoformat()
+
+
+def _analysis_config(log: dict[str, Any], *, bin_degrees=None, bucket_minutes=None, cli=False):
+    analysis = log.get("analysis", {})
+    if not isinstance(analysis, dict):
+        raise ValueError("analysis must be a JSON object")
+    recorded = {}
+    for key, value in analysis.items():
+        if key == "bin_degrees":
+            if type(value) not in (int,float) or (type(value) is float and not math.isfinite(value)) or value <= 0:
+                raise ValueError("analysis.bin_degrees must be a finite number greater than zero")
+            recorded[key] = value
+        elif key == "bucket_minutes":
+            if type(value) is not int or value <= 0:
+                raise ValueError("analysis.bucket_minutes must be a positive integer")
+            recorded[key] = value
+    if set(analysis) - {"bin_degrees", "bucket_minutes"}:
+        raise ValueError("analysis contains unsupported settings")
+    options = {"bin_degrees": bin_degrees, "bucket_minutes": bucket_minutes}
+    if bin_degrees is not None and (type(bin_degrees) not in (int,float) or (type(bin_degrees) is float and not math.isfinite(bin_degrees)) or bin_degrees <= 0):
+        raise ValueError("bin_degrees must be a finite number greater than zero")
+    if bucket_minutes is not None and (type(bucket_minutes) is not int or bucket_minutes <= 0):
+        raise ValueError("bucket_minutes must be a positive integer")
+    defaults = {"bin_degrees": .01, "bucket_minutes": 60}
+    return {key: options[key] if options[key] is not None else recorded.get(key, defaults[key]) for key in defaults}, recorded
+
+
+def _scenario_fingerprint(log: dict[str, Any]) -> str:
+    content = log.get("scenario_content")
+    if not isinstance(content, dict):
+        raise ValueError("Paired comparison requires validated scenario content or a trusted scenario fingerprint")
+    try:
+        root = Path(__file__).resolve().parents[2]
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))
+        from simulation.contracts.common import canonical_json
+        from simulation.contracts.scenario import validate_scenario
+        content = validate_scenario(content)
+        metadata = log["metadata"]
+        if content["scenario_id"] != metadata["scenario_id"] or content["seed"] != metadata["seed"]:
+            raise ValueError("scenario identity or seed disagrees with run metadata")
+        duration = (_time(metadata.get("simulation_horizon", metadata.get("horizon"))) -
+                    _time(metadata.get("simulation_start", metadata.get("start")))).total_seconds()
+        if duration != content["horizon_s"] or content["time_unit"] != metadata["time_unit"]:
+            raise ValueError("scenario horizon or time unit disagrees with run metadata")
+        report_events = [event for event in log.get("events", []) if isinstance(event, dict) and event.get("type") == "reported"]
+        expected_reports = [report for report in content["reports"] if report["time_s"] <= content["horizon_s"]]
+        if len(report_events) != len(expected_reports):
+            raise ValueError("scenario reports do not match event-log report records")
+        by_id = {report["id"]:report for report in expected_reports}
+        start = _time(metadata.get("simulation_start", metadata.get("start")))
+        for event in report_events:
+            report = by_id.get(event.get("incident_id"))
+            if report is None or (_time(event.get("at")) - start).total_seconds() != report["time_s"]:
+                raise ValueError("scenario report timing does not match event-log report records")
+            location = report["location"]
+            if (event.get("latitude"), event.get("longitude")) != (location["latitude"], location["longitude"]):
+                raise ValueError("scenario report location does not match event-log report records")
+            if event.get("zone") is not None and event["zone"] != report.get("zone", "unassigned"):
+                raise ValueError("scenario report zone does not match event-log report records")
+            if event.get("category") is not None and event["category"] != report["category"]:
+                raise ValueError("scenario report category does not match event-log report records")
+            if event.get("category") is not None and event["category"] != report["category"]:
+                raise ValueError("scenario report category does not match event-log report records")
+        encoded = canonical_json(content)
+    except ImportError as exc:
+        raise ValueError("Scenario fingerprinting requires the shared simulation contract") from exc
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid scenario content for fingerprinting: {exc}") from exc
+    digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    declared = log.get("metadata", {}).get("scenario_fingerprint")
+    if declared is not None and declared != digest:
+        raise ValueError("Recorded scenario fingerprint does not match validated scenario content")
+    return digest
 
 
 def _duration(values: list[float]) -> dict[str, Any]:
@@ -74,7 +238,7 @@ def _duration(values: list[float]) -> dict[str, Any]:
 def validate_log(log: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     """Validate and normalize an event log, retaining defects as diagnostics."""
     meta = log.get("metadata")
-    required = ("run_id", "scenario_id", "scenario_name", "seed", "policy_id", "policy_name", "time_unit", "time_basis")
+    required = ("run_id", "scenario_id", "seed", "policy_id", "time_unit", "time_basis")
     missing = [key for key in required if not isinstance(meta, dict) or meta.get(key) is None]
     if not isinstance(meta, dict) or meta.get("simulation_start", meta.get("start")) is None:
         missing.append("simulation_start")
@@ -82,7 +246,7 @@ def validate_log(log: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, An
         missing.append("simulation_horizon")
     if missing:
         raise ValueError("metadata is incomplete; missing: " + ", ".join(missing))
-    for key in ("run_id", "scenario_id", "scenario_name", "policy_id", "policy_name"):
+    for key in ("run_id", "scenario_id", "policy_id"):
         if not isinstance(meta[key], str) or not meta[key].strip():
             raise ValueError(f"metadata {key} must be a non-empty string")
     if isinstance(meta["seed"], bool) or not isinstance(meta["seed"], int):
@@ -125,7 +289,8 @@ def validate_log(log: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, An
         if item["type"] in ("available", "unavailable") and item.get("guardian_id"):
             availability_key = (item["guardian_id"], item["at"])
             previous_state = availability_seen.get(availability_key)
-            if previous_state is not None and previous_state != item["type"]:
+            if (previous_state is not None and previous_state != item["type"]
+                    and meta.get("source_format") != "bachao-simulation-contract-v1"):
                 diagnostics.append({"kind": "inconsistent_availability_events", "index": index, "guardian_id": item["guardian_id"]})
             availability_seen[availability_key] = item["type"]
         if item["_time"] > horizon:
@@ -134,20 +299,24 @@ def validate_log(log: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, An
             diagnostics.append({"kind": "before_start", "index": index}); continue
         normalized.append(item)
     normalized.sort(key=lambda e: (e["_time"], e["_index"]))
-    return {**meta, "start": start_value, "horizon": horizon_value, "simulation_start": start_value,
-        "simulation_horizon": horizon_value, "_start": start, "_horizon": horizon}, normalized, diagnostics
+    return {**meta, "scenario_name":meta.get("scenario_name") or meta["scenario_id"],
+        "policy_name":meta.get("policy_name") or meta["policy_id"], "start": start_value, "horizon": horizon_value,
+        "simulation_start": start_value, "simulation_horizon": horizon_value,
+        "_numeric_clock": isinstance(start_value, (int, float)) and not isinstance(start_value, bool),
+        "_start": start, "_horizon": horizon}, normalized, diagnostics
 
 
 def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_minutes: int | None = None) -> dict[str, Any]:
     """Calculate lifecycle, latency, queue, waiting, trend, and hotspot metrics."""
-    analysis = log.get("analysis", {})
-    if not isinstance(analysis, dict):
-        raise ValueError("analysis must be a JSON object")
-    bin_degrees = bin_degrees if bin_degrees is not None else analysis.get("bin_degrees", .01)
-    bucket_minutes = bucket_minutes if bucket_minutes is not None else analysis.get("bucket_minutes", 60)
-    if bin_degrees <= 0 or bucket_minutes <= 0:
-        raise ValueError("bin_degrees and bucket_minutes must be positive")
+    effective, _ = _analysis_config(log, bin_degrees=bin_degrees, bucket_minutes=bucket_minutes)
+    bin_degrees, bucket_minutes = effective["bin_degrees"], effective["bucket_minutes"]
     meta, events, diagnostics = validate_log(log)
+    if isinstance(log.get("scenario_content"), dict):
+        try:
+            meta["scenario_fingerprint"] = _scenario_fingerprint(log)
+            meta["scenario_fingerprint_version"] = "sha256-canonical-json-v1"
+        except ValueError as exc:
+            diagnostics.append({"kind":"scenario_fingerprint_unavailable", "severity":"warning", "reason":str(exc)})
     by_incident: dict[str, list[dict[str, Any]]] = defaultdict(list)
     guardians: dict[str, list[dict[str, Any]]] = defaultdict(list)
     unknown = []
@@ -161,6 +330,10 @@ def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_m
             continue
         if iid is None:
             diagnostics.append({"kind": "missing_incident_reference", "index": event["_index"]}); continue
+        if event["type"] == "responder_recommended":
+            diagnostics.append({"kind":"responder_recommendation_not_assignment", "index":event["_index"], "incident_id":str(iid), "severity":"info"})
+        elif event["type"] == "assignment_proposed":
+            diagnostics.append({"kind":"assignment_proposal_not_confirmed", "index":event["_index"], "incident_id":str(iid), "severity":"info"})
         by_incident[str(iid)].append(event)
         if event.get("guardian_id"):
             guardians[str(event["guardian_id"])].append(event)
@@ -172,22 +345,32 @@ def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_m
         report = reports[0]
         if len(reports) > 1: diagnostics.append({"kind": "duplicate_report", "incident_id": iid})
         state = {}
-        prerequisites = {"accepted": "reported", "arrived": "accepted", "resolved": "accepted"}
+        assigned_choices = [e for e in seq if e["type"] == "assigned"]
+        valid_assigned = [e for e in assigned_choices if e["_time"] >= report["_time"]]
+        if len(assigned_choices) > 1: diagnostics.append({"kind":"duplicate_lifecycle_event", "incident_id":iid, "event":"assigned"})
+        if assigned_choices and not valid_assigned: diagnostics.append({"kind":"invalid_timestamp_order", "incident_id":iid, "event":"assigned", "reason":"assignment precedes report"})
+        state["assigned"] = valid_assigned[0] if valid_assigned else None
+        prerequisites = {"accepted": "reported", "arrived": "engaged", "resolved": "engaged"}
         for kind in ("accepted", "arrived", "resolved"):
             choices = [e for e in seq if e["type"] == kind]
-            prerequisite = report if prerequisites[kind] == "reported" else state[prerequisites[kind]]
+            engaged = min((item for item in (state.get("accepted"), state["assigned"]) if item is not None),
+                          key=lambda item:item["_time"], default=None)
+            prerequisite = report if prerequisites[kind] == "reported" else engaged
             valid = [e for e in choices if prerequisite is not None and e["_time"] >= prerequisite["_time"]]
             if len(choices) > 1: diagnostics.append({"kind": "duplicate_lifecycle_event", "incident_id": iid, "event": kind})
             if choices and not valid: diagnostics.append({"kind": "invalid_timestamp_order", "incident_id": iid, "event": kind,
                 "reason": "event precedes required lifecycle event" if prerequisite else "required lifecycle event is missing"})
             state[kind] = valid[0] if valid else None
             if not valid: diagnostics.append({"kind": "missing_lifecycle_event", "incident_id": iid, "event": kind, "censored_at": meta["horizon"]})
-        incidents[iid] = {"id": iid, "report": report, **state,
+        assignment = min((item for item in (state["assigned"], state["accepted"]) if item is not None),
+                         key=lambda item:item["_time"], default=None)
+        incidents[iid] = {"id": iid, "report": report, **state, "assignment":assignment,
             "priority": str(report.get("priority", "unspecified")), "lat": report.get("latitude"), "lon": report.get("longitude"),
             "zone": str(report.get("zone", "unassigned"))}
     rows = list(incidents.values())
     horizon = meta["_horizon"]
     report_accept = [(x["accepted"]["_time"] - x["report"]["_time"]).total_seconds() for x in rows if x["accepted"]]
+    report_assignment = [(x["assigned"]["_time"] - x["report"]["_time"]).total_seconds() for x in rows if x["assigned"]]
     report_arrival = [(x["arrived"]["_time"] - x["report"]["_time"]).total_seconds() for x in rows if x["arrived"]]
     resolved = sum(bool(x["resolved"]) for x in rows)
     statuses = Counter()
@@ -195,6 +378,7 @@ def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_m
         if x["resolved"]: status = "resolved"
         elif x["arrived"]: status = "arrived_unresolved"
         elif x["accepted"]: status = "accepted_not_arrived"
+        elif x["assigned"]: status = "assigned_not_arrived"
         else: status = "waiting_for_acceptance"
         statuses[status] += 1
         if x["report"]["_time"] > horizon: diagnostics.append({"kind": "report_after_horizon", "incident_id": x["id"]})
@@ -233,22 +417,25 @@ def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_m
         end = min(start+(n+1)*bucket, horizon)
         in_bucket = lambda x, field: x[field] is not None and start+n*bucket <= x[field]["_time"] < end or (
             x[field] is not None and n == count-1 and x[field]["_time"] == end)
-        active_queue = sum(x["report"]["_time"] <= end and (x["accepted"] is None or x["accepted"]["_time"] > end) for x in rows if x["report"]["_time"] <= end)
-        trends.append({"start": (start+n*bucket).isoformat(), "end": end.isoformat(),
+        engagement = lambda x: min((event["_time"] for event in (x["accepted"], x["assigned"]) if event is not None), default=None)
+        active_queue = sum(x["report"]["_time"] <= end and (engagement(x) is None or engagement(x) > end) for x in rows if x["report"]["_time"] <= end)
+        trends.append({"start": _time_output(start+n*bucket,meta["_numeric_clock"]), "end": _time_output(end,meta["_numeric_clock"]),
             "reports": sum(in_bucket(x,"report") for x in rows), "accepted": sum(in_bucket(x,"accepted") for x in rows),
+            "assigned": sum(in_bucket(x,"assigned") for x in rows),
             "arrived": sum(in_bucket(x,"arrived") for x in rows), "resolved": sum(in_bucket(x,"resolved") for x in rows), "queue_length": active_queue})
     waits = defaultdict(list); wait_counts = Counter()
     for x in rows:
-        key = (x["priority"], x["zone"]); accepted = x["accepted"]
-        if accepted:
-            wait_counts[(key, "accepted")] += 1
-            waits[key].append((accepted["_time"]-x["report"]["_time"]).total_seconds())
+        key = (x["priority"], x["zone"])
+        if x["accepted"]: wait_counts[(key,"accepted")] += 1
+        if x["assigned"]: wait_counts[(key,"assigned")] += 1
+        if x["assignment"]:
+            waits[key].append((x["assignment"]["_time"]-x["report"]["_time"]).total_seconds())
         else: wait_counts[(key,"waiting")] += 1
     wait_summaries = []
     for key in sorted(set(waits) | {k for k,_ in wait_counts}):
         vals = waits[key]
         wait_summaries.append({"priority": key[0], "zone": key[1], "incident_count": sum(1 for x in rows if (x["priority"],x["zone"])==key),
-            "accepted": wait_counts[(key,"accepted")], "still_waiting": wait_counts[(key,"waiting")], "completed_wait_mean_seconds": mean(vals) if vals else None,
+            "accepted": wait_counts[(key,"accepted")], "assigned":wait_counts[(key,"assigned")], "still_waiting": wait_counts[(key,"waiting")], "completed_wait_mean_seconds": mean(vals) if vals else None,
             "completed_wait_median_seconds": median(vals) if vals else None, "completed_wait_max_seconds": max(vals) if vals else None})
     responders = log.get("responders")
     roster = responders.get("ids", []) if isinstance(responders, dict) else []
@@ -262,36 +449,50 @@ def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_m
         raise ValueError("responders must declare ids and capacity_unit='individual_guardians'")
     roster_declared = isinstance(responders, dict)
     known = set(roster)
+    initial_availability = responders.get("initial_availability") if isinstance(responders, dict) else None
+    if initial_availability is not None:
+        if (not isinstance(initial_availability, dict)
+                or set(initial_availability) - known
+                or any(type(value) is not bool for value in initial_availability.values())):
+            raise ValueError("responders.initial_availability must map known responder IDs to booleans")
     for guardian in guardians:
         if roster_declared and guardian not in known:
             diagnostics.append({"kind": "unknown_responder_reference", "guardian_id": guardian})
     workload = []
     workload_ids = sorted(known | set(guardians))
-    missing_assignment_refs = [x["id"] for x in rows if x["accepted"] and not x["accepted"].get("guardian_id")]
+    missing_assignment_refs = [x["id"] for x in rows if x["assignment"] and not x["assignment"].get("guardian_id")]
     for incident_id in missing_assignment_refs:
-        diagnostics.append({"kind": "missing_responder_reference", "incident_id": incident_id, "event": "accepted"})
+        incident = next(item for item in rows if item["id"] == incident_id)
+        diagnostics.append({"kind": "missing_responder_reference", "incident_id": incident_id,
+                            "event": incident["assignment"]["type"]})
     for guardian in workload_ids:
-        assigned = [x for x in rows if x["accepted"] and str(x["accepted"].get("guardian_id")) == guardian]
+        assigned = [x for x in rows if x["assignment"] and str(x["assignment"].get("guardian_id")) == guardian]
+        explicit_accepted = [x for x in rows if x["accepted"] and str(x["accepted"].get("guardian_id")) == guardian]
+        explicit_assigned = [x for x in rows if x["assigned"] and str(x["assigned"].get("guardian_id")) == guardian]
         completed = [x for x in assigned if x["resolved"] and str(x["resolved"].get("guardian_id")) == guardian]
-        assignment_durations = [(x["resolved"]["_time"]-x["accepted"]["_time"]).total_seconds()
-            for x in completed if x["resolved"]["_time"] >= x["accepted"]["_time"]]
+        assignment_durations = [(x["resolved"]["_time"]-x["assignment"]["_time"]).total_seconds()
+            for x in completed if x["resolved"]["_time"] >= x["assignment"]["_time"]]
         activity = [e for seq in by_incident.values() for e in seq if str(e.get("guardian_id")) == guardian]
         activity.extend(e for e in guardians.get(guardian, []) if e["type"] in ("available", "unavailable"))
         workload.append({"guardian_id": guardian, "incidents_handled": len({x["id"] for x in assigned}),
-            "accepted_assignments": len({x["id"] for x in assigned}), "completed_assignments": len({x["id"] for x in completed}),
+            "accepted_assignments": len({x["id"] for x in explicit_accepted}),
+            "assigned_assignments": len({x["id"] for x in explicit_assigned}),
+            "confirmed_assignments": len({x["id"] for x in assigned}), "completed_assignments": len({x["id"] for x in completed}),
             "outstanding_assignments": len({x["id"] for x in assigned if x not in completed}),
             "completed_assignment_duration": _duration(assignment_durations),
-            "activity_event_counts": {kind: sum(e["type"] == kind for e in activity) for kind in ("accepted", "arrived", "resolved", "available", "unavailable")}})
+            "activity_event_counts": {kind: sum(e["type"] == kind for e in activity) for kind in ("assigned", "accepted", "arrived", "resolved", "available", "unavailable")}})
     capacity_events = sorted((e for values in guardians.values() for e in values if e["type"] in ("available", "unavailable")),
         key=lambda e: (e["_time"], e["_index"]))
     capacity_states = {}
     capacity_timeline = []
     if roster_declared:
-        initial = {}
+        initial = dict(initial_availability or {})
         for event in capacity_events:
-            if event["guardian_id"] in known and event["_time"] == meta["_start"]:
+            if (event["guardian_id"] in known and event["guardian_id"] not in initial
+                    and event["_time"] == meta["_start"]):
                 initial[event["guardian_id"]] = event["type"] == "available"
         capacity_complete = set(initial) == known
+        capacity_states = dict(initial)
         next_event = 0
         for trend in trends:
             stamp = _time(trend["end"])
@@ -307,7 +508,7 @@ def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_m
                 "busy_responders": sum(not value for value in capacity_states.values()) if not unknown_count else None,
                 "unknown_availability_count": unknown_count, "open_incident_demand": active_demand,
                 "demand_to_capacity_ratio": active_demand / available_count if responders.get("one_guardian_per_incident") is True and available_count else None})
-            capacity_timeline.append({"at": stamp.isoformat(), "total_responders": len(known),
+            capacity_timeline.append({"at": _time_output(stamp,meta["_numeric_clock"]), "total_responders": len(known),
                 "available_responders": available_count,
                 "busy_responders": sum(not value for value in capacity_states.values()) if not unknown_count else None,
                 "unknown_availability_count": unknown_count, "open_incident_demand": active_demand,
@@ -316,16 +517,16 @@ def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_m
         capacity_complete = False
     assignment_intervals = []
     for x in rows:
-        if x["accepted"] and x["accepted"].get("guardian_id"):
+        if x["assignment"] and x["assignment"].get("guardian_id"):
             end = x["resolved"]["_time"] if x["resolved"] else horizon
-            assignment_intervals.append((x["accepted"]["_time"], end, str(x["accepted"]["guardian_id"]), x["id"]))
+            assignment_intervals.append((x["assignment"]["_time"], end, str(x["assignment"]["guardian_id"]), x["id"], x["resolved"] is None))
             for transition in (x["arrived"], x["resolved"]):
-                if transition and transition.get("guardian_id") and str(transition["guardian_id"]) != str(x["accepted"]["guardian_id"]):
-                    diagnostics.append({"kind": "responder_assignment_mismatch", "incident_id": x["id"], "accepted_guardian_id": str(x["accepted"]["guardian_id"]), "event_guardian_id": str(transition["guardian_id"])})
+                if transition and transition.get("guardian_id") and str(transition["guardian_id"]) != str(x["assignment"]["guardian_id"]):
+                    diagnostics.append({"kind": "responder_assignment_mismatch", "incident_id": x["id"], "assignment_guardian_id": str(x["assignment"]["guardian_id"]), "event_guardian_id": str(transition["guardian_id"])})
     peak_concurrent = {guardian: 0 for guardian in workload_ids}
     for guardian in workload_ids:
-        points = [(start, 1) for start, end, owner, _ in assignment_intervals if owner == guardian]
-        points += [(end, -1) for start, end, owner, _ in assignment_intervals if owner == guardian]
+        points = [(start, 1) for start, end, owner, _, _ in assignment_intervals if owner == guardian]
+        points += [(end, -1) for start, end, owner, _, _ in assignment_intervals if owner == guardian]
         concurrent = 0
         for _, change in sorted(points, key=lambda point: (point[0], point[1])):
             concurrent += change
@@ -333,29 +534,36 @@ def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_m
     for item in workload:
         item["peak_concurrent_assignments"] = peak_concurrent[item["guardian_id"]]
     for point in capacity_timeline:
-        point["active_assignments"] = sum(start <= _time(point["at"]) < end for start, end, _, _ in assignment_intervals)
+        stamp = _time(point["at"])
+        point["active_assignments"] = sum(start <= stamp and (stamp < end or censored and stamp == end)
+            for start,end,_,_,censored in assignment_intervals)
     for trend in trends:
-        if "available_responders" in trend:
-            stamp = _time(trend["end"])
-            trend["active_assignments"] = sum(start <= stamp < end for start, end, _, _ in assignment_intervals)
+        stamp = _time(trend["end"])
+        trend["active_assignments"] = sum(start <= stamp and (stamp < end or censored and stamp == end)
+            for start,end,_,_,censored in assignment_intervals)
     return {"schema_version": "1.0", "synthetic": True, "label": SYNTHETIC_LABEL,
         "metadata": {k:v for k,v in meta.items() if not k.startswith("_") and k not in ("start", "horizon")}, "configuration": {"bin_degrees": bin_degrees, "spatial_origin": origin,
             "spatial_shape": shape, "bucket_minutes": bucket_minutes}, "horizon": meta["horizon"],
         "incidents": {"reported": len(rows), "accepted": sum(x["accepted"] is not None for x in rows),
+            "assigned": sum(x["assigned"] is not None for x in rows),
             "arrived": sum(x["arrived"] is not None for x in rows), "resolved": resolved, "unresolved": len(rows)-resolved, "statuses": dict(statuses),
             "accepted_not_arrived": statuses["accepted_not_arrived"], "arrived_not_resolved": statuses["arrived_unresolved"],
+            "assigned_not_arrived":statuses["assigned_not_arrived"],
             "waiting_for_acceptance": statuses["waiting_for_acceptance"]},
         "report_to_accept": {**_duration(report_accept), "eligible": len(rows), "without_acceptance": len(rows)-len(report_accept), "unit": "seconds"},
+        "report_to_assignment": {**_duration(report_assignment), "eligible": len(rows), "without_assignment": len(rows)-len(report_assignment), "unit": "seconds"},
         "report_to_arrival": {**_duration(report_arrival), "eligible": len(rows), "without_arrival": len(rows)-len(report_arrival), "unit": "seconds"},
         "waiting_by_priority_zone": wait_summaries, "guardian_workload": {"available": bool(workload), "guardians": workload,
-            "definitions": {"accepted_assignments": "Distinct incident IDs with a valid accepted event attributed to this Guardian.",
-                "completed_assignments": "Accepted assignments with a valid resolved event attributed to the same Guardian.",
-                "outstanding_assignments": "Accepted assignments unresolved by the simulation horizon.",
-                "duration": "Resolved timestamp minus accepted timestamp; incomplete assignments are excluded and counted outstanding."}},
+            "definitions": {"accepted_assignments": "Distinct incident IDs with an explicit accepted event attributed to this Guardian.",
+                "assigned_assignments": "Distinct incident IDs with a confirmed assigned event attributed to this Guardian.",
+                "confirmed_assignments": "Distinct incident IDs whose earliest confirmed assignment or acceptance is attributed to this Guardian.",
+                "completed_assignments": "Confirmed assignments with a valid resolved event attributed to the same Guardian.",
+                "outstanding_assignments": "Confirmed assignments unresolved by the simulation horizon.",
+                "duration": "Resolved timestamp minus earliest confirmed assignment/acceptance; incomplete assignments are excluded and counted outstanding."}},
         "queue": {"mean_length": mean([item["queue_length"] for item in trends]) if trends else None,
             "peak_length": max([item["queue_length"] for item in trends], default=0),
             "horizon_end_length": trends[-1]["queue_length"] if trends else 0,
-            "definition": "Reported incidents not yet accepted, measured at each time bucket end."},
+            "definition": "Reported incidents without a confirmed assignment or acceptance at each time bucket end."},
         "responder_capacity": {"available": roster_declared and capacity_complete, "capacity_unit": "individual_guardians" if roster_declared else None,
             "total_responders": len(roster) if roster_declared else None, "availability_timeline": capacity_timeline,
             "demand_to_capacity_ratio_available": bool(roster_declared and responders.get("one_guardian_per_incident") is True and capacity_complete),
@@ -419,29 +627,30 @@ def export_run(log: dict[str, Any], output: Path, *, bin_degrees: float | None =
     """Write stable JSON, CSV tables, and offline SVG charts for one run."""
     report=summarize(log, bin_degrees=bin_degrees, bucket_minutes=bucket_minutes)
     output.mkdir(parents=True, exist_ok=True)
-    manifest={"schema_version":log["schema_version"],"synthetic":True,"source":"event_log",
+    manifest={"schema_version":log["schema_version"],"synthetic":True,"source":log.get("metadata",{}).get("source_format","event_log"),
         "metadata_complete":True,"metadata":report["metadata"],"analysis":report["configuration"],
         "spatial":log.get("spatial"),"responders":log.get("responders")}
     (output/"metadata.json").write_text(json.dumps(manifest,indent=2,allow_nan=False)+"\n",encoding="utf-8")
     (output/"summary.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
     _write_csv(output/"hotspot_counts.csv",report["hotspots"],["row","column","south","west","north","east","incident_count"])
-    _write_csv(output/"incident_trends.csv",report["trends"],["start","end","reports","accepted","arrived","resolved","queue_length","available_responders","busy_responders","unknown_availability_count","open_incident_demand","active_assignments","demand_to_capacity_ratio"])
-    _write_csv(output/"waiting_by_priority_zone.csv",report["waiting_by_priority_zone"],["priority","zone","incident_count","accepted","still_waiting","completed_wait_mean_seconds","completed_wait_median_seconds","completed_wait_max_seconds"])
+    _write_csv(output/"incident_trends.csv",report["trends"],["start","end","reports","assigned","accepted","arrived","resolved","queue_length","available_responders","busy_responders","unknown_availability_count","open_incident_demand","active_assignments","demand_to_capacity_ratio"])
+    _write_csv(output/"waiting_by_priority_zone.csv",report["waiting_by_priority_zone"],["priority","zone","incident_count","accepted","assigned","still_waiting","completed_wait_mean_seconds","completed_wait_median_seconds","completed_wait_max_seconds"])
     guardian_rows = []
     for item in report["guardian_workload"]["guardians"]:
         duration = item["completed_assignment_duration"]
         guardian_rows.append({"guardian_id": item["guardian_id"], "incidents_handled": item["incidents_handled"],
             "accepted_assignments": item["accepted_assignments"], "completed_assignments": item["completed_assignments"],
+            "assigned_assignments":item["assigned_assignments"], "confirmed_assignments":item["confirmed_assignments"],
             "outstanding_assignments": item["outstanding_assignments"], "peak_concurrent_assignments": item["peak_concurrent_assignments"],
             "completed_duration_count": duration["count"], "completed_duration_mean_seconds": duration["mean_seconds"],
             "completed_duration_median_seconds": duration["median_seconds"], "completed_duration_p90_seconds": duration["p90_seconds"],
             **{f"{name}_events": count for name,count in item["activity_event_counts"].items()}})
-    _write_csv(output/"guardian_workload.csv",guardian_rows,["guardian_id","incidents_handled","accepted_assignments","completed_assignments","outstanding_assignments","peak_concurrent_assignments","completed_duration_count","completed_duration_mean_seconds","completed_duration_median_seconds","completed_duration_p90_seconds","accepted_events","arrived_events","resolved_events","available_events","unavailable_events"])
+    _write_csv(output/"guardian_workload.csv",guardian_rows,["guardian_id","incidents_handled","assigned_assignments","accepted_assignments","confirmed_assignments","completed_assignments","outstanding_assignments","peak_concurrent_assignments","completed_duration_count","completed_duration_mean_seconds","completed_duration_median_seconds","completed_duration_p90_seconds","assigned_events","accepted_events","arrived_events","resolved_events","available_events","unavailable_events"])
     _heatmap(output/"hotspot_heatmap.svg",report)
     context=f'Scenario {report["metadata"]["scenario_name"]}; seed {report["metadata"]["seed"]}; policy {report["metadata"]["policy_name"]}; horizon {report["horizon"]}'
     clock_label="simulated time" if report["metadata"]["time_basis"]=="simulation" else "wall-clock replay time"
-    _chart(output/"incident_trends.svg",f"Incident events over {clock_label}",report["trends"],[("reports","Reported"),("accepted","Accepted"),("arrived","Arrived"),("resolved","Resolved")],context)
-    _chart(output/"queue_trends.svg",f"Incidents waiting for acceptance over {clock_label}",report["trends"],[("queue_length","Waiting for acceptance")],context)
+    _chart(output/"incident_trends.svg",f"Incident events over {clock_label}",report["trends"],[("reports","Reported"),("assigned","Assigned"),("accepted","Accepted"),("arrived","Arrived"),("resolved","Resolved")],context)
+    _chart(output/"queue_trends.svg",f"Incidents waiting for confirmed assignment or acceptance over {clock_label}",report["trends"],[("queue_length","Waiting for assignment or acceptance")],context)
     if report["responder_capacity"]["available"]:
         _chart(output/"responder_demand.svg",f"Open incident demand and available Guardians over {clock_label}",report["trends"],
             [("open_incident_demand","Open incident demand (incidents)"),("available_responders","Available Guardians (people)")],context)
@@ -450,27 +659,46 @@ def export_run(log: dict[str, Any], output: Path, *, bin_degrees: float | None =
 
 def compare_runs(first: dict[str, Any], second: dict[str, Any], *, bin_degrees: float | None=None, bucket_minutes: int | None=None) -> dict[str, Any]:
     """Compare paired runs only when metadata and analysis configuration match."""
-    first_analysis, second_analysis = first.get("analysis"), second.get("analysis")
-    if not isinstance(first_analysis, dict) or not isinstance(second_analysis, dict):
-        if bin_degrees is None or bucket_minutes is None:
+    _, first_recorded = _analysis_config(first)
+    _, second_recorded = _analysis_config(second)
+    for key in set(first_recorded) & set(second_recorded):
+        if first_recorded[key] != second_recorded[key]:
+            raise ValueError(f"Paired comparison requires matching recorded analysis.{key}")
+    options = {"bin_degrees":bin_degrees, "bucket_minutes":bucket_minutes}
+    effective = {}
+    for key in ("bin_degrees", "bucket_minutes"):
+        left, right = first_recorded.get(key), second_recorded.get(key)
+        if left is not None and right is not None:
+            if options[key] is not None and options[key] != left:
+                raise ValueError(f"CLI {key} cannot override recorded analysis settings")
+            effective[key] = left
+        elif options[key] is not None:
+            recorded = left if left is not None else right
+            if recorded is not None and recorded != options[key]:
+                raise ValueError(f"CLI {key} cannot conceal a recorded analysis mismatch")
+            effective[key] = options[key]
+        else:
             raise ValueError("Paired comparison requires time-window configuration in both logs or explicit shared options")
-    elif first_analysis != second_analysis and (bin_degrees is None or bucket_minutes is None):
-        raise ValueError("Paired comparison requires matching time-window configuration")
-    a=summarize(first,bin_degrees=bin_degrees,bucket_minutes=bucket_minutes); b=summarize(second,bin_degrees=bin_degrees,bucket_minutes=bucket_minutes)
+    # Validate effective values through the same guarded path as single-run input.
+    a=summarize(first,bin_degrees=effective["bin_degrees"],bucket_minutes=effective["bucket_minutes"])
+    b=summarize(second,bin_degrees=effective["bin_degrees"],bucket_minutes=effective["bucket_minutes"])
     if a["metadata"]["time_basis"] != "simulation" or b["metadata"]["time_basis"] != "simulation":
         raise ValueError("Paired policy comparisons require simulation-clock event times")
     if first.get("schema_version") != second.get("schema_version"):
         raise ValueError("Paired comparison requires matching event-log schema versions")
-    for key in ("scenario_id","scenario_name","seed","time_unit","time_basis"):
+    for key in ("scenario_id","seed","time_unit","time_basis"):
         if a["metadata"].get(key)!=b["metadata"].get(key): raise ValueError(f"Paired comparison requires matching {key}")
     for key in ("simulation_start", "simulation_horizon"):
         if _time(a["metadata"][key]) != _time(b["metadata"][key]):
             raise ValueError(f"Paired comparison requires matching {key}")
+    scenario_fingerprint = _scenario_fingerprint(first)
+    if scenario_fingerprint != _scenario_fingerprint(second):
+        raise ValueError("Paired comparison requires identical validated scenario content")
     if a["configuration"]!=b["configuration"]: raise ValueError("Paired comparison requires identical spatial and time-window configuration")
     if a["metadata"].get("policy_id")==b["metadata"].get("policy_id"): raise ValueError("Comparison requires two distinct policy identifiers")
     deltas={}
-    paths=[("incidents",key) for key in ("reported","accepted","arrived","resolved","unresolved")]
-    paths += [(section,key) for section in ("report_to_accept","report_to_arrival") for key in ("count","mean_seconds","median_seconds","p90_seconds")]
+    paths=[("incidents",key) for key in ("reported","assigned","accepted","arrived","resolved","unresolved")]
+    paths += [(section,key) for section in ("report_to_accept","report_to_assignment","report_to_arrival") for key in ("count","mean_seconds","median_seconds","p90_seconds")]
     paths += [("queue",key) for key in ("mean_length","peak_length","horizon_end_length")]
     for section,key in paths:
         av=a[section].get(key); bv=b[section].get(key)
@@ -481,8 +709,8 @@ def compare_runs(first: dict[str, Any], second: dict[str, Any], *, bin_degrees: 
     for group in sorted(set(first_wait)|set(second_wait)):
         left=first_wait.get(group,{}); right=second_wait.get(group,{})
         row={"priority":group[0],"zone":group[1]}
-        count_fields={"incident_count","accepted","still_waiting"}
-        for key in ("incident_count","accepted","still_waiting","completed_wait_mean_seconds","completed_wait_median_seconds","completed_wait_max_seconds"):
+        count_fields={"incident_count","accepted","assigned","still_waiting"}
+        for key in ("incident_count","accepted","assigned","still_waiting","completed_wait_mean_seconds","completed_wait_median_seconds","completed_wait_max_seconds"):
             av=left.get(key,0 if key in count_fields else None); bv=right.get(key,0 if key in count_fields else None)
             row[key]=bv-av if av is not None and bv is not None else None
         waiting_differences.append(row)
@@ -499,6 +727,7 @@ def compare_runs(first: dict[str, Any], second: dict[str, Any], *, bin_degrees: 
         capacity_differences.append(row)
     return {"schema_version":"1.0","synthetic":True,"label":SYNTHETIC_LABEL,"paired":True,
         "scenario_id":a["metadata"]["scenario_id"],"scenario_name":a["metadata"]["scenario_name"],
+        "scenario_fingerprint":scenario_fingerprint,
         "seed":a["metadata"]["seed"],"start":a["metadata"]["simulation_start"],"horizon":a["metadata"]["simulation_horizon"],
         "simulation_start":a["metadata"]["simulation_start"],"simulation_horizon":a["metadata"]["simulation_horizon"],"time_unit":a["metadata"]["time_unit"],
         "policies":{a["metadata"]["policy_id"]:a,b["metadata"]["policy_id"]:b},
