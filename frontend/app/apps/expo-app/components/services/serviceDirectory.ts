@@ -44,12 +44,6 @@ const placePhotos: Record<string, ImageSourcePropType> = {
   'kathmandu fire station': require('../../assets/images/services/place-fire-station.webp'),
 };
 
-export function reportCategoryForService(kind: ServiceKind) {
-  if (kind === 'Police') return homeCategories[3];
-  if (kind === 'Fire') return homeCategories[2];
-  return homeCategories[0];
-}
-
 export function photoForPlace(name: string) {
   const key = name.trim().toLowerCase();
   return Object.prototype.hasOwnProperty.call(placePhotos, key) ? placePhotos[key] : undefined;

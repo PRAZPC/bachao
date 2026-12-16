@@ -8,10 +8,80 @@ from core.database import get_db
 from core.staff_auth import require_staff
 from fastapi.concurrency import run_in_threadpool
 from services.routing import road_route
+from services.incident_replay import (
+    ReplayError, cleanup, create_fixtures, event_record, fixtures, guardian_reference, replay,
+)
 from model.database_models import User, UserRole
 import os
 
 router = APIRouter(dependencies=[Depends(require_staff)])
+
+
+def _replay_http_error(exc: ReplayError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)})
+
+
+@router.get("/backend-dashboard/replay")
+def replay_overview(db: Session = Depends(get_db, use_cache=False)):
+    from model.database_models import ReplayExecution, ReplayEvent
+
+    try:
+        incidents, guardians = fixtures(db)
+    except ReplayError as exc:
+        raise _replay_http_error(exc) from exc
+    history = []
+    for attempt in db.query(ReplayExecution).order_by(ReplayExecution.started_at.desc()).limit(100):
+        events = db.query(ReplayEvent).filter_by(execution_id=attempt.id).order_by(ReplayEvent.id)
+        history.append({
+            "id": attempt.id, "incident_id": attempt.incident_id, "guardian_id": attempt.guardian_id,
+            "fixture_reference": attempt.fixture_reference, "status": attempt.status,
+            "state": attempt.current_state, "started_at": attempt.started_at.isoformat(),
+            "completed_at": attempt.completed_at.isoformat() if attempt.completed_at else None,
+            "retry_count": attempt.retry_count, "previous_execution_id": attempt.previous_execution_id,
+            "cleanup_status": attempt.cleanup_status, "failure": attempt.failure,
+            "events": [event_record(event) for event in events],
+        })
+    return {
+        "environment": "isolated SQLite replay",
+        "incidents": [{"id": item.id, "reference": item.external_id, "status": item.status.value,
+                       "created_at": item.created_at.isoformat() if item.created_at else None} for item in incidents],
+        "guardians": [{"id": item.id, "name": item.user.name, "reference": guardian_reference(item)}
+                      for item in guardians],
+        "history": history,
+    }
+
+
+@router.get("/backend-dashboard/incident-replay", response_class=HTMLResponse)
+async def incident_replay_page(request: Request):
+    return templates.TemplateResponse(request, "incident_replay.html", {})
+
+
+@router.post("/backend-dashboard/replay/create")
+def replay_create(db: Session = Depends(get_db, use_cache=False)):
+    try:
+        incident, guardian = create_fixtures(db)
+    except ReplayError as exc:
+        raise _replay_http_error(exc) from exc
+    return {"incident_id": incident.id, "guardian_id": guardian.id, "reference": incident.external_id, "synthetic": True}
+
+
+# The synchronous route runs in FastAPI's worker pool. Authentication has its own
+# session, while the replay session first queries inside this route.
+@router.post("/backend-dashboard/replay/{incident_id}/run/{guardian_id}")
+def replay_run(incident_id: int, guardian_id: int, db: Session = Depends(get_db, use_cache=False)):
+    try:
+        return replay(db, incident_id, guardian_id)
+    except ReplayError as exc:
+        raise _replay_http_error(exc) from exc
+
+
+@router.delete("/backend-dashboard/replay")
+def replay_cleanup(db: Session = Depends(get_db, use_cache=False)):
+    try:
+        return cleanup(db)
+    except ReplayError as exc:
+        raise _replay_http_error(exc) from exc
+
 
 # Setup templates
 templates = Jinja2Templates(directory=Path(__file__).resolve().parents[1] / "template")

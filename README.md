@@ -351,9 +351,11 @@ Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to kn
 | [`docs/sms-protocol.md`](docs/sms-protocol.md) | The SMS text, the kind-code table, how the app writes it and how the backend reads it |
 | [`docs/setup.md`](docs/setup.md) | Link to local development, plus staff account and Docker notes |
 | [`docs/testing.md`](docs/testing.md) | How changes are checked, what is committed and what is not tested |
+| [`docs/incident-replay.md`](docs/incident-replay.md) | Staff-only synthetic incident replay, isolation and test command |
 | [`docs/simulation-exports.md`](docs/simulation-exports.md) | Offline synthetic event-log reports, paired comparison, metrics and reproducible fixture |
 | [`docs/deployment.md`](docs/deployment.md) | What must change before a real deployment, linked to the open issues |
 | [`docs/use-cases.md`](docs/use-cases.md) | Actors, use cases and diagrams of how a report moves through the system |
+| [`docs/simulation-contract.md`](docs/simulation-contract.md) | Shared simulation formats, example run, and Bachao contract mapping |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | The issue, branch, signed commit and pull request flow |
 | [`packages/sms-core/spec.md`](packages/sms-core/spec.md) | Older SMS format specification, out of date in places (see `docs/sms-protocol.md`) |
 | [`backend/middleware/README.md`](backend/middleware/README.md) | The middleware stack |

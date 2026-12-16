@@ -10,6 +10,7 @@ from model.database_models import (
     VolunteerApplication, VolunteerDocument, VolunteerEvent,
 )
 from model.ability_models import OrganizationType  # noqa: F401  (registers the ability tables)
+from model.database_models import ReplayExecution, ReplayEvent  # noqa: F401
 
 NEW_INCIDENT_COLUMNS = {
     "location_accuracy_m": "FLOAT",

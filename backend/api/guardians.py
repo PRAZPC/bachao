@@ -9,7 +9,7 @@ from services.incident_service import GuardianResponseService, GuardianResponseE
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
-from services.guardian_tracking import STALE_AFTER_S, record_tracking, valid_position
+from services.guardian_tracking import STALE_AFTER_S, record_tracking, valid_position, apply_guardian_location
 from services.routing import road_route
 from core.database import get_db
 from core.auth import get_current_user
@@ -257,12 +257,7 @@ def update_location(
         raise HTTPException(status_code=403, detail="User is not a registered guardian")
     
     try:
-        if not valid_position(latitude, longitude):
-            raise HTTPException(status_code=400, detail="latitude or longitude is out of range")
-        previous = (guardian.current_lat, guardian.current_lng, guardian.last_location_update)
-        guardian = GuardianService.update_guardian_location(
-            guardian.id, latitude, longitude, db
-        )
+        guardian, previous = apply_guardian_location(guardian, latitude, longitude, db)
         
         tracking = record_tracking(guardian, previous, db)
         return {

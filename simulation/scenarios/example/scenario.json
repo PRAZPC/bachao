@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "scenario_id": "capacity-example",
+  "seed": 140,
+  "time_unit": "seconds",
+  "horizon_s": 6,
+  "timing": {"speed_m_per_s": 40, "service_seconds": 2},
+  "citizens": [{"id": "citizen-a"}, {"id": "citizen-b"}, {"id": "citizen-c"}],
+  "organizations": [{"id": "org-medical", "categories": ["Medical"], "capacity": 1}],
+  "guardians": [
+    {
+      "id": "guardian-a",
+      "location": {"latitude": 0, "longitude": 0.001},
+      "categories": ["Medical"],
+      "available": true,
+      "accept_probability": 0,
+      "memberships": [{"organization_id": "org-medical", "active": true, "can_respond": true}]
+    },
+    {
+      "id": "guardian-b",
+      "location": {"latitude": 0, "longitude": 0},
+      "categories": ["Medical"],
+      "available": true,
+      "memberships": [{"organization_id": "org-medical", "active": true, "can_respond": true}]
+    }
+  ],
+  "reports": [
+    {
+      "id": "incident-a",
+      "time_s": 0,
+      "reporter_id": "citizen-a",
+      "location": {"latitude": 0, "longitude": 0.001},
+      "category": "Medical",
+      "subtype": "medical.cardiac_arrest",
+      "description": "Synthetic medical report",
+      "location_accuracy_m": 12,
+      "location_age_s": 2,
+      "zone": "example-east"
+    },
+    {
+      "id": "incident-b",
+      "time_s": 0,
+      "reporter_id": "citizen-b",
+      "location": {"latitude": 0, "longitude": 0.001},
+      "category": "Medical",
+      "zone": "example-east"
+    },
+    {
+      "id": "incident-c",
+      "time_s": 1,
+      "reporter_id": "citizen-c",
+      "location": {"latitude": 0, "longitude": 0},
+      "category": "Fire",
+      "zone": "example-west"
+    }
+  ]
+}
