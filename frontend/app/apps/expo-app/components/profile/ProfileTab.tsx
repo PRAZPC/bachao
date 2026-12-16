@@ -1,18 +1,21 @@
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import ApiClient from '../../app/services/api/client';
 import { GuardiansService } from '../../app/services/api/guardians.service';
 import { SOSService } from '../../app/services/api/sos.service';
+import type { UserProfile } from '../../app/services/api/types';
 import { UserService } from '../../app/services/api/user.service';
 import type { CachedLocation } from '../../app/services/locationService';
 import { getForwardingReceiver } from '../../app/utils/smsEncoder';
 import { AuthReveal } from '../auth/AuthReveal';
 import { ProfileCards } from './ProfileCards';
 import { ProfilePreferences } from './ProfilePreferences';
+import { ContactsSheet } from './ContactsSheet';
+import { MedicalIdSheet } from './MedicalIdSheet';
 import { useOwnPhoto } from './useOwnPhoto';
 
 const sampleProfile = {
@@ -36,22 +39,33 @@ const sampleProfile = {
   nearby: { count: 12, radius_km: 2 },
 };
 
-export function ProfileTab({ top, bottom, reduced, active = true, animateEntrance = true, location, demo = false, onOpenAccount, onSignOut }: {
-  top: number; bottom: number; reduced: boolean; active?: boolean; animateEntrance?: boolean; location: CachedLocation | null; demo?: boolean;
-  onOpenAccount: () => void; onSignOut: () => void;
+export function ProfileTab({ top, bottom, reduced, active = true, animateEntrance = true, location, offline, demo = false, onOpenAccount, onSignOut, onRefreshLocation }: {
+  top: number; bottom: number; reduced: boolean; active?: boolean; animateEntrance?: boolean; location: CachedLocation | null; offline: boolean; demo?: boolean;
+  onOpenAccount: () => void; onSignOut: () => void; onRefreshLocation: () => void;
 }) {
   const session = useSyncExternalStore(ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion);
+  const queryClient = useQueryClient();
+  const profileKey = ['profile', 'user', session] as const;
+  const [medicalOpen, setMedicalOpen] = useState(false);
+  const [contactsOpen, setContactsOpen] = useState(false);
+  const [photoAttempt, setPhotoAttempt] = useState(0);
   const userQuery = useQuery({
-    queryKey: ['profile', 'user', session],
+    queryKey: profileKey,
     queryFn: () => UserService.getUserProfile(),
     retry: false,
-    enabled: active && !demo,
+    enabled: active && !offline && !demo,
+  });
+  const contacts = useQuery({
+    queryKey: ['profile', 'contacts', session],
+    queryFn: () => UserService.getEmergencyContacts(),
+    retry: false,
+    enabled: active && !offline && !demo && !!userQuery.data && !contactsOpen,
   });
   const activity = useQuery({
     queryKey: ['profile', 'activity', session],
     queryFn: () => SOSService.getActivity(),
     retry: false,
-    enabled: active && !demo && !!userQuery.data,
+    enabled: active && !offline && !demo && !!userQuery.data,
   });
   const latitude = location ? Number(location.latitude.toFixed(2)) : null;
   const longitude = location ? Number(location.longitude.toFixed(2)) : null;
@@ -62,10 +76,15 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
       return GuardiansService.getNearbyCount(latitude, longitude);
     },
     retry: false,
-    enabled: active && !demo && !!userQuery.data && !!location,
+    enabled: active && !offline && !demo && !!userQuery.data && !!location,
   });
   const user = userQuery.data;
-  const photo = useOwnPhoto('photo', demo ? undefined : user?.id);
+  const nearbyMessage = offline ? 'Reconnect to check nearby guardians' :
+    !location ? 'Location unavailable' :
+      nearby.isError ? 'Couldn’t check nearby guardians' : 'Checking nearby guardians…';
+  const retryNearby = offline ? undefined : !location ? onRefreshLocation :
+    nearby.isError ? () => { void nearby.refetch(); } : undefined;
+  const photo = useOwnPhoto('photo', demo ? undefined : user?.id, photoAttempt);
   const place = location
     ? [...new Set([location.area, location.city].filter(Boolean))].join(', ') || location.address
     : '';
@@ -87,19 +106,33 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
         <Text accessibilityRole="header" style={styles.title}>Profile</Text>
       </AuthReveal>
       <AuthReveal active reduced={reduced || !animateEntrance} delay={70} duration={800}>
+        {!demo && (offline || userQuery.isPending) && <View style={styles.banner}>
+          {!offline && <ActivityIndicator color="#6B4700" />}
+          <Text accessibilityLiveRegion="polite" style={styles.bannerText}>{offline
+            ? user ? 'You’re offline. Showing saved details.' : 'You’re offline. Reconnect to see your profile.'
+            : 'Loading your profile…'}</Text>
+        </View>}
+        {!demo && !offline && photo.status === 'error' && <View style={styles.banner}>
+          <Text style={styles.bannerText}>Couldn’t load your photo.</Text>
+          <Pressable accessibilityRole="button" onPress={() => setPhotoAttempt(value => value + 1)}>
+            <Text style={styles.retry}>Retry</Text>
+          </Pressable>
+        </View>}
         {demo ? <ProfileCards {...sampleProfile} /> : user ? (
           <ProfileCards name={user.name} verified={user.is_verified}
             location={place || 'Location unavailable'} avatar={photo.status === 'ready' ? { uri: photo.uri } : undefined}
             reports={activity.data?.reports_this_year} guardiansMet={activity.data?.guardians_met}
             safeDays={activity.data?.days_since_last_report} blood={user.blood_group}
-            contactCount={Number(!!(user.emergency_contact_name || user.emergency_contact_phone))}
-            nearby={nearby.data} onOpenAccount={onOpenAccount} />
-        ) : (
+            allergies={user.medical_allergies ?? undefined} conditions={user.medical_conditions ?? undefined}
+            onMedicalId={() => setMedicalOpen(true)}
+            onContacts={() => setContactsOpen(true)}
+            contactCount={contacts.data?.contacts.length ?? Number(!!(user.emergency_contact_name || user.emergency_contact_phone))}
+            nearby={nearby.data} nearbyMessage={nearbyMessage} onRetryNearby={retryNearby} onOpenAccount={onOpenAccount} />
+        ) : !offline && userQuery.isError && (
           <View style={styles.notice}>
-            {userQuery.isPending ? <ActivityIndicator accessibilityLabel="Loading profile" color={authColors.red} />
-              : <Pressable accessibilityRole="button" onPress={() => void userQuery.refetch()}>
-                <Text style={styles.error}>Could not load your profile. Try again.</Text>
-              </Pressable>}
+            <Pressable accessibilityRole="button" onPress={() => void userQuery.refetch()}>
+              <Text style={styles.error}>Could not load your profile. Try again.</Text>
+            </Pressable>
           </View>
         )}
       </AuthReveal>
@@ -110,6 +143,14 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
         <ProfilePreferences demo={demo} smsConfigured={!!getForwardingReceiver()} reduced={reduced} onSignOut={onSignOut} />
       </AuthReveal>
     </ScrollView>
+    {contactsOpen && user && <ContactsSheet key={session} session={session} offline={offline}
+      reduced={reduced} onClose={() => setContactsOpen(false)} />}
+    {medicalOpen && user && <MedicalIdSheet key={session} details={user} offline={offline} reduced={reduced}
+      onClose={() => setMedicalOpen(false)} onSave={details => {
+        if (session === ApiClient.getSessionVersion()) {
+          queryClient.setQueryData<UserProfile>(profileKey, current => current ? { ...current, ...details } : current);
+        }
+      }} />}
   </View>;
 }
 
@@ -129,6 +170,10 @@ const styles = StyleSheet.create({
   sectionTitle: { ...label, borderRadius: 14, paddingVertical: 6, paddingHorizontal: 12,
     fontFamily: authFonts.bold, color: authColors.muted, fontSize: 12, lineHeight: 15,
     letterSpacing: .72, textTransform: 'uppercase', marginTop: 28, marginBottom: 10, marginLeft: 4, overflow: 'hidden' },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FDF1D8', borderRadius: 16,
+    marginBottom: 10, paddingVertical: 10, paddingHorizontal: 12 },
+  bannerText: { flex: 1, color: '#6B4700', fontFamily: authFonts.semibold, fontSize: 13 },
+  retry: { color: '#6B4700', fontFamily: authFonts.bold, textDecorationLine: 'underline' },
   notice: { backgroundColor: 'rgba(255,255,255,.68)', padding: 16, borderRadius: 24 },
   error: { color: authColors.ink, fontFamily: authFonts.body, fontSize: 15 },
 });

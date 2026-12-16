@@ -36,9 +36,9 @@ export function ReportSheet({ bottom, onGripPress, gripLabel = 'Back to review',
   );
 }
 
-export function TrackingDrawer({ bottom, reduced, onHeightChange, onGripLongPress, children }: {
+export function TrackingDrawer({ bottom, reduced, onHeightChange, onGripLongPress, gripName = 'tracking', children }: {
   bottom: number; reduced: boolean; onHeightChange: (height: number) => void;
-  onGripLongPress: () => void; children: ReactNode;
+  onGripLongPress?: () => void; gripName?: string; children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [height, setHeight] = useState(0);
@@ -78,7 +78,7 @@ export function TrackingDrawer({ bottom, reduced, onHeightChange, onGripLongPres
         <Animated.View style={[styles.content, styles.face, slide]}
           onLayout={event => setHeight(Math.ceil(event.nativeEvent.layout.height))}>
           <HomeGlass sheet style={[styles.sheet, styles.drawerSheet]}>
-            <ReportGrip label={collapsed ? 'Expand tracking sheet' : 'Collapse tracking sheet'}
+            <ReportGrip label={`${collapsed ? 'Expand' : 'Collapse'} ${gripName} sheet`}
               onPress={() => setCollapsed(value => !value)} onLongPress={onGripLongPress} />
             <Animated.View style={[styles.content, styles.body, body]} pointerEvents={collapsed ? 'none' : 'auto'}
               accessibilityElementsHidden={collapsed}

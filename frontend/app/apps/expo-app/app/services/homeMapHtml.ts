@@ -20,6 +20,10 @@ export type HomeMapState = {
   bottom: number;
   activity: boolean;
   tracking?: TrackingMapState | null;
+  directions?: {
+    destination: { lat: number; lng: number };
+    route: [number, number][];
+  };
   recenter: number;
   reducedMotion: boolean;
 };
@@ -32,8 +36,12 @@ export function homeMapUpdate(state: HomeMapState) {
     route: cleanRoute(state.tracking.route),
     ambulanceImage: state.tracking.ambulanceImage,
   };
+  const destination = state.directions && cleanView({ ...state.directions.destination, zoom: homeMapDefault.zoom });
+  const directions = destination && state.directions
+    ? { destination, route: cleanRoute(state.directions.route) }
+    : undefined;
   return 'window.updateHomeMap && window.updateHomeMap(' +
-    JSON.stringify({ ...state, point, tracking }) + '); true;';
+    JSON.stringify({ ...state, point, tracking, directions }) + '); true;';
 }
 
 export function buildHomeMapHtml(android: boolean) {
@@ -52,6 +60,8 @@ body.activity #map-scene{filter:blur(6px);transform:scale(1.08);pointer-events:n
 body.activity .location{visibility:hidden}
 body.activity .location::before{animation:none}
 .fallback svg{width:100%;height:100%}
+body.directions .fallback svg{display:none}
+body.directions .fallback::after{content:'Map unavailable';position:absolute;inset:0;display:grid;place-items:center;padding-bottom:30vh;color:#555;font:600 14px system-ui}
 .guardian-pin{width:20px;height:20px;border-radius:50%;background:#0E8F7E;border:3px solid #fff;box-shadow:0 2px 6px #0003}
 .guardian-pin img{display:none}
 .guardian-pin.ambulance-pin{width:62px;height:62px;border:0;border-radius:0;background:transparent;box-shadow:none}
@@ -84,6 +94,7 @@ window.updateHomeMap = state => {
   latestState = state;
   document.body.classList.toggle('reduced-motion', state.reducedMotion);
   document.body.classList.toggle('activity', state.activity);
+  document.body.classList.toggle('directions', !!state.directions);
   updateCamera?.(state);
 };
 if (window.ReactNativeWebView) {
@@ -115,6 +126,8 @@ function initializeHomeMap() {
     guardianImage.draggable = false;
     guardianElement.appendChild(guardianImage);
     const guardianMarker = new maplibregl.Marker({ element: guardianElement });
+    let destinationMarker;
+    let lastDirectionsFit = '';
     let guardianVisible = false;
     let previousGuardian = null;
     let renderedGuardian = null;
@@ -165,7 +178,7 @@ function initializeHomeMap() {
         });
       }
       routeSource = map.getSource(id);
-      drawRoute(latestState?.tracking?.route || []);
+      drawRoute(latestState?.directions?.route || latestState?.tracking?.route || []);
     });
 
     function cancelGuardianMotion() {
@@ -223,7 +236,46 @@ function initializeHomeMap() {
       guardianFrame = requestAnimationFrame(frame);
     }
 
-    updateCamera = ({ point, bottom, recenter, reducedMotion, tracking }) => {
+    function updateDirectionsCamera(point, bottom, recenter, reducedMotion, directions) {
+      const { destination, route } = directions;
+      const end = [destination.lng, destination.lat];
+      if (!destinationMarker) {
+        destinationMarker = new maplibregl.Marker({ color: '#D8381E' });
+        destinationMarker.setLngLat(end);
+        destinationMarker.addTo(map);
+      } else {
+        destinationMarker.setLngLat(end);
+      }
+      if (point) {
+        marker.setLngLat([point.lng, point.lat]);
+        if (!previousPoint) marker.addTo(map);
+      } else if (previousPoint) {
+        marker.remove();
+      }
+      previousPoint = point;
+      drawRoute(route);
+
+      if (lastRecenter !== recenter) manual = false;
+      lastRecenter = recenter;
+      const fitKey = JSON.stringify([point?.lat, point?.lng, end, route.length, bottom, recenter]);
+      if (manual || fitKey === lastDirectionsFit) return;
+      lastDirectionsFit = fitKey;
+      const bounds = new maplibregl.LngLatBounds(end, end);
+      if (point) bounds.extend([point.lng, point.lat]);
+      for (const [lat, lng] of route) bounds.extend([lng, lat]);
+      const height = element.clientHeight || 700;
+      const top = Math.min(112, height * 0.2);
+      map.fitBounds(bounds, {
+        padding: { top, left: 36, right: 36, bottom: Math.min(bottom + 24, height - top - 72) },
+        maxZoom: 16.8, duration: reducedMotion || !element.classList.contains('ready') ? 0 : 550,
+      });
+    }
+
+    updateCamera = ({ point, bottom, recenter, reducedMotion, tracking, directions }) => {
+      if (directions) {
+        updateDirectionsCamera(point, bottom, recenter, reducedMotion, directions);
+        return;
+      }
       const report = tracking?.reference ?? null;
       const trackingChanged = report !== lastReport;
       if (trackingChanged) {

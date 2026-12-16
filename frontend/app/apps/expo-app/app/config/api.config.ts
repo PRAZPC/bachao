@@ -20,6 +20,7 @@ export const API_CONFIG = {
 export const API_ENDPOINTS = {
   // Health
   HEALTH: '/health',
+  DIRECTIONS: '/directions',
 
   // User Registration & Profile
   USERS: {
@@ -28,6 +29,9 @@ export const API_ENDPOINTS = {
     REGISTER_STEP3: '/users/register/step3',
     LOGIN: '/users/login',
     PROFILE: '/users/profile',
+    MEDICAL_ID: '/users/profile/medical-id',
+    CONTACTS: '/users/profile/contacts',
+    CONTACT: (id: string) => `/users/profile/contacts/${encodeURIComponent(id)}`,
     VERIFY_PHONE: '/users/verify-phone',
   },
 

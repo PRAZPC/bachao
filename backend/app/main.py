@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from api import sms, sos, dispatcher, user, guardians, health, dashboard, metrics, staff_auth, organizations, organization_incidents, abilities_dashboard, volunteers
+from api import sms, sos, dispatcher, user, guardians, health, dashboard, metrics, staff_auth, organizations, organization_incidents, abilities_dashboard, volunteers, directions
 from ws import incidents, guardians as guardian_ws, organizations as organization_ws
 from core.config import settings
 from core.init_db import init_database
@@ -102,6 +102,7 @@ app.add_middleware(RequestIDMiddleware)
 
 # API Routes
 app.include_router(health.router, prefix=settings.API_PREFIX, tags=["Health"])
+app.include_router(directions.router, prefix=settings.API_PREFIX, tags=["Directions"])
 app.include_router(user.router, prefix=settings.API_PREFIX + "/users", tags=["Users"])
 app.include_router(guardians.router, prefix=settings.API_PREFIX + "/guardians", tags=["Guardians"])
 app.include_router(organizations.router, prefix=settings.API_PREFIX + "/organizations", tags=["Organizations"])
