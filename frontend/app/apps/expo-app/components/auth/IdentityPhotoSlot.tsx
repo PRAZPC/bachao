@@ -8,12 +8,13 @@ import { authColors, authFonts } from '../../app/config/authTheme';
 export const identityScanDuration = 1000;
 const thumbnailSize = 72;
 
-export function IdentityPhotoSlot({ title, subtitle, guide, uri, scanning, reduced, disabled, onPress }: {
+export function IdentityPhotoSlot({ title, subtitle, guide, uri, scanning, rejected, reduced, disabled, onPress }: {
   title: string;
   subtitle: string;
   guide: ImageSourcePropType;
   uri: string | null;
   scanning: boolean;
+  rejected?: boolean;
   reduced: boolean;
   disabled: boolean;
   onPress: () => void;
@@ -40,7 +41,7 @@ export function IdentityPhotoSlot({ title, subtitle, guide, uri, scanning, reduc
       disabled={disabled}
       onPress={onPress}
     >
-      <View style={[styles.slot, added && styles.added, scanning && styles.scanning]}>
+      <View style={[styles.slot, added && styles.added, scanning && styles.scanning, rejected && styles.rejected]}>
         <View style={styles.thumbnail}>
           <Image
             source={added && uri ? { uri } : guide}
@@ -78,6 +79,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12.5, paddingVertical: 11,
   },
   scanning: { borderColor: authColors.red },
+  rejected: { borderColor: authColors.error, backgroundColor: '#FBE1DA' },
   thumbnail: { width: thumbnailSize, height: thumbnailSize, borderRadius: 20, overflow: 'hidden' },
   image: { width: '100%', height: '100%' },
   scan: { position: 'absolute', top: 0, left: 0, right: 0, height: 2, backgroundColor: authColors.red },

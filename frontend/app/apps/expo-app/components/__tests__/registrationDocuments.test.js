@@ -82,3 +82,17 @@ test('a form opened outside registration does not seed a later registration', ()
   standalone.save('36');
   expect(RegistrationDraft.openField('organization.ownerAge', '').initial).toBe('');
 });
+
+test('an expired registration cannot accept new picker results and re-verifying the same phone keeps its draft', () => {
+  RegistrationDraft.start('phone-a', 'session-a');
+  RegistrationDraft.selectPhoto('citizenshipFront')('front-uri');
+  RegistrationDraft.openField('civilian.formData', {}).save({ name: 'Citizen' });
+  const pendingPicker = RegistrationDraft.selectPhoto('citizenshipBack');
+  RegistrationDraft.expireSession();
+  expect(RegistrationDraft.hasSession()).toBe(false);
+  expect(RegistrationDraft.getPhone()).toBe('phone-a');
+  expect(pendingPicker('late-result')).toBeNull();
+  RegistrationDraft.start('phone-a', 'renewed');
+  expect(RegistrationDraft.getPhotos()).toEqual({ ...empty, citizenshipFront: 'front-uri' });
+  expect(RegistrationDraft.openField('civilian.formData', {}).initial).toEqual({ name: 'Citizen' });
+});

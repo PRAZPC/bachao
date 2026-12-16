@@ -38,12 +38,14 @@ export class UserService {
   ): Promise<{
     is_new_user: boolean;
     session_id?: string;
+    session_expires_at?: string;
     access_token?: string;
     message: string;
   }> {
     const response = await ApiClient.post<{
       is_new_user: boolean;
       session_id?: string;
+      session_expires_at?: string;
       access_token?: string;
       message: string;
     }>(API_ENDPOINTS.USERS.VERIFY_PHONE, {

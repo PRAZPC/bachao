@@ -20,6 +20,7 @@ export const API_CONFIG = {
 export const API_ENDPOINTS = {
   // Health
   HEALTH: '/health',
+  DIRECTIONS: '/directions',
 
   // User Registration & Profile
   USERS: {
@@ -38,6 +39,7 @@ export const API_ENDPOINTS = {
   SMS_RECEIPT: '/sms/receipt',
   SOS: {
     ACTIVITY: '/sos/activity',
+    ALERTS: '/sos/alerts',
     CREATE: '/sos',
     ACTIVE: '/sos/active',
     DISPATCH_PREVIEW: '/sos/dispatch-preview',

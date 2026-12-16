@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Button } from './ui';
 import { HomeIcon } from './home/HomeIcon';
@@ -24,6 +24,7 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
   const current = useRef<Phase>('idle');
   const focused = useRef(false);
   const [progress, setProgress] = useState(0);
+  const [feedback, setFeedback] = useState('');
   const [seconds, setSeconds] = useState(5);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const generation = useRef(0);
@@ -38,21 +39,40 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
 
   const cancel = useCallback(() => transition('idle'), [transition]);
 
+  const undo = useCallback(() => {
+    cancel();
+    setFeedback('Cancelled. Your draft is kept.');
+  }, [cancel]);
+
+  const handleBack = useCallback(() => {
+    if (current.current === 'queued') {
+      undo();
+      return true;
+    }
+    if (current.current === 'confirm') {
+      cancel();
+      return true;
+    }
+    return false;
+  }, [cancel, undo]);
+
   useFocusEffect(useCallback(() => {
     focused.current = true;
     const sub = AppState.addEventListener('change', state => {
       if (state !== 'active') cancel();
     });
+    const back = Platform.OS === 'android' ? BackHandler.addEventListener('hardwareBackPress', handleBack) : undefined;
     const web = Platform.OS === 'web' && typeof document !== 'undefined';
     const visibilityChanged = () => { if (!foreground()) cancel(); };
     if (web) document.addEventListener('visibilitychange', visibilityChanged);
     return () => {
       focused.current = false;
       sub.remove();
+      back?.remove();
       if (web) document.removeEventListener('visibilitychange', visibilityChanged);
       cancel();
     };
-  }, [cancel]));
+  }, [cancel, handleBack]));
 
   function queue() {
     if (!focused.current || !foreground()) return cancel();
@@ -87,6 +107,7 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
 
   function startHold() {
     if (current.current !== 'idle' || !focused.current || !foreground()) return;
+    setFeedback('');
     transition('holding');
     setProgress(0);
     const ticket = generation.current;
@@ -100,6 +121,37 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
     }, 25);
   }
 
+  if (home && (phase === 'confirm' || phase === 'queued')) return (
+    <Modal transparent statusBarTranslucent visible animationType="fade" onRequestClose={handleBack}>
+      {phase === 'queued' ? (
+        <View style={styles.toast}>
+          <Text accessibilityLiveRegion="polite" style={styles.toastLabel}>Sending SOS in {seconds} seconds</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Cancel send" style={styles.undo} onPress={undo}>
+            <Text style={styles.alternateLabel}>Undo</Text>
+          </Pressable>
+          <View pointerEvents="none" style={[styles.countdownBar, { width: `${seconds * 20}%` }]} />
+        </View>
+      ) : (
+        <View style={styles.modalFrame}>
+          <Pressable accessible={false} onPress={cancel} style={StyleSheet.absoluteFill} />
+          <View style={styles.dialog} accessibilityViewIsModal>
+            <View style={styles.grip} />
+            <Text accessibilityRole="header" style={styles.dialogTitle}>{prepareSms ? 'Prepare SMS now?' : 'Send SOS now?'}</Text>
+            <Text style={styles.dialogBody}>
+              {prepareSms ? 'For when you can’t hold the button. You still tap Send in Messages.' :
+                'For when you can’t hold the button. You’ll have 5 seconds to cancel.'}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={queue} style={styles.primary}>
+              <Text style={styles.homeLabel}>{prepareSms ? 'Prepare SMS' : 'Send SOS'}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={cancel} style={styles.alternate}>
+              <Text style={styles.alternateLabel}>Back to review</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </Modal>
+  );
   if (phase === 'queued') return (
     <View style={styles.stack}>
       <Text style={styles.text}>Sending SOS in {seconds} seconds</Text>
@@ -116,20 +168,28 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
   if (phase === 'submitting') return <Text style={styles.text}>{prepareSms ? 'Preparing SMS…' : 'Submitting SOS…'}</Text>;
   return (
     <View style={styles.stack}>
+      {home && !!feedback && <Text accessibilityLiveRegion="polite" style={styles.feedback}>{feedback}</Text>}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={prepareSms ? 'Hold for one second to prepare SMS' : 'Hold for one second to send SOS'}
-        accessibilityHint={home ? 'Tap for a confirmation button' : undefined}
+        accessibilityHint={home ? 'Use the next button to continue without holding' : undefined}
+        pressRetentionOffset={home ? 0 : undefined}
         onPressIn={startHold}
-        onPressOut={() => { if (current.current === 'holding') cancel(); }}
-        onPress={home ? () => { if (current.current === 'idle') transition('confirm'); } : undefined}
+        onPressOut={() => {
+          if (current.current !== 'holding') return;
+          cancel();
+          if (home) setFeedback(prepareSms ? 'Hold for one second to prepare the SMS.' : 'Hold for one second to send SOS.');
+        }}
         style={[styles.hold, home && styles.homeHold]}
       >
         <View pointerEvents="none" style={[styles.fill, home && styles.homeFill, { width: `${phase === 'holding' ? progress * 100 : 0}%` }]} />
         {home && <HomeIcon name="warning" size={20} color="#fff" />}
         <Text style={home ? styles.homeLabel : styles.label}>{holdLabel}</Text>
       </Pressable>
-      {!home && <Button label="Confirm without holding" variant="secondary" onPress={() => {
+      {home ? <Pressable accessibilityRole="button" style={styles.alternate}
+        onPress={() => { if (current.current === 'idle') transition('confirm'); }}>
+        <Text style={styles.alternateLabel}>{prepareSms ? 'Can’t hold? Prepare without holding' : 'Can’t hold? Send without holding'}</Text>
+      </Pressable> : <Button label="Confirm without holding" variant="secondary" onPress={() => {
         if (current.current === 'idle') transition('confirm');
       }} fullWidth />}
     </View>
@@ -149,4 +209,21 @@ const styles = StyleSheet.create({
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.beaconPressed },
   label: { ...typography.label, color: colors.text },
   text: { ...typography.body, color: colors.text },
+  feedback: { fontFamily: authFonts.semibold, color: '#6B4700', backgroundColor: '#FDF1D8',
+    paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, overflow: 'hidden' },
+  alternate: { minHeight: 48, paddingHorizontal: 16, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#1111130F' },
+  alternateLabel: { textAlign: 'center', fontFamily: authFonts.bold, fontSize: 14, color: authColors.ink },
+  modalFrame: { flex: 1, backgroundColor: '#00000059', justifyContent: 'flex-end', alignItems: 'center', padding: 10 },
+  dialog: { width: '100%', maxWidth: 520, backgroundColor: '#FFFFFF', borderRadius: 32, padding: 22, gap: 8 },
+  grip: { width: 36, height: 4, borderRadius: 4, backgroundColor: '#00000026', alignSelf: 'center', marginBottom: 4 },
+  dialogTitle: { fontFamily: authFonts.heading, fontSize: 22, color: authColors.ink },
+  dialogBody: { fontFamily: authFonts.body, fontSize: 14, color: authColors.muted, marginBottom: 4 },
+  primary: { minHeight: 56, borderRadius: 28, backgroundColor: authColors.ink, alignItems: 'center', justifyContent: 'center' },
+  toast: { position: 'absolute', top: 108, left: 16, right: 16, minHeight: 60, padding: 12,
+    borderRadius: 22, backgroundColor: authColors.ink, flexDirection: 'row', alignItems: 'center', gap: 8, overflow: 'hidden' },
+  toastLabel: { flex: 1, fontFamily: authFonts.semibold, fontSize: 14, color: '#FFFFFF' },
+  undo: { backgroundColor: '#FFFFFF', minHeight: 36, paddingHorizontal: 16, borderRadius: 18, justifyContent: 'center' },
+  countdownBar: { height: 3, backgroundColor: authColors.red, position: 'absolute', bottom: 0, left: 0 },
+
 });

@@ -55,6 +55,7 @@
     "expo-local-authentication": "15.0.2",
     "expo-location": "~18.0.10",
     "expo-router": "catalog:",
+    "expo-secure-store": "14.0.1",
     "expo-sms": "~13.0.1",
     "expo-splash-screen": "catalog:",
     "expo-status-bar": "catalog:",
