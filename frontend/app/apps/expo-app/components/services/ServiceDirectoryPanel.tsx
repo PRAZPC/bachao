@@ -12,14 +12,15 @@ import {
   type DirectoryPlace, type ServiceFilter, type ServiceKind, type ServiceLocation,
 } from './serviceDirectory';
 
-export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true, location, locating, locationDenied, onRefreshLocation, demo = false, offline = false, onEmergency }: {
+export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true, location, locating, locationDenied, onRefreshLocation, demo = false, offline = false, onEmergency, onDirections }: {
   top: number; bottom: number; reduced: boolean; animateEntrance?: boolean; location: ServiceLocation | null; locating: boolean;
   locationDenied: boolean; onRefreshLocation: () => void;
-  demo?: boolean; offline?: boolean; onEmergency: () => void;
+  demo?: boolean; offline?: boolean; onEmergency: () => void; onDirections?: (place: DirectoryPlace) => void;
 }) {
   const reduceEntrance = reduced || !animateEntrance;
   const [selected, setSelected] = useState<ServiceFilter>('All');
   const [destination, setDestination] = useState<DirectoryPlace | null>(null);
+  const openDirections = onDirections ?? setDestination;
   const places = useMemo(() => location ? nearbyPlaces(location) : [], [location]);
   const matching = demo ? demoServicePlaces(selected) : places
     .filter(place => selected === 'All' || place.category === selected)
@@ -108,7 +109,7 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
                     </ServiceButton>}
                     {'latitude' in nearest && <ServiceButton accessibilityRole="button"
                       accessibilityLabel={'Directions to ' + nearest.name}
-                      onPress={() => setDestination(nearest)} style={[styles.featureAction, styles.featureDirections]}>
+                      onPress={() => openDirections(nearest)} style={[styles.featureAction, styles.featureDirections]}>
                       <Text style={styles.actionLabel}>Directions</Text>
                     </ServiceButton>}
                   </View>
@@ -129,7 +130,7 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
                     </ServiceButton>
                     {'latitude' in place && <ServiceButton accessibilityRole="button"
                       accessibilityLabel={'Directions to ' + place.name} hitSlop={3}
-                      onPress={() => setDestination(place)} style={styles.callIcon}>
+                      onPress={() => openDirections(place)} style={styles.callIcon}>
                       <HomeIcon name="directions" size={16} />
                     </ServiceButton>}
                   </View>

@@ -10,7 +10,8 @@ import { navigationUrl } from '../../app/services/navigationLink';
 import { HomeIcon, type HomeIconName } from '../home/HomeIcon';
 import { HomeToolbar } from '../home/HomeControls';
 import { HomeMap } from '../home/HomeMap';
-import { ReportSheet } from '../reporting/ReportSheet';
+import type { HomeMapState } from '../../app/services/homeMapHtml';
+import { ReportSheet, TrackingDrawer } from '../reporting/ReportSheet';
 import type { DirectoryPlace } from './serviceDirectory';
 import { getServiceRoute, type ServiceRoute } from './serviceDirections';
 
@@ -28,13 +29,15 @@ const notices = {
   unavailable: 'We can’t draw a route right now. The destination is still shown.',
 };
 
-export function ServiceDirections({ place, offline, reduced, onBack, onCall, onEmergency }: {
+export function ServiceDirections({ place, offline, reduced, onBack, onCall, onEmergency, onMapChange, toolbarTop }: {
   place: DirectoryPlace;
   offline: boolean;
   reduced: boolean;
   onBack: () => void;
-  onCall: (phone: string) => void;
-  onEmergency: () => void;
+  onCall?: (phone: string) => void;
+  onEmergency?: () => void;
+  onMapChange?: (map: HomeMapState) => void;
+  toolbarTop?: number;
 }) {
   const insets = useSafeAreaInsets();
   const { canReachInternet, isChecking } = useNetworkStatus();
@@ -47,18 +50,27 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
   const [resolvedRoute, setResolvedRoute] = useState<{ origin: SOSFix; route: ServiceRoute | null } | null>(null);
   const [sheetHeight, setSheetHeight] = useState(300);
   const [linkError, setLinkError] = useState('');
-  const [waitingForSettings, setWaitingForSettings] = useState(false);
   const retry = () => setAttempt(value => value + 1);
 
   useEffect(() => {
-    if (!waitingForSettings) return;
+    let active = true;
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') return;
-      setWaitingForSettings(false);
-      setAttempt(value => value + 1);
+      if (state !== 'active' || position.kind === 'finding') return;
+      void Location.getForegroundPermissionsAsync().then(permission => {
+        if (!active) return;
+        if (!permission.granted) setPosition({ kind: 'denied' });
+        else if (position.kind === 'denied' || position.kind === 'no-position') {
+          setAttempt(value => value + 1);
+        }
+      }).catch(() => {
+        if (active) setPosition({ kind: 'no-position' });
+      });
     });
-    return () => subscription.remove();
-  }, [waitingForSettings]);
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [position.kind]);
 
   useEffect(() => {
     let active = true;
@@ -117,16 +129,20 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
     recenter,
     reducedMotion: reduced,
   }), [bottom, origin, place.latitude, place.longitude, recenter, reduced, route, sheetHeight]);
+  useEffect(() => { onMapChange?.(mapState); }, [mapState, onMapChange]);
 
   function openMaps() {
     const url = navigationUrl(place.latitude, place.longitude);
     if (url) void Linking.openURL(url).catch(() => setLinkError('Couldn’t open Maps. Try again.'));
   }
 
+  function callService(number: string) {
+    if (onCall) onCall(number);
+    else void Linking.openURL('tel:' + number).catch(() => setLinkError('Couldn’t open the phone app.'));
+  }
+
   function openSettings() {
-    setWaitingForSettings(true);
     void Linking.openSettings().catch(() => {
-      setWaitingForSettings(false);
       setLinkError('Couldn’t open settings. Open device settings to allow location access.');
     });
   }
@@ -137,69 +153,84 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
     ? (route.distance_m < 1000 ? `${Math.round(route.distance_m)} m` : `${(route.distance_m / 1000).toFixed(1)} km`)
     : null;
 
+  const toolbar = <HomeToolbar top={toolbarTop ?? Math.max(32, insets.top + 12)} location={originLabel}
+    accuracy={origin?.accuracyM != null ? 'Approximate · ±' + Math.round(origin.accuracyM) + ' m' : 'Directions preview'}
+    offline={!connected} onMode={setManualOffline} reduced={reduced}
+    canAlert={false} showRecenter onRecenter={() => setRecenter(value => value + 1)} />;
+  const details = (
+    <>
+    <View style={styles.header}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Back to Services" onPress={onBack} style={styles.back}>
+        <HomeIcon name="back" />
+      </Pressable>
+      <View style={styles.copy}>
+        <Text style={styles.muted}>Directions to</Text>
+        <Text accessibilityRole="header" style={styles.title}>{place.name}</Text>
+      </View>
+    </View>
+
+    {state !== 'ready' && (
+      <View style={[styles.notice, state === 'denied' && styles.denied]}>
+        {(state === 'finding' || state === 'routing') ? <ActivityIndicator color="#6B4700" /> :
+          <HomeIcon name={state === 'offline' ? 'signal' : 'warning'} color="#6B4700" />}
+        <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{notices[state]}</Text>
+      </View>
+    )}
+
+    <View style={styles.details}>
+      <View style={styles.cell}>
+        <Text style={styles.muted}>From</Text>
+        <Text style={styles.value}>{originLabel}</Text>
+        {origin?.accuracyM != null && <Text style={styles.muted}>±{Math.round(origin.accuracyM)} m</Text>}
+      </View>
+      <View style={[styles.cell, styles.destination]}>
+        <Text style={styles.muted}>To</Text>
+        <Text style={styles.value}>{place.name}</Text>
+        <Text style={styles.muted}>{route ? `${distance} · about ${route.minutes} min by car` : 'Distance unavailable'}</Text>
+      </View>
+    </View>
+
+    {!!linkError && <Text accessibilityRole="alert" style={styles.linkError}>{linkError}</Text>}
+    <View style={styles.actions}>
+      {(state === 'finding' || state === 'routing') ? <RouteButton label="Cancel" onPress={onBack} /> :
+        state === 'ready' ? <>
+          <RouteButton primary label="Open in Maps" icon="directions" onPress={openMaps} />
+          {phone && <RouteButton label="Call" icon="call" onPress={() => callService(phone)} />}
+        </> : <>
+          <RouteButton primary label={state === 'denied' ? 'Open settings' : 'Try again'}
+            onPress={state === 'denied' ? openSettings :
+              state === 'offline' ? () => setManualOffline(false) :
+                state === 'unavailable' ? () => setRouteAttempt(value => value + 1) : retry} />
+          {state !== 'offline' && <RouteButton label="Open in Maps" onPress={openMaps} />}
+        </>}
+    </View>
+
+    {onEmergency && <Pressable accessibilityRole="button" accessibilityLabel="Open emergency reporting" onPress={onEmergency} style={styles.emergency}>
+      <View style={styles.copy}>
+        <Text style={styles.value}>In an emergency?</Text>
+        <Text style={styles.muted}>Open emergency reporting</Text>
+      </View>
+      <HomeIcon name="next" />
+    </Pressable>}
+    </>
+  );
+
+  if (onMapChange) return (
+    <>
+      {toolbar}
+      <TrackingDrawer bottom={bottom} reduced={reduced} onHeightChange={setSheetHeight} gripName="directions">
+        {details}
+      </TrackingDrawer>
+    </>
+  );
+
   return (
     <View style={styles.screen}>
       <HomeMap state={mapState} />
-      <HomeToolbar top={Math.max(32, insets.top + 12)} location={originLabel}
-        accuracy={origin?.accuracyM != null ? 'Approximate · ±' + Math.round(origin.accuracyM) + ' m' : 'Directions preview'}
-        offline={!connected} onMode={setManualOffline} reduced={reduced}
-        canAlert={false} showRecenter
-        onRecenter={() => setRecenter(value => value + 1)} />
+      {toolbar}
       <ReportSheet bottom={bottom} onGripPress={onBack} gripLabel="Back to Services">
         <ScrollView bounces={false} onLayout={event => setSheetHeight(Math.ceil(event.nativeEvent.layout.height) + 39)}>
-          <View style={styles.header}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Back to Services" onPress={onBack} style={styles.back}>
-              <HomeIcon name="back" />
-            </Pressable>
-            <View style={styles.copy}>
-              <Text style={styles.muted}>Directions to</Text>
-              <Text accessibilityRole="header" style={styles.title}>{place.name}</Text>
-            </View>
-          </View>
-
-          {state !== 'ready' && (
-            <View style={[styles.notice, state === 'denied' && styles.denied]}>
-              {(state === 'finding' || state === 'routing') ? <ActivityIndicator color="#6B4700" /> :
-                <HomeIcon name={state === 'offline' ? 'signal' : 'warning'} color="#6B4700" />}
-              <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{notices[state]}</Text>
-            </View>
-          )}
-
-          <View style={styles.details}>
-            <View style={styles.cell}>
-              <Text style={styles.muted}>From</Text>
-              <Text style={styles.value}>{originLabel}</Text>
-              {origin?.accuracyM != null && <Text style={styles.muted}>±{Math.round(origin.accuracyM)} m</Text>}
-            </View>
-            <View style={[styles.cell, styles.destination]}>
-              <Text style={styles.muted}>To</Text>
-              <Text style={styles.value}>{place.name}</Text>
-              <Text style={styles.muted}>{route ? `${distance} · about ${route.minutes} min by car` : 'Distance unavailable'}</Text>
-            </View>
-          </View>
-
-          {!!linkError && <Text accessibilityRole="alert" style={styles.linkError}>{linkError}</Text>}
-          <View style={styles.actions}>
-            {(state === 'finding' || state === 'routing') ? <RouteButton label="Cancel" onPress={onBack} /> :
-              state === 'ready' ? <>
-                <RouteButton primary label="Open in Maps" icon="directions" onPress={openMaps} />
-                {phone && <RouteButton label="Call" icon="call" onPress={() => onCall(phone)} />}
-              </> : <>
-                <RouteButton primary label={state === 'denied' ? 'Open settings' : 'Try again'}
-                  onPress={state === 'denied' ? openSettings :
-                    state === 'offline' ? () => setManualOffline(false) :
-                      state === 'unavailable' ? () => setRouteAttempt(value => value + 1) : retry} />
-                {state !== 'offline' && <RouteButton label="Open in Maps" onPress={openMaps} />}
-              </>}
-          </View>
-
-          <Pressable accessibilityRole="button" accessibilityLabel="Open emergency reporting" onPress={onEmergency} style={styles.emergency}>
-            <View style={styles.copy}>
-              <Text style={styles.value}>In an emergency?</Text>
-              <Text style={styles.muted}>Open emergency reporting</Text>
-            </View>
-            <HomeIcon name="next" />
-          </Pressable>
+          {details}
         </ScrollView>
       </ReportSheet>
     </View>
