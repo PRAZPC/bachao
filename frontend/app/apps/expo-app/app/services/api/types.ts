@@ -31,6 +31,8 @@ export interface User {
     emergency_contact_name?: string | null;
     emergency_contact_phone?: string | null;
     blood_group?: string | null;
+    medical_allergies?: string | null;
+    medical_conditions?: string | null;
     role: 'citizen' | 'guardian' | 'dispatcher' | 'admin';
     is_verified: boolean;
     photo_url?: string;
@@ -47,6 +49,7 @@ export interface RegisterStep1Request {
 export interface RegisterStep1Response {
     message: string;
     session_id: string;
+    session_expires_at?: string;
     next_step: number;
 }
 
@@ -87,6 +90,8 @@ export interface UserProfile {
     emergency_contact_name?: string | null;
     emergency_contact_phone?: string | null;
     blood_group?: string | null;
+    medical_allergies?: string | null;
+    medical_conditions?: string | null;
 }
 
 export type CitizenVerificationStatus = 'pending' | 'verified' | 'rejected';
@@ -139,6 +144,7 @@ export interface CreateSOSResponse {
 export interface SOSStatusGuardian {
     name: string | null;
     certificate_type: string | null;
+    verified?: boolean;
     stage: string | null;
     estimated_arrival_min: number | null;
     distance_km?: number | null; // rounded, only while the guardian is on the way

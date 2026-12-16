@@ -10,12 +10,16 @@ type ProfileCardsProps = {
   blood?: string | null; allergies?: string; conditions?: string; medicalShared?: boolean;
   contactCount: number; contactPhotos?: ImageSourcePropType[];
   nearby?: { count: number; radius_km: number };
+  nearbyMessage?: string;
+  onRetryNearby?: () => void;
   onOpenAccount?: () => void;
+  onMedicalId?: () => void;
+  onContacts?: () => void;
 };
 
 export function ProfileCards({
   name, location, verified, avatar, reports, guardiansMet, safeDays,
-  blood, allergies, conditions, medicalShared, contactCount, contactPhotos, nearby, onOpenAccount,
+  blood, allergies, conditions, medicalShared, contactCount, contactPhotos, nearby, nearbyMessage, onRetryNearby, onOpenAccount, onMedicalId, onContacts,
 }: ProfileCardsProps) {
   return <View style={styles.cards}>
     <View style={[styles.card, styles.coverCard]}>
@@ -39,7 +43,7 @@ export function ProfileCards({
         <ProfileStat value={safeDays} label="Safe days" />
       </View>
     </View>
-    <View style={styles.card}>
+    <Pressable style={styles.card} accessibilityRole={onMedicalId ? "button" : undefined} onPress={onMedicalId}>
       <View style={styles.medicalHeader}>
         <Text style={styles.cardTitle}>Medical ID</Text>
         {medicalShared && <Text style={styles.medicalPill}>Shown to guardians</Text>}
@@ -49,9 +53,9 @@ export function ProfileCards({
         <MedicalField label="Allergies" value={allergies} />
         <MedicalField label="Conditions" value={conditions} />
       </View>
-    </View>
+    </Pressable>
     <View style={styles.pair}>
-      <View style={[styles.card, styles.contactCard]}>
+      <Pressable style={[styles.card, styles.contactCard]} accessibilityRole={onContacts ? "button" : undefined} onPress={onContacts}>
         <Text style={styles.cardTitle}>Contacts</Text>
         <View style={styles.contactPhotos}>
           {contactPhotos?.length ? contactPhotos.map((photo, index) => (
@@ -59,11 +63,17 @@ export function ProfileCards({
           )) : contactCount > 0 && <View style={styles.contactPhoto}><HomeIcon name="profile" size={17} color={authColors.muted} /></View>}
         </View>
         <Text style={styles.muted}>{contactCount} added</Text>
-      </View>
+      </Pressable>
       <View style={[styles.card, styles.nearbyCard]}>
         <Text style={styles.cardTitle}>Nearby</Text>
         <Text style={styles.guardianCount}>{nearby?.count ?? empty}</Text>
-        <Text style={styles.muted}>guardians in {nearby?.radius_km ?? 2} km</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.muted}>
+          {nearby ? `guardians in ${nearby.radius_km} km` : nearbyMessage ?? 'Location unavailable'}
+        </Text>
+        {onRetryNearby && <Pressable accessibilityRole="button" accessibilityLabel="Retry nearby guardian count"
+          onPress={onRetryNearby} style={styles.retryNearby}>
+          <Text style={styles.retryNearbyLabel}>Retry</Text>
+        </Pressable>}
       </View>
     </View>
   </View>;
@@ -121,6 +131,8 @@ const styles = StyleSheet.create({
   contactPhotos: { minHeight: 34, flexDirection: 'row', marginTop: 12, marginBottom: 6, paddingRight: 8 },
   contactPhoto: { width: 34, height: 34, marginRight: -8, borderRadius: 17, borderColor: '#fff', borderWidth: 2,
     backgroundColor: authColors.soft, alignItems: 'center', justifyContent: 'center' },
+  retryNearby: { minHeight: 38, justifyContent: 'center', alignSelf: 'flex-start' },
+  retryNearbyLabel: { fontFamily: authFonts.semibold, color: '#0A6B5E', textDecorationLine: 'underline', fontSize: 13 },
   guardianCount: { fontFamily: authFonts.wordmark, color: authColors.ink, fontSize: 36, lineHeight: 40,
     letterSpacing: -1.5, marginTop: 10, marginBottom: 1 },
 });

@@ -8,7 +8,7 @@ type PhotoState =
   | { status: 'ready'; uri: string };
 
 // Loads one of the signed-in user's own photos and frees it again when the screen goes away.
-export function useOwnPhoto(kind: PhotoKind, userId: number | undefined): PhotoState {
+export function useOwnPhoto(kind: PhotoKind, userId: number | undefined, attempt = 0): PhotoState {
   const selection = kind + ':' + String(userId);
   const [state, setState] = useState<{ selection: string; photo: PhotoState } | null>(null);
   useEffect(() => {
@@ -37,7 +37,7 @@ export function useOwnPhoto(kind: PhotoKind, userId: number | undefined): PhotoS
       cancelled = true;
       if (held.release) held.release();
     };
-  }, [kind, selection, userId]);
+  }, [attempt, kind, selection, userId]);
   if (userId === undefined) return { status: 'none' };
   return state?.selection === selection ? state.photo : { status: 'loading' };
 }

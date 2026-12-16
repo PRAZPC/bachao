@@ -1,3 +1,4 @@
+import { Pressable } from 'react-native';
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import AccountDetails from '../../app/(online)/account-details';
@@ -30,6 +31,7 @@ jest.mock('../../app/services/api/client', () => ({
   __esModule: true,
   default: { subscribeSession: () => () => {}, getSessionVersion: () => 1 },
 }));
+jest.mock('../../app/hooks/useNetworkStatus', () => ({ useNetworkStatus: () => ({ canReachInternet: true }) }));
 jest.mock('../../app/services/api/user.service', () => ({ UserService: {} }));
 jest.mock('../../app/services/api/guardians.service', () => ({ GuardiansService: {} }));
 jest.mock('../../app/services/api/organization.service', () => ({ OrganizationsService: {} }));
@@ -56,6 +58,11 @@ afterEach(() => {
 
 async function mount(Screen = AccountDetails) {
   await act(async () => { tree = create(<Screen />); });
+  if (Screen === AccountDetails && mockAction === 'account') {
+    const roles = tree.root.findAllByType(Pressable).find(button =>
+      button.findAll(node => node.props.children === 'Role applications').length > 0);
+    act(() => roles.props.onPress());
+  }
 }
 
 function row(title) {
@@ -119,9 +126,9 @@ test('the public Profile entry renders the redesigned tab and leaves account det
 test('the Profile sign-out path opens confirmation and can go back without signing out', async () => {
   mockAction = 'sign-out';
   await mount();
-  const buttons = tree.root.findAllByType('Button');
-  expect(buttons.some(button => button.props.label === 'Confirm sign out')).toBe(true);
-  const cancel = buttons.find(button => button.props.label === 'Stay signed in');
-  act(() => cancel.props.onPress());
+  const buttons = tree.root.findAllByType(Pressable);
+  const findButton = text => buttons.find(button => button.findAll(node => node.props.children === text).length > 0);
+  expect(findButton('Sign out')).toBeDefined();
+  act(() => findButton('Stay signed in').props.onPress());
   expect(mockBack).toHaveBeenCalledTimes(1);
 });

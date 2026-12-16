@@ -177,6 +177,7 @@ def _guardian_summary(incident, db, share_position=False):
     return {
         "name": guardian.user.name if guardian.user else None,
         "certificate_type": guardian.certificate_type,
+        "verified": bool(guardian.is_approved),
         "stage": responses[0].response_type if responses else None,
         "estimated_arrival_min": accepted.estimated_arrival if accepted else None,
         **position_summary(incident, guardian, stage),

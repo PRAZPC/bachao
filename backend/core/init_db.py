@@ -80,6 +80,8 @@ NEW_USER_COLUMNS = {
     "emergency_contact_name": "VARCHAR(100)",
     "emergency_contact_phone": "VARCHAR(20)",
     "blood_group": "VARCHAR(20)",
+    "medical_allergies": "TEXT",
+    "medical_conditions": "TEXT",
 }
 
 

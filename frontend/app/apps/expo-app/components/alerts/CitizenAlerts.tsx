@@ -1,5 +1,5 @@
-import { useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, BackHandler, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
@@ -8,6 +8,7 @@ import { useSmsReceipt } from '../../app/hooks/useSmsReceipt';
 import ApiClient from '../../app/services/api/client';
 import type { ReporterAlert } from '../../app/services/api/sos.service';
 import { getIncidentType } from '../../app/utils/smsEncoder';
+import { AuthReveal } from '../auth/AuthReveal';
 import { HomeGlass } from '../home/HomeGlass';
 import { useCitizenAlerts } from './useCitizenAlerts';
 
@@ -108,145 +109,167 @@ function AlertsSheet({
   const smsType = handoff && getIncidentType(handoff[1].toUpperCase()).apiType;
   const smsReference = receipt.reference || handoff?.[2];
 
-  function goBack() {
+  const goBack = useCallback(() => {
     if (selection) setSelection(null);
     else onClose();
-  }
+  }, [onClose, selection]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !visible) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      goBack();
+      return true;
+    });
+    return () => back.remove();
+  }, [goBack, visible]);
 
   function openRole(callback: () => void) {
-    onClose();
     callback();
   }
 
-  return (
-    <Modal transparent statusBarTranslucent visible={visible} animationType={reduced ? 'none' : 'fade'} onRequestClose={goBack}>
-      <View style={[styles.anchor, { bottom }]}>
-        <HomeGlass sheet style={styles.sheet}>
-          <View style={styles.grip} />
-          <View style={styles.header}>
-            <Pressable accessibilityRole="button" accessibilityLabel={selection ? 'Back to Alerts' : 'Back to Home'}
-              onPress={goBack} style={styles.back}>
-              <Feather name="chevron-left" size={21} color={authColors.ink} />
-            </Pressable>
-            <View style={styles.copy}>
-              <Text style={styles.muted}>{event ? shortReference(event.reference) : sms ? 'Alerts' : 'Home'}</Text>
-              <Text accessibilityRole="header" style={styles.title}>
-                {event ? titles[event.kind] : sms ? 'Latest SMS report' : 'Alerts'}
-              </Text>
-            </View>
-            {sms && <Badge label={receipt.reference ? 'Delivered' : 'Unconfirmed'} tone={receipt.reference ? 'green' : 'amber'} />}
+  if (!visible) return null;
+
+  const sheet = (
+    <View style={[styles.anchor, { bottom }]} accessibilityViewIsModal>
+      <HomeGlass sheet style={styles.sheet}>
+        <View style={styles.grip} />
+        <View style={styles.header}>
+          <Pressable accessibilityRole="button" accessibilityLabel={selection ? 'Back to Alerts' : 'Back to Home'}
+            onPress={goBack} style={styles.back}>
+            <Feather name="chevron-left" size={21} color={authColors.ink} />
+          </Pressable>
+          <View style={styles.copy}>
+            <Text style={styles.muted}>{event ? shortReference(event.reference) : sms ? 'Alerts' : 'Home'}</Text>
+            <Text accessibilityRole="header" style={styles.title}>
+              {event ? titles[event.kind] : sms ? 'Latest SMS report' : 'Alerts'}
+            </Text>
           </View>
-          {event ? (
-            <View style={styles.list}>
-              {isOpen(event) ? (
-                <>
-                  <View style={styles.stages}>
-                    {stages.map((stage, index) => (
-                      <View key={stage} style={styles.stage}>
-                        <View style={[styles.segment, index < stagesReached[event.kind] && styles.segmentDone]} />
-                        <Text style={styles.step}>{stage}</Text>
-                      </View>
-                    ))}
-                  </View>
-                  {event.kind !== 'received' && <View style={styles.row}>
-                    <Image source={category(event.type)?.image} style={styles.art} resizeMode="contain" />
-                    <View style={styles.copy}>
-                      <Text style={styles.label}>{category(event.type)?.title ?? event.type}</Text>
-                      <Text style={styles.muted}>{titles[event.kind]}</Text>
+          {sms && <Badge label={receipt.reference ? 'Delivered' : 'Unconfirmed'} tone={receipt.reference ? 'green' : 'amber'} />}
+        </View>
+        {event ? (
+          <View style={styles.list}>
+            {isOpen(event) ? (
+              <>
+                <View style={styles.stages}>
+                  {stages.map((stage, index) => (
+                    <View key={stage} style={styles.stage}>
+                      <View style={[styles.segment, index < stagesReached[event.kind] && styles.segmentDone]} />
+                      <Text style={styles.step}>{stage}</Text>
                     </View>
-                  </View>}
-                  {!online && <Text style={styles.muted}>Reconnect to open tracking.</Text>}
-                  <AlertButton text="Open tracking" onPress={() => onTrack(event)} disabled={!online} />
-                </>
-              ) : (
-                <>
-                  <View style={[styles.row, styles.summary]}>
-                    <View style={styles.copy}>
-                      <Text style={styles.muted}>Report status</Text>
-                      <Text style={styles.label}>{event.status === 'cancelled' ? 'Cancelled' : 'Closed'}</Text>
-                    </View>
-                    <View style={styles.copy}>
-                      <Text style={styles.muted}>{event.kind === 'closed' ? 'When' : 'Update recorded'}</Text>
-                      <Text style={styles.label}>{eventDate(event.occurred_at, true)}</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.muted}>Closed reports are read-only.</Text>
-                </>
-              )}
-            </View>
-          ) : sms ? (
-            <View style={styles.list}>
-              <View style={styles.receiptSteps}>
-                <Text style={styles.label}>Draft prepared on this phone</Text>
-                <Text style={receipt.reference ? styles.label : styles.muted}>Gateway confirmed delivery</Text>
-              </View>
-              {!!receipt.reference && <Text selectable style={styles.label}>Report reference: {receipt.reference}</Text>}
-              <Text accessibilityLiveRegion="polite" style={styles.muted}>
-                {!online ? 'We’ll check when your connection returns.' :
-                  receipt.checking ? 'Checking for your report…' :
-                  receipt.failed ? 'Could not refresh. Try again.' :
-                  receipt.statusLabel || (receipt.reference ? 'Received by Bachao.' : 'No matching receipt yet. If you sent the text, you can check again.')}
-              </Text>
-              <AlertButton text="Check again" onPress={receipt.checkAgain} disabled={!online || receipt.checking} />
-            </View>
-          ) : (
-            <>
-              <ScrollView horizontal style={styles.roles} contentContainerStyle={styles.roleContent} showsHorizontalScrollIndicator={false}>
-                <View style={[styles.chip, styles.selectedChip]}><Text style={[styles.label, styles.selectedLabel]}>Citizen</Text></View>
-                {onGuardian && <Pressable accessibilityRole="button" onPress={() => openRole(onGuardian)} style={styles.chip}>
-                  <Text style={styles.label}>Guardian</Text>
-                </Pressable>}
-                {onOrganization && <Pressable accessibilityRole="button" onPress={() => openRole(onOrganization)} style={styles.chip}>
-                  <Text style={styles.label}>Organization</Text>
-                </Pressable>}
-              </ScrollView>
-              {(!online || reconnecting || state === 'failed') && <View style={[styles.notice, online && state === 'failed' && styles.error]}>
-                {reconnecting ? <ActivityIndicator size="small" color="#6B4700" /> :
-                  <Feather name={online ? 'alert-triangle' : 'wifi-off'} size={18} color="#6B4700" />}
-                <Text accessibilityLiveRegion="polite" style={[styles.copy, styles.noticeText]}>
-                  {!online ? saved ? 'You’re offline. Showing saved alerts.' : 'You’re offline. Reconnect to see your alerts.' :
-                    reconnecting ? 'Reconnecting…' : 'Couldn’t refresh.'}
-                </Text>
-                {online && state === 'failed' && <Pressable accessibilityRole="button" onPress={retry} hitSlop={8}>
-                  <Text style={[styles.noticeText, styles.retry]}>Retry</Text>
-                </Pressable>}
-              </View>}
-              {online && state === 'loading' && !saved ? (
-                <View accessibilityLabel="Loading alerts" accessible style={styles.list}>
-                  {[0, 1, 2, 3].map(item => <View key={item} style={styles.skeleton} />)}
+                  ))}
                 </View>
-              ) : hasRows ? (
-                <ScrollView style={[styles.feed, reconnecting && styles.dim]} contentContainerStyle={styles.list}
-                  showsVerticalScrollIndicator={false}>
-                  {showActive && <AlertRow title="Resume tracking"
-                    subtitle={`${category(active.type)?.title ?? active.type} · ${shortReference(active.reference)} · ${active.status === 'active' ? 'Waiting for a responder' : 'Response in progress'}`}
-                    badge={online && state === 'ready' ? 'Live' : 'Saved'} tone={online && state === 'ready' ? 'green' : undefined}
-                    type={active.type} disabled={!online || state !== 'ready'} onPress={() => onTrack(active)} />}
-                  {packet && <AlertRow title="Check SMS report"
-                    subtitle={[smsReference && shortReference(smsReference), receipt.reference ? 'Received by Bachao' : 'Delivery unconfirmed'].filter(Boolean).join(' · ')}
-                    badge={receipt.reference ? 'Delivered' : 'Unconfirmed'} tone={receipt.reference ? 'green' : 'amber'}
-                    type={smsType || undefined} onPress={() => setSelection({ kind: 'sms' })} />}
-                  {alerts?.map(alert => <AlertRow key={alert.id} title={titles[alert.kind]}
-                    subtitle={`${shortReference(alert.reference)} · ${eventDate(alert.occurred_at)}`}
-                    type={alert.type} badge="Your report" onPress={() => setSelection({ kind: 'event', alert })} />)}
-                </ScrollView>
-              ) : alerts !== null && (
-                <View style={styles.row}>
+                {event.kind !== 'received' && <View style={styles.row}>
+                  <Image source={category(event.type)?.image} style={styles.art} resizeMode="contain" />
                   <View style={styles.copy}>
-                    <Text style={styles.label}>No alerts yet</Text>
-                    <Text style={styles.muted}>Updates on your reports appear here.</Text>
+                    <Text style={styles.label}>{category(event.type)?.title ?? event.type}</Text>
+                    <Text style={styles.muted}>{titles[event.kind]}</Text>
+                  </View>
+                </View>}
+                {!online && <Text style={styles.muted}>Reconnect to open tracking.</Text>}
+                <AlertButton text="Open tracking" onPress={() => onTrack(event)} disabled={!online} />
+              </>
+            ) : (
+              <>
+                <View style={[styles.row, styles.summary]}>
+                  <View style={styles.copy}>
+                    <Text style={styles.muted}>Report status</Text>
+                    <Text style={styles.label}>{event.status === 'cancelled' ? 'Cancelled' : 'Closed'}</Text>
+                  </View>
+                  <View style={styles.copy}>
+                    <Text style={styles.muted}>{event.kind === 'closed' ? 'When' : 'Update recorded'}</Text>
+                    <Text style={styles.label}>{eventDate(event.occurred_at, true)}</Text>
                   </View>
                 </View>
-              )}
-            </>
-          )}
-        </HomeGlass>
-      </View>
+                <Text style={styles.muted}>Closed reports are read-only.</Text>
+              </>
+            )}
+          </View>
+        ) : sms ? (
+          <View style={styles.list}>
+            <View style={styles.receiptSteps}>
+              <Text style={styles.label}>Draft prepared on this phone</Text>
+              <Text style={receipt.reference ? styles.label : styles.muted}>Gateway confirmed delivery</Text>
+            </View>
+            {!!receipt.reference && <Text selectable style={styles.label}>Report reference: {receipt.reference}</Text>}
+            <Text accessibilityLiveRegion="polite" style={styles.muted}>
+              {!online ? 'We’ll check when your connection returns.' :
+                receipt.checking ? 'Checking for your report…' :
+                receipt.failed ? 'Could not refresh. Try again.' :
+                receipt.statusLabel || (receipt.reference ? 'Received by Bachao.' : 'No matching receipt yet. If you sent the text, you can check again.')}
+            </Text>
+            <AlertButton text="Check again" onPress={receipt.checkAgain} disabled={!online || receipt.checking} />
+          </View>
+        ) : (
+          <>
+            <ScrollView horizontal style={styles.roles} contentContainerStyle={styles.roleContent} showsHorizontalScrollIndicator={false}>
+              <View style={[styles.chip, styles.selectedChip]}><Text style={[styles.label, styles.selectedLabel]}>Citizen</Text></View>
+              {onGuardian && <Pressable accessibilityRole="button" onPress={() => openRole(onGuardian)} style={styles.chip}>
+                <Text style={styles.label}>Guardian</Text>
+              </Pressable>}
+              {onOrganization && <Pressable accessibilityRole="button" onPress={() => openRole(onOrganization)} style={styles.chip}>
+                <Text style={styles.label}>Organization</Text>
+              </Pressable>}
+            </ScrollView>
+            {(!online || reconnecting || state === 'failed') && <View style={[styles.notice, online && state === 'failed' && styles.error]}>
+              {reconnecting ? <ActivityIndicator size="small" color="#6B4700" /> :
+                <Feather name={online ? 'alert-triangle' : 'wifi-off'} size={18} color="#6B4700" />}
+              <Text accessibilityLiveRegion="polite" style={[styles.copy, styles.noticeText]}>
+                {!online ? saved ? 'You’re offline. Showing saved alerts.' : 'You’re offline. Reconnect to see your alerts.' :
+                  reconnecting ? 'Reconnecting…' : 'Couldn’t refresh.'}
+              </Text>
+              {online && state === 'failed' && <Pressable accessibilityRole="button" onPress={retry} hitSlop={8}>
+                <Text style={[styles.noticeText, styles.retry]}>Retry</Text>
+              </Pressable>}
+            </View>}
+            {online && state === 'loading' && !saved ? (
+              <View accessibilityLabel="Loading alerts" accessible style={styles.list}>
+                {[0, 1, 2, 3].map(item => <View key={item} style={styles.skeleton} />)}
+              </View>
+            ) : hasRows ? (
+              <ScrollView style={[styles.feed, reconnecting && styles.dim]} contentContainerStyle={styles.list}
+                showsVerticalScrollIndicator={false}>
+                {showActive && <AlertRow title="Resume tracking"
+                  subtitle={`${category(active.type)?.title ?? active.type} · ${shortReference(active.reference)} · ${active.status === 'active' ? 'Waiting for a responder' : 'Response in progress'}`}
+                  badge={online && state === 'ready' ? 'Live' : 'Saved'} tone={online && state === 'ready' ? 'green' : undefined}
+                  type={active.type} disabled={!online || state !== 'ready'} onPress={() => onTrack(active)} />}
+                {packet && <AlertRow title="Check SMS report"
+                  subtitle={[smsReference && shortReference(smsReference), receipt.reference ? 'Received by Bachao' : 'Delivery unconfirmed'].filter(Boolean).join(' · ')}
+                  badge={receipt.reference ? 'Delivered' : 'Unconfirmed'} tone={receipt.reference ? 'green' : 'amber'}
+                  type={smsType || undefined} onPress={() => setSelection({ kind: 'sms' })} />}
+                {alerts?.map(alert => <AlertRow key={alert.id} title={titles[alert.kind]}
+                  subtitle={`${shortReference(alert.reference)} · ${eventDate(alert.occurred_at)}`}
+                  type={alert.type} badge="Your report" onPress={() => setSelection({ kind: 'event', alert })} />)}
+              </ScrollView>
+            ) : alerts !== null && (
+              <View style={styles.row}>
+                <View style={styles.copy}>
+                  <Text style={styles.label}>No alerts yet</Text>
+                  <Text style={styles.muted}>Updates on your reports appear here.</Text>
+                </View>
+              </View>
+            )}
+          </>
+        )}
+      </HomeGlass>
+    </View>
+  );
+
+  if (Platform.OS === 'android') return (
+    <AuthReveal active reduced={reduced} delay={0} duration={200} style={styles.overlay}>
+      <View style={StyleSheet.absoluteFill} onStartShouldSetResponder={() => true} importantForAccessibility="no" />
+      {sheet}
+    </AuthReveal>
+  );
+
+  return (
+    <Modal transparent statusBarTranslucent visible animationType={reduced ? 'none' : 'fade'} onRequestClose={goBack}>
+      {sheet}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 20 },
   anchor: { position: 'absolute', top: 56, left: 10, right: 10, justifyContent: 'flex-end', alignItems: 'center' },
   sheet: { width: '100%', maxWidth: 520, maxHeight: '100%', borderRadius: 32, paddingHorizontal: 14, paddingBottom: 14 },
   grip: { marginTop: 12, marginBottom: 12, width: 36, height: 4, borderRadius: 4, backgroundColor: '#00000026', alignSelf: 'center' },

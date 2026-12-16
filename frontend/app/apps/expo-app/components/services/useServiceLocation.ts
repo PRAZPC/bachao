@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { AppState } from 'react-native';
+import * as Location from 'expo-location';
 import { useFocusEffect } from 'expo-router';
 
 import { LocationService } from '../../app/services/locationService';
@@ -10,6 +11,9 @@ const maxFixAge = 15 * 60 * 1000;
 export function useServiceLocation(enabled: boolean) {
   const [location, setLocation] = useState<ServiceLocation | null>(null);
   const [locating, setLocating] = useState(true);
+  const [denied, setDenied] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const refreshLocation = useCallback(() => setAttempt(value => value + 1), []);
 
   useFocusEffect(useCallback(() => {
     if (!enabled) return;
@@ -21,11 +25,16 @@ export function useServiceLocation(enabled: boolean) {
       setLocating(true);
       try {
         const fix = await LocationService.getLocationForSOS();
-        if (current) {
-          setLocation(fix.kind !== 'unavailable' && Date.now() - fix.timestamp <= maxFixAge ? fix : null);
-        }
+        const permission = await Location.getForegroundPermissionsAsync();
+        if (!current) return;
+        setDenied(!permission.granted);
+        setLocation(permission.granted && fix.kind !== 'unavailable' &&
+          Date.now() - fix.timestamp <= maxFixAge ? fix : null);
       } catch {
-        if (current) setLocation(null);
+        if (current) {
+          setDenied(false);
+          setLocation(null);
+        }
       } finally {
         pending = false;
         if (current) setLocating(false);
@@ -39,7 +48,7 @@ export function useServiceLocation(enabled: boolean) {
       current = false;
       subscription.remove();
     };
-  }, [enabled]));
+  }, [attempt, enabled]));
 
-  return { location, locating };
+  return { location, locating, denied, refreshLocation };
 }

@@ -19,3 +19,9 @@ class BasicInfo(BaseModel):
     age: int = Field(..., ge=0, le=120)
     email: EmailStr
     nid: Optional[str] = None
+
+
+class MedicalIdUpdate(BaseModel):
+    blood_group: str | None = Field(max_length=20)
+    allergies: str | None = Field(max_length=500)
+    conditions: str | None = Field(max_length=500)
