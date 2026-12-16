@@ -31,6 +31,8 @@ export interface User {
     emergency_contact_name?: string | null;
     emergency_contact_phone?: string | null;
     blood_group?: string | null;
+    medical_allergies?: string | null;
+    medical_conditions?: string | null;
     role: 'citizen' | 'guardian' | 'dispatcher' | 'admin';
     is_verified: boolean;
     photo_url?: string;
@@ -88,6 +90,8 @@ export interface UserProfile {
     emergency_contact_name?: string | null;
     emergency_contact_phone?: string | null;
     blood_group?: string | null;
+    medical_allergies?: string | null;
+    medical_conditions?: string | null;
 }
 
 export type CitizenVerificationStatus = 'pending' | 'verified' | 'rejected';
