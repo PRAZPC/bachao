@@ -56,7 +56,7 @@ export async function appendImage(
 
 const RegistrationDraft = {
   start(phone: string, sessionId: string) {
-    const previous = draft.sessionId && draft.phone === phone ? draft : emptyDraft;
+    const previous = phone && draft.phone === phone ? draft : emptyDraft;
     draft = { ...previous, phone, sessionId, fields: new Map(previous.fields) };
   },
 
@@ -100,6 +100,14 @@ const RegistrationDraft = {
     draft.citizenshipFrontUri = photos.citizenshipFront;
     draft.citizenshipBackUri = photos.citizenshipBack;
     draft.userPhotoUri = photos.userPhoto;
+  },
+
+  getPhone() {
+    return draft.phone;
+  },
+
+  expireSession() {
+    draft = { ...draft, sessionId: '' };
   },
 
   hasSession() {
