@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -66,6 +67,7 @@ function useHomeLocation() {
 
 export default function HomeScreen() {
   const router = useRouter();
+  const focused = useIsFocused();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const servicesDemo = __DEV__ && tab === 'services-demo';
   const { height, keyboardShown, onLayout } = useReportViewport();
@@ -138,7 +140,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     let live = true;
-    void GuardiansService.getMyProfile().then(() => { if (live) setGuardian(true); }).catch(() => {});
+    void GuardiansService.getMyProfile().then(profile => { if (live) setGuardian(profile.is_approved === true); }).catch(() => {});
     void OrganizationsService.getAbilities().then(result => {
       if (live) setOrganization(!!result.can_receive_alerts);
     }).catch(() => {});
@@ -196,53 +198,61 @@ export default function HomeScreen() {
     setReview({ category, problem });
   }
 
+  const alertsVisible = alertsOpen && !tracking && focused;
+
   return (
     <View style={styles.screen} onLayout={onLayout}>
       <StatusBar style="dark" />
-      <HomeMap state={mapState} />
-      <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
-        <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
-          reduced={reduced} canAlert={!review && !tracking} onAlerts={() => setAlertsOpen(true)}
-          showMapButtons={!editingHome} showRecenter={!!review || state.kind !== 'search'}
-          onRecenter={() => { setRecenter(value => value + 1); void load(canReachInternet); }} />
-        {!tracking && !alertsOpen && (review ? (
-          <SOSReview
-            key={review.category.key + ':' + (review.problem?.key ?? '')}
-            params={{ homeCategory: review.category.key, homeProblem: review.problem?.key }}
-            home={{ bottom: sheetBottom, offline, mapLocation: where, onBack: closeReview, onChange: changeReview, onBusyChange: setReviewBusy, onTrack: startTracking }}
-          />
-        ) : (
-          <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
-            reduced={reduced} tileEntrance={tileEntrance} categoryQuery={categoryQuery}
-            onCategoryQuery={setCategoryQuery} onCollapse={setCollapsed}
-            onState={next => {
-              if (next.kind === 'category') setCategoryQuery('');
-              setState(next);
-            }} onReport={report} />
-        ))}
-      </HomeTabPane>
-      {visited.has('activity') && <HomeTabPane name="activity" active={activeTab === 'activity'} reduced={reduced}>
-        <HomeActivity active={activeTab === 'activity'} animateEntrance={false} reduced={reduced} />
-      </HomeTabPane>}
-      {visited.has('services') && <HomeTabPane name="services" active={activeTab === 'services'} reduced={reduced}>
-        <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-          reduced={reduced} animateEntrance={false} location={directory.location} locating={directory.locating} demo={servicesDemo} />
-      </HomeTabPane>}
-      {visited.has('profile') && <HomeTabPane name="profile" active={activeTab === 'profile'} reduced={reduced}>
-        <ProfileTab top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-          active={activeTab === 'profile'} animateEntrance={false} reduced={reduced} location={where} demo={profileDemo}
-          onOpenAccount={() => router.push('/(online)/account-details')}
-          onSignOut={() => router.push({ pathname: '/(online)/account-details', params: { action: 'sign-out' } })} />
-      </HomeTabPane>}
-      <CitizenAlerts open={alertsOpen} visible={alertsOpen && !tracking} online={!offline}
+      <View style={styles.main} accessibilityElementsHidden={alertsVisible}
+        importantForAccessibility={alertsVisible ? 'no-hide-descendants' : 'auto'}>
+        <HomeMap state={mapState} />
+        <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
+          <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
+            reduced={reduced} canAlert={!review && !tracking} onAlerts={() => setAlertsOpen(true)}
+            showMapButtons={!editingHome} showRecenter={!!review || state.kind !== 'search'}
+            onRecenter={() => { setRecenter(value => value + 1); void load(canReachInternet); }} />
+          {!tracking && !alertsOpen && (review ? (
+            <SOSReview
+              key={review.category.key + ':' + (review.problem?.key ?? '')}
+              params={{ homeCategory: review.category.key, homeProblem: review.problem?.key }}
+              home={{ bottom: sheetBottom, offline, mapLocation: where, onBack: closeReview, onChange: changeReview, onBusyChange: setReviewBusy, onTrack: startTracking }}
+            />
+          ) : (
+            <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
+              reduced={reduced} tileEntrance={tileEntrance} categoryQuery={categoryQuery}
+              onCategoryQuery={setCategoryQuery} onCollapse={setCollapsed}
+              onState={next => {
+                if (next.kind === 'category') setCategoryQuery('');
+                setState(next);
+              }} onReport={report} />
+          ))}
+        </HomeTabPane>
+        {visited.has('activity') && <HomeTabPane name="activity" active={activeTab === 'activity'} reduced={reduced}>
+          <HomeActivity active={activeTab === 'activity'} animateEntrance={false} reduced={reduced} />
+        </HomeTabPane>}
+        {visited.has('services') && <HomeTabPane name="services" active={activeTab === 'services'} reduced={reduced}>
+          <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
+            reduced={reduced} animateEntrance={false} location={directory.location} locating={directory.locating} demo={servicesDemo} />
+        </HomeTabPane>}
+        {visited.has('profile') && <HomeTabPane name="profile" active={activeTab === 'profile'} reduced={reduced}>
+          <ProfileTab top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
+            active={activeTab === 'profile'} animateEntrance={false} reduced={reduced} location={where} demo={profileDemo}
+            onOpenAccount={() => router.push('/(online)/account-details')}
+            onSignOut={() => router.push({ pathname: '/(online)/account-details', params: { action: 'sign-out' } })} />
+        </HomeTabPane>}
+        {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
+          onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
+          !editingHome && <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
+      </View>
+      <CitizenAlerts open={alertsOpen} visible={alertsVisible} online={!offline}
         bottom={sheetBottom} reduced={reduced} onClose={() => setAlertsOpen(false)} onTrack={resumeTracking}
         onGuardian={guardian ? () => router.push('/(online)/guardian-incidents') : undefined}
         onOrganization={organization ? () => router.push('/(online)/organization-alerts') : undefined} />
-      {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
-        onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
-        !editingHome && <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
     </View>
   );
 }
 
-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: '#ECE9E2', overflow: 'hidden' } });
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#ECE9E2', overflow: 'hidden' },
+  main: { flex: 1 },
+});

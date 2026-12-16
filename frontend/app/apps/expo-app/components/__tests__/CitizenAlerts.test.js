@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { Pressable } from 'react-native';
+import { BackHandler, Modal, Platform, Pressable } from 'react-native';
 import { CitizenAlerts } from '../alerts/CitizenAlerts';
 import ApiClient from '../../app/services/api/client';
 import { SOSService } from '../../app/services/api/sos.service';
@@ -88,4 +88,32 @@ test('a failed feed can retry and show the empty state', async () => {
   expect(rendered()).toContain('Couldn’t refresh.');
   await act(async () => findButton('Retry').props.onPress());
   expect(rendered()).toContain('No alerts yet');
+});
+
+test('Android shows Alerts without a native dialog and Back returns from details before closing', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'android');
+  let goBack;
+  const subscription = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, listener) => {
+    goBack = listener;
+    return { remove: jest.fn() };
+  });
+
+  try {
+    await act(async () => { tree = create(<CitizenAlerts {...props} />); });
+    expect(tree.root.findAllByType(Modal)).toHaveLength(0);
+    await act(async () => findButton('Report closed').props.onPress());
+    expect(rendered()).toContain('Closed reports are read-only.');
+    act(() => { expect(goBack()).toBe(true); });
+    expect(findButton('Report closed')).toBeDefined();
+    expect(props.onClose).not.toHaveBeenCalled();
+    act(() => { expect(goBack()).toBe(true); });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    await act(async () => { tree.update(<CitizenAlerts {...props} visible={false} />); });
+    expect(rendered()).toBe('null');
+  } finally {
+    if (tree) await act(async () => { tree.unmount(); });
+    tree = undefined;
+    subscription.mockRestore();
+    platform.restore();
+  }
 });
