@@ -108,6 +108,21 @@ test('an open feed refreshes from the server and stops when the sheet is hidden'
   }
 });
 
+test('the list closes with an X and only details use Back to Alerts', async () => {
+  await act(async () => { tree = create(<CitizenAlerts {...props} />); });
+  const action = label => tree.root.findAllByType(Pressable).find(button => button.props.accessibilityLabel === label);
+
+  expect(action('Close Alerts')).toBeDefined();
+  expect(action('Back to Alerts')).toBeUndefined();
+  await act(async () => findButton('Report closed').props.onPress());
+  expect(action('Close Alerts')).toBeUndefined();
+  await act(async () => action('Back to Alerts').props.onPress());
+  expect(props.onClose).not.toHaveBeenCalled();
+
+  act(() => action('Close Alerts').props.onPress());
+  expect(props.onClose).toHaveBeenCalledTimes(1);
+});
+
 test('Android shows Alerts without a native dialog and Back returns from details before closing', async () => {
   const platform = jest.replaceProperty(Platform, 'OS', 'android');
   let goBack;
