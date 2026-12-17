@@ -37,9 +37,9 @@ export default function OnlineLayout() {
       <Stack.Screen name="account-details" options={{ presentation: 'transparentModal' }} />
       <Stack.Screen name="guardian-incidents" />
       <Stack.Screen name="organization-alerts" />
-      <Stack.Screen name="organization-members" />
-      <Stack.Screen name="organization-status" />
-      <Stack.Screen name="volunteer-status" />
+      <Stack.Screen name="organization-members" options={{ presentation: 'transparentModal' }} />
+      <Stack.Screen name="organization-status" options={{ presentation: 'transparentModal' }} />
+      <Stack.Screen name="volunteer-status" options={{ presentation: 'transparentModal' }} />
     </Stack>
   );
 }
