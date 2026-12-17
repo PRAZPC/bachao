@@ -243,6 +243,7 @@ function initializeHomeMap() {
       const { destination, route } = directions;
       const end = [destination.lng, destination.lat];
       if (!destinationMarker) {
+        manual = false;
         destinationMarker = new maplibregl.Marker({ color: '#D8381E' });
         destinationMarker.setLngLat(end);
         destinationMarker.addTo(map);
@@ -278,6 +279,13 @@ function initializeHomeMap() {
       if (directions) {
         updateDirectionsCamera(point, bottom, recenter, reducedMotion, directions);
         return;
+      }
+      const directionsEnded = !!destinationMarker;
+      if (destinationMarker) {
+        destinationMarker.remove();
+        destinationMarker = undefined;
+        lastDirectionsFit = '';
+        manual = false;
       }
       const report = tracking?.reference ?? null;
       const trackingChanged = report !== lastReport;
@@ -348,7 +356,7 @@ function initializeHomeMap() {
             maxZoom: 16.5, duration: reducedMotion || !element.classList.contains('ready') ? 0 : 550,
           });
         }
-      } else if (!manual && (moved || recentered || trackingChanged)) {
+      } else if (!manual && (moved || recentered || trackingChanged || directionsEnded)) {
         const offset = (175 - (Math.min(bottom, 560) + 30)) / 2;
         map.easeTo({
           center: [center.lng, center.lat], zoom: center.zoom, offset: [0, offset],
