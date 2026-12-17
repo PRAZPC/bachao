@@ -3,59 +3,28 @@ import { useRegistrationField } from '../../hooks/useRegistrationField';
 import { useRoleApplicationExit } from '../../hooks/useRoleApplicationExit';
 import { LeaveRoleApplication } from '../../../components/profile/LeaveRoleApplication';
 import {
-  FlatList,
   Image,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
-  SafeAreaView,
-  ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { AppBar } from '../../../components/ui';
 import * as ImagePicker from 'expo-image-picker';
-import { ArrowRight, CalendarDays, Check, ChevronDown, ShieldCheck, Upload, User, X } from 'lucide-react-native';
-import { Button, Card, Field, IconButton, ProgressBars, StatusChip } from '../../../components/ui';
-import { colors, fonts, radius, typography } from '../../config/theme';
+import { CalendarDays, ShieldCheck, Upload, User } from 'lucide-react-native';
+import { Field } from '../../../components/ui';
+import { RoleStatusLabel } from '../../../components/profile/RoleStatusSheet';
+import {
+  RoleApplicationCard, RoleApplicationChoices, RoleApplicationForm, RoleApplicationSelect as SelectBox,
+  roleFormColors as colors, roleFormType as typography,
+} from '../../../components/profile/RoleApplicationForm';
+import { radius } from '../../config/theme';
+import { authFonts } from '../../config/authTheme';
 import { submitGuardianApplication } from '../../services/guardianApplication';
 import { photoSizeError } from '../../services/photoLimits';
 
 type DropdownKey = 'serviceType' | 'organization' | 'shiftPreference';
-
-function SelectBox({
-  label,
-  value,
-  placeholder,
-  onPress,
-}: {
-  label: string;
-  value: string;
-  placeholder: string;
-  onPress: () => void;
-}) {
-  return (
-    <View>
-      <Text style={styles.label}>{label}</Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: ${value || 'not selected'}`}
-        onPress={onPress}
-        style={({ pressed }) => [styles.select, pressed && styles.pressed]}
-      >
-        <Text style={[styles.selectText, !value && styles.selectPlaceholder]} numberOfLines={1}>
-          {value || placeholder}
-        </Text>
-        <ChevronDown size={16} color={colors.text3} strokeWidth={1.75} />
-      </Pressable>
-    </View>
-  );
-}
 
 const GuardianApplicationScreen = () => {
   const router = useRouter();
@@ -213,222 +182,141 @@ const GuardianApplicationScreen = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <AppBar title="Guardian application" onBack={submitting ? undefined : applicationExit.requestLeave} />
+    <RoleApplicationForm title="Guardian application" description="Share your service details and credentials to apply as a verified emergency responder."
+      onBack={submitting ? undefined : applicationExit.requestLeave} showRegistrationStep={from !== 'profile'}
+      error={error} submit={{ label: 'Submit application', valid: Boolean(isFormValid()), busy: submitting, onPress: handleSubmit }}
+      overlays={<>
+        {dropdownVisible && (
+          <RoleApplicationChoices title={getDropdownTitle()} options={getDropdownOptions()} value={currentDropdown ? formData[currentDropdown] : undefined}
+            onSelect={selectOption} onClose={closeDropdown} />
+        )}
+        {applicationExit.confirming && <LeaveRoleApplication keep={applicationExit.keep}
+          discard={applicationExit.discard} stay={applicationExit.stay} />}
+      </>}>
+      <View style={styles.sectionHeader}>
+        <User size={18} color={colors.text2} strokeWidth={1.75} />
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Personal Information</Text>
+      </View>
+      <RoleApplicationCard style={styles.fields}>
+        <Field appearance="paper"
+          label="Full Name *"
+          accessibilityLabel="Full Name"
+          placeholder="e.g. Aarav Sharma"
+          value={formData.fullName}
+          onChangeText={(text) => handleInputChange('fullName', text)}
+        />
+        <Field appearance="paper"
+          label="Age *"
+          accessibilityLabel="Age"
+          placeholder="e.g. 28"
+          keyboardType="number-pad"
+          maxLength={3}
+          value={formData.age}
+          onChangeText={(text) => handleInputChange('age', text)}
+        />
+        <Field appearance="paper"
+          label="Email address *"
+          accessibilityLabel="Email address"
+          placeholder="e.g. aarav@example.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          value={formData.email}
+          onChangeText={(text) => handleInputChange('email', text)}
+        />
+      </RoleApplicationCard>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
+      <View style={styles.sectionHeader}>
+        <ShieldCheck size={18} color={colors.text2} strokeWidth={1.75} />
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Service Details</Text>
+      </View>
+      <RoleApplicationCard style={styles.fields}>
+        <SelectBox
+          label="Emergency Service Type *"
+          value={formData.serviceType}
+          placeholder="Select Role..."
+          onPress={() => showDropdown('serviceType')}
+        />
+        <SelectBox
+          label="Organization *"
+          value={formData.organization}
+          placeholder="Select your organization..."
+          onPress={() => showDropdown('organization')}
+        />
+        <Field appearance="paper"
+          label="Zone / Region *"
+          accessibilityLabel="Zone / Region"
+          placeholder="e.g. Bagmati Province, Ward 4"
+          value={formData.zoneRegion}
+          onChangeText={(text) => handleInputChange('zoneRegion', text)}
+        />
+      </RoleApplicationCard>
+
+      <View style={styles.certBlock}>
+        <Text style={styles.label}>Certificate photo (JPEG or PNG, up to 5 MB) *</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={certificateUri ? 'Change photo' : 'Choose photo'}
+          onPress={pickCertificate}
+          style={({ pressed }) => [styles.upload, pressed && styles.pressed]}
         >
-          <View style={styles.content}>
-            <ProgressBars step={3} />
-
-            <Text style={styles.title}>Guardian Application</Text>
-            <Text style={styles.subtitle}>
-              Join the verified responder network. Please provide your official credentials for validation.
-            </Text>
-
-            <View style={styles.sectionHeader}>
-              <User size={18} color={colors.text2} strokeWidth={1.75} />
-              <Text style={styles.sectionTitle}>Personal Information</Text>
+          {certificateUri ? (
+            <Image source={{ uri: certificateUri }} style={styles.thumb} />
+          ) : (
+            <View style={[styles.thumb, styles.thumbEmpty]}>
+              <Upload size={20} color={colors.text2} strokeWidth={1.75} />
             </View>
-            <Card style={styles.fields}>
-              <Field
-                label="Full Name *"
-                accessibilityLabel="Full Name"
-                placeholder="e.g. Aarav Sharma"
-                value={formData.fullName}
-                onChangeText={(text) => handleInputChange('fullName', text)}
-              />
-              <Field
-                label="Age *"
-                accessibilityLabel="Age"
-                placeholder="e.g. 28"
-                keyboardType="number-pad"
-                maxLength={3}
-                value={formData.age}
-                onChangeText={(text) => handleInputChange('age', text)}
-              />
-              <Field
-                label="Email address *"
-                accessibilityLabel="Email address"
-                placeholder="e.g. aarav@example.com"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                value={formData.email}
-                onChangeText={(text) => handleInputChange('email', text)}
-              />
-            </Card>
-
-            <View style={styles.sectionHeader}>
-              <ShieldCheck size={18} color={colors.text2} strokeWidth={1.75} />
-              <Text style={styles.sectionTitle}>Service Details</Text>
-            </View>
-            <Card style={styles.fields}>
-              <SelectBox
-                label="Emergency Service Type *"
-                value={formData.serviceType}
-                placeholder="Select Role..."
-                onPress={() => showDropdown('serviceType')}
-              />
-              <SelectBox
-                label="Organization *"
-                value={formData.organization}
-                placeholder="Select your organization..."
-                onPress={() => showDropdown('organization')}
-              />
-              <Field
-                label="Zone / Region *"
-                accessibilityLabel="Zone / Region"
-                placeholder="e.g. Bagmati Province, Ward 4"
-                value={formData.zoneRegion}
-                onChangeText={(text) => handleInputChange('zoneRegion', text)}
-              />
-            </Card>
-
-            <View style={styles.certBlock}>
-              <Text style={styles.label}>Certificate photo (JPEG or PNG, up to 5 MB) *</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={certificateUri ? 'Change photo' : 'Choose photo'}
-                onPress={pickCertificate}
-                style={({ pressed }) => [styles.upload, pressed && styles.pressed]}
-              >
-                {certificateUri ? (
-                  <Image source={{ uri: certificateUri }} style={styles.thumb} />
-                ) : (
-                  <View style={[styles.thumb, styles.thumbEmpty]}>
-                    <Upload size={20} color={colors.text2} strokeWidth={1.75} />
-                  </View>
-                )}
-                <View style={styles.flex}>
-                  <Text style={styles.uploadTitle}>{certificateUri ? 'Change photo' : 'Choose photo'}</Text>
-                  <Text style={styles.caption}>
-                    {certificateUri ? 'Tap to pick a different photo' : 'From your photo library'}
-                  </Text>
-                </View>
-                {certificateUri ? <StatusChip label="Added" tone="ok" icon={Check} /> : null}
-              </Pressable>
-            </View>
-
-            <View style={styles.sectionHeader}>
-              <CalendarDays size={18} color={colors.text2} strokeWidth={1.75} />
-              <Text style={styles.sectionTitle}>
-                Logistics <Text style={styles.optional}>(Optional)</Text>
-              </Text>
-            </View>
-            <Card style={styles.fields}>
-              <SelectBox
-                label="Shift Preference"
-                value={formData.shiftPreference}
-                placeholder="Select Preference"
-                onPress={() => showDropdown('shiftPreference')}
-              />
-              <View>
-                <Text style={styles.label}>Specialization</Text>
-                <TextInput
-                  accessibilityLabel="Specialization"
-                  style={styles.notes}
-                  placeholder="e.g. K9 Unit, Trauma Surgery, Water Rescue..."
-                  placeholderTextColor={colors.text3}
-                  multiline
-                  numberOfLines={3}
-                  textAlignVertical="top"
-                  value={formData.specialization}
-                  onChangeText={(text) => handleInputChange('specialization', text)}
-                />
-              </View>
-            </Card>
-          </View>
-        </ScrollView>
-
-        <View style={styles.bottom}>
-          {!!error && (
-            <Text style={styles.error} accessibilityLiveRegion="polite">
-              {error}
-            </Text>
           )}
-          <Button
-            label={submitting ? 'Sending...' : 'Submit Application'}
-            icon={ArrowRight}
-            iconPosition="right"
-            disabled={!isFormValid() || submitting}
-            onPress={handleSubmit}
+          <View style={styles.flex}>
+            <Text style={styles.uploadTitle}>{certificateUri ? 'Change photo' : 'Choose photo'}</Text>
+            <Text style={styles.caption}>
+              {certificateUri ? 'Tap to pick a different photo' : 'From your photo library'}
+            </Text>
+          </View>
+          {certificateUri ? <RoleStatusLabel label="Added" tone="ok" /> : null}
+        </Pressable>
+      </View>
+
+      <View style={styles.sectionHeader}>
+        <CalendarDays size={18} color={colors.text2} strokeWidth={1.75} />
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Logistics <Text style={styles.optional}>(Optional)</Text>
+        </Text>
+      </View>
+      <RoleApplicationCard style={styles.fields}>
+        <SelectBox
+          label="Shift Preference"
+          value={formData.shiftPreference}
+          placeholder="Select Preference"
+          onPress={() => showDropdown('shiftPreference')}
+        />
+        <View>
+          <Text style={styles.label}>Specialization</Text>
+          <TextInput
+            accessibilityLabel="Specialization"
+            style={styles.notes}
+            placeholder="e.g. K9 Unit, Trauma Surgery, Water Rescue..."
+            placeholderTextColor={colors.text3}
+            multiline
+            numberOfLines={3}
+            textAlignVertical="top"
+            value={formData.specialization}
+            onChangeText={(text) => handleInputChange('specialization', text)}
           />
         </View>
-      </KeyboardAvoidingView>
-
-      <Modal visible={dropdownVisible} transparent animationType="fade" onRequestClose={closeDropdown}>
-        <View style={styles.modalRoot}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={closeDropdown} accessibilityRole="button" accessibilityLabel="Close" />
-          <View style={styles.sheet}>
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>{getDropdownTitle()}</Text>
-              <IconButton icon={X} onPress={closeDropdown} accessibilityLabel="Close" size={36} />
-            </View>
-            <FlatList
-              data={getDropdownOptions()}
-              keyExtractor={(item) => item}
-              showsVerticalScrollIndicator={false}
-              renderItem={({ item }) => {
-                const selected = currentDropdown ? formData[currentDropdown] === item : false;
-                return (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => selectOption(item)}
-                    style={({ pressed }) => [styles.option, pressed && styles.pressed]}
-                  >
-                    <Text style={styles.optionText}>{item}</Text>
-                    {selected ? <Check size={18} color={colors.text} strokeWidth={2} /> : null}
-                  </Pressable>
-                );
-              }}
-            />
-          </View>
-        </View>
-      </Modal>
-      {applicationExit.confirming && <LeaveRoleApplication keep={applicationExit.keep}
-        discard={applicationExit.discard} stay={applicationExit.stay} />}
-    </SafeAreaView>
+      </RoleApplicationCard>
+    </RoleApplicationForm>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0,
-  },
   flex: { flex: 1 },
-  scrollContent: { paddingBottom: 24 },
-  content: { paddingHorizontal: 20, paddingTop: 16 },
-  title: { ...typography.titleLarge, color: colors.text, marginTop: 20 },
-  subtitle: { ...typography.body, color: colors.text2, marginTop: 8 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 28, marginBottom: 12 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 26, marginBottom: 10 },
   sectionTitle: { ...typography.headline, color: colors.text },
   optional: { ...typography.body, color: colors.text3 },
   fields: { gap: 16 },
   label: { ...typography.label, color: colors.text2, marginBottom: 8 },
   caption: { ...typography.caption, color: colors.text3 },
   pressed: { backgroundColor: colors.pressed },
-  select: {
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 14,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  selectText: { ...typography.body, color: colors.text, flex: 1 },
-  selectPlaceholder: { color: colors.text3 },
   certBlock: { marginTop: 28 },
   upload: {
     flexDirection: 'row',
@@ -451,45 +339,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     color: colors.text,
-    fontFamily: fonts.regular,
+    fontFamily: authFonts.body,
     fontSize: 14,
     lineHeight: 20,
   },
-  bottom: {
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.bg,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 16,
-  },
-  error: { ...typography.body, color: colors.beaconText, marginBottom: 8 },
-  modalRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
-  sheet: {
-    maxHeight: '70%',
-    backgroundColor: colors.surface1,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    paddingBottom: 16,
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle,
-  },
-  sheetTitle: { ...typography.headline, color: colors.text, flex: 1 },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-  },
-  optionText: { ...typography.body, color: colors.text, flex: 1 },
 });
 
 export default GuardianApplicationScreen;
