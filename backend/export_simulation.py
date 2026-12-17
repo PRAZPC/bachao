@@ -7,10 +7,12 @@ from pathlib import Path
 from services.simulation_export import compare_runs, export_run, summarize, shared_run_to_log, _write_csv, _chart
 
 
-def _load(path: str):
+def _load(path: str, *, bin_degrees: float | None = None):
     source = Path(path)
     manifest_path = source / "manifest.json" if source.is_dir() else source
     if manifest_path.name == "manifest.json":
+        if bin_degrees is not None:
+            return shared_run_to_log(manifest_path, bin_degrees=bin_degrees)
         return shared_run_to_log(manifest_path)
     try:
         with open(source, encoding="utf-8") as stream:
@@ -33,7 +35,7 @@ def main(argv=None):
     parser.add_argument("--bucket-minutes", type=int)
     args = parser.parse_args(argv)
     try:
-        first = _load(args.event_log)
+        first = _load(args.event_log, bin_degrees=args.bin_degrees if not args.compare else None)
         if args.compare:
             result = compare_runs(first, _load(args.compare), bin_degrees=args.bin_degrees, bucket_minutes=args.bucket_minutes)
             args.output.mkdir(parents=True, exist_ok=True)

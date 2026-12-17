@@ -21,6 +21,13 @@ SYNTHETIC_LABEL = "SYNTHETIC SIMULATION DATA — NOT REAL-WORLD EMERGENCY STATIS
 EVENT_NAMES = {"reported", "accepted", "arrived", "resolved", "assigned", "available", "unavailable",
                "responder_recommended", "assignment_proposed", "recommended"}
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+_SHARED_SOURCE_FORMAT = "bachao-simulation-contract-v1"
+_DEFAULT_BIN_DEGREES = .01
+
+# Each cell produces a JSON record, a CSV row, and two SVG elements.
+MAX_GRID_CELLS = 10_000
+# The SVG uses 36 px and one axis label per row or column.
+MAX_GRID_AXIS = 200
 
 
 def _reports_within_horizon(scenario: dict[str, Any], horizon: int | float) -> list[dict[str, Any]]:
@@ -28,8 +35,67 @@ def _reports_within_horizon(scenario: dict[str, Any], horizon: int | float) -> l
     return [report for report in scenario["reports"] if report["time_s"] <= horizon]
 
 
-def shared_run_to_log(manifest_path: str | Path) -> dict[str, Any]:
+def _validate_bin_degrees(value: int | float, label: str) -> None:
+    if type(value) not in (int, float) or value <= 0:
+        raise ValueError(f"{label} must be a finite number greater than zero")
+    try:
+        finite = math.isfinite(value)
+        # Valid longitudes can be up to 360 degrees apart.
+        usable = finite and math.isfinite(360 / value)
+    except OverflowError as exc:
+        raise ValueError(f"{label} is outside the supported hotspot grid resolution range") from exc
+    if not finite:
+        raise ValueError(f"{label} must be a finite number greater than zero")
+    if not usable:
+        raise ValueError(f"{label} is too small for finite hotspot grid calculations")
+
+
+def _validate_grid_shape(shape: list[int]) -> None:
+    if (not isinstance(shape, list) or len(shape) != 2
+            or any(type(dimension) is not int or dimension <= 0 for dimension in shape)):
+        raise ValueError("Hotspot grid shape must be positive integer [rows, columns]")
+    rows, columns = shape
+    cells = rows * columns
+    if cells > MAX_GRID_CELLS:
+        # Keep the error itself bounded for unreasonably large integer dimensions.
+        detail = f" {rows} × {columns} ({cells} cells)" if cells.bit_length() <= 64 else ""
+        raise ValueError(f"Hotspot grid{detail} exceeds the supported maximum cell count of {MAX_GRID_CELLS}")
+    if max(shape) > MAX_GRID_AXIS:
+        raise ValueError(
+            f"Hotspot grid {rows} × {columns} ({cells} cells) exceeds the maximum of {MAX_GRID_AXIS} cells per axis"
+        )
+
+
+def _validate_grid_bounds(origin: list[float], shape: list[int], bin_degrees: float) -> None:
+    if (not isinstance(origin, list) or len(origin) != 2
+            or any(type(value) not in (int, float) for value in origin)
+            or not -90 <= origin[0] <= 90 or not -180 <= origin[1] <= 180):
+        raise ValueError("spatial origin must be two finite numbers within valid latitude/longitude bounds")
+    if any(not math.isfinite(start + dimension * float(bin_degrees)) for start, dimension in zip(origin, shape)):
+        raise ValueError(f"Hotspot grid {shape} and bin_degrees {bin_degrees} produce non-finite bounds")
+
+
+def _shared_spatial_grid(reports: list[dict[str, Any]], bin_degrees: float) -> dict[str, list]:
+    origin = []
+    shape = []
+    for axis, lower_bound in (("latitude", -90), ("longitude", -180)):
+        values = [report["location"][axis] for report in reports]
+        minimum = min(values, default=0)
+        maximum = max(values, default=0)
+        # Keep the southwest edge inside the coordinate range and at or below the minimum.
+        edge = max(lower_bound, min(minimum, math.floor(minimum / bin_degrees) * bin_degrees))
+        origin.append(edge)
+        shape.append(math.floor((maximum - edge) / bin_degrees) + 1)
+    _validate_grid_shape(shape)
+    _validate_grid_bounds(origin, shape, bin_degrees)
+    return {"origin": origin, "shape": shape}
+
+
+def shared_run_to_log(
+    manifest_path: str | Path, *, bin_degrees: float = _DEFAULT_BIN_DEGREES
+) -> dict[str, Any]:
     """Read a #140 run through its public contract reader and adapt validated data."""
+    _validate_bin_degrees(bin_degrees, "bin_degrees")
     root = Path(__file__).resolve().parents[2]
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
@@ -45,6 +111,7 @@ def shared_run_to_log(manifest_path: str | Path) -> dict[str, Any]:
     canonical_scenario = json.loads(canonical_json(scenario))
     horizon = manifest["horizon_s"]
     run_reports = _reports_within_horizon(scenario, horizon)
+    spatial = _shared_spatial_grid(run_reports, bin_degrees)
     fingerprint = hashlib.sha256(canonical_json(scenario).encode("utf-8")).hexdigest()
     metadata = {
         "run_id": manifest["run_id"], "scenario_id": manifest["scenario_id"],
@@ -54,7 +121,7 @@ def shared_run_to_log(manifest_path: str | Path) -> dict[str, Any]:
         "time_unit": manifest["time_unit"], "time_basis": "simulation",
         "scenario_fingerprint": fingerprint,
         "scenario_fingerprint_version": "sha256-canonical-json-v1",
-        "source_format": "bachao-simulation-contract-v1",
+        "source_format": _SHARED_SOURCE_FORMAT,
         "event_schema_version": manifest["event_schema_version"],
         "scenario_schema_version": manifest["scenario_schema_version"],
         "policy_settings": manifest["policy"]["settings"],
@@ -90,14 +157,8 @@ def shared_run_to_log(manifest_path: str | Path) -> dict[str, Any]:
         events.append(event)
         if kind == "accepted":
             events.append({"type": "unavailable", "guardian_id": record["guardian_id"], "at": record["time_s"]})
-    locations = [row["location"] for row in run_reports]
-    bin_degrees = .01
-    lat0 = math.floor(min((row["latitude"] for row in locations), default=0) / bin_degrees) * bin_degrees
-    lon0 = math.floor(min((row["longitude"] for row in locations), default=0) / bin_degrees) * bin_degrees
-    rows = max(1, math.floor((max((row["latitude"] for row in locations), default=lat0) - lat0) / bin_degrees) + 1)
-    cols = max(1, math.floor((max((row["longitude"] for row in locations), default=lon0) - lon0) / bin_degrees) + 1)
     return {"schema_version": "1.0", "metadata": metadata, "analysis":{"bin_degrees":bin_degrees,"bucket_minutes":60}, "events": events,
-            "scenario_content": canonical_scenario, "spatial": {"origin": [lat0, lon0], "shape": [rows, cols]},
+            "scenario_content": canonical_scenario, "spatial": spatial,
             "responders": {"capacity_unit": "individual_guardians", "one_guardian_per_incident": True,
                            "ids": [guardian["id"] for guardian in scenario["guardians"]],
                            "initial_availability":{guardian["id"]:guardian["available"] for guardian in scenario["guardians"]}}}
@@ -167,8 +228,7 @@ def _analysis_config(log: dict[str, Any], *, bin_degrees=None, bucket_minutes=No
     recorded = {}
     for key, value in analysis.items():
         if key == "bin_degrees":
-            if type(value) not in (int,float) or (type(value) is float and not math.isfinite(value)) or value <= 0:
-                raise ValueError("analysis.bin_degrees must be a finite number greater than zero")
+            _validate_bin_degrees(value, "analysis.bin_degrees")
             recorded[key] = value
         elif key == "bucket_minutes":
             if type(value) is not int or value <= 0:
@@ -177,11 +237,11 @@ def _analysis_config(log: dict[str, Any], *, bin_degrees=None, bucket_minutes=No
     if set(analysis) - {"bin_degrees", "bucket_minutes"}:
         raise ValueError("analysis contains unsupported settings")
     options = {"bin_degrees": bin_degrees, "bucket_minutes": bucket_minutes}
-    if bin_degrees is not None and (type(bin_degrees) not in (int,float) or (type(bin_degrees) is float and not math.isfinite(bin_degrees)) or bin_degrees <= 0):
-        raise ValueError("bin_degrees must be a finite number greater than zero")
+    if bin_degrees is not None:
+        _validate_bin_degrees(bin_degrees, "bin_degrees")
     if bucket_minutes is not None and (type(bucket_minutes) is not int or bucket_minutes <= 0):
         raise ValueError("bucket_minutes must be a positive integer")
-    defaults = {"bin_degrees": .01, "bucket_minutes": 60}
+    defaults = {"bin_degrees": _DEFAULT_BIN_DEGREES, "bucket_minutes": 60}
     return {key: options[key] if options[key] is not None else recorded.get(key, defaults[key]) for key in defaults}, recorded
 
 
@@ -311,7 +371,7 @@ def validate_log(log: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, An
             availability_key = (item["guardian_id"], item["at"])
             previous_state = availability_seen.get(availability_key)
             if (previous_state is not None and previous_state != item["type"]
-                    and meta.get("source_format") != "bachao-simulation-contract-v1"):
+                    and meta.get("source_format") != _SHARED_SOURCE_FORMAT):
                 diagnostics.append({"kind": "inconsistent_availability_events", "index": index, "guardian_id": item["guardian_id"]})
             availability_seen[availability_key] = item["type"]
         if item["_time"] > horizon:
@@ -327,10 +387,37 @@ def validate_log(log: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, An
         "_start": start, "_horizon": horizon}, normalized, diagnostics
 
 
+def _spatial_config(
+    log: dict[str, Any], bin_degrees: float, recorded_bin_degrees: float | None
+) -> tuple[list[float], list[int]]:
+    spatial = log.get("spatial", {})
+    if not isinstance(spatial, dict):
+        raise ValueError("spatial must be a JSON object")
+    origin = spatial.get("origin", [0, 0])
+    shape = spatial.get("shape", [10, 10])
+    _validate_grid_shape(shape)
+    metadata = log.get("metadata")
+    if (isinstance(metadata, dict) and metadata.get("source_format") == _SHARED_SOURCE_FORMAT
+            and recorded_bin_degrees is not None and bin_degrees != recorded_bin_degrees):
+        _validate_grid_bounds(origin, shape, recorded_bin_degrees)
+        try:
+            from simulation.contracts.scenario import validate_scenario
+        except ImportError as exc:
+            raise ValueError("Deriving the hotspot grid requires the shared simulation contract") from exc
+
+        scenario = validate_scenario(log.get("scenario_content"))
+        reports = _reports_within_horizon(scenario, scenario["horizon_s"])
+        grid = _shared_spatial_grid(reports, bin_degrees)
+        return grid["origin"], grid["shape"]
+    _validate_grid_bounds(origin, shape, bin_degrees)
+    return origin, shape
+
+
 def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_minutes: int | None = None) -> dict[str, Any]:
     """Calculate lifecycle, latency, queue, waiting, trend, and hotspot metrics."""
-    effective, _ = _analysis_config(log, bin_degrees=bin_degrees, bucket_minutes=bucket_minutes)
+    effective, recorded = _analysis_config(log, bin_degrees=bin_degrees, bucket_minutes=bucket_minutes)
     bin_degrees, bucket_minutes = effective["bin_degrees"], effective["bucket_minutes"]
+    origin, shape = _spatial_config(log, bin_degrees, recorded.get("bin_degrees"))
     meta, events, diagnostics = validate_log(log)
     if isinstance(log.get("scenario_content"), dict):
         try:
@@ -403,23 +490,12 @@ def summarize(log: dict[str, Any], *, bin_degrees: float | None = None, bucket_m
         else: status = "waiting_for_acceptance"
         statuses[status] += 1
         if x["report"]["_time"] > horizon: diagnostics.append({"kind": "report_after_horizon", "incident_id": x["id"]})
-    spatial = log.get("spatial", {})
-    if not isinstance(spatial, dict):
-        raise ValueError("spatial must be a JSON object")
-    origin = spatial.get("origin", [0, 0])
-    shape = spatial.get("shape", [10, 10])
-    if (not isinstance(origin, list) or len(origin) != 2 or not isinstance(shape, list) or len(shape) != 2
-            or any(isinstance(v, bool) or not isinstance(v, (int,float)) or not math.isfinite(v) for v in origin)
-            or any(isinstance(v, bool) or not isinstance(v, int) or v < 1 for v in shape)):
-        raise ValueError("spatial origin must be two finite numbers and shape must be positive integer [rows, columns]")
-    if not -90 <= origin[0] <= 90 or not -180 <= origin[1] <= 180:
-        raise ValueError("spatial origin must be a valid latitude/longitude")
     hot = Counter()
     for x in rows:
         if x["lat"] is None or x["lon"] is None: continue
         try:
             latitude, longitude = float(x["lat"]), float(x["lon"])
-        except (TypeError, ValueError):
+        except (OverflowError, TypeError, ValueError):
             diagnostics.append({"kind": "invalid_location", "incident_id": x["id"]}); continue
         if not math.isfinite(latitude) or not math.isfinite(longitude) or not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
             diagnostics.append({"kind": "invalid_location", "incident_id": x["id"]}); continue
@@ -652,9 +728,13 @@ def export_run(log: dict[str, Any], output: Path, *, bin_degrees: float | None =
     """Write stable JSON, CSV tables, and offline SVG charts for one run."""
     report=summarize(log, bin_degrees=bin_degrees, bucket_minutes=bucket_minutes)
     output.mkdir(parents=True, exist_ok=True)
+    spatial = log.get("spatial")
+    if report["metadata"].get("source_format") == _SHARED_SOURCE_FORMAT:
+        configuration = report["configuration"]
+        spatial = {"origin": configuration["spatial_origin"], "shape": configuration["spatial_shape"]}
     manifest={"schema_version":log["schema_version"],"synthetic":True,"source":log.get("metadata",{}).get("source_format","event_log"),
         "metadata_complete":True,"metadata":report["metadata"],"analysis":report["configuration"],
-        "spatial":log.get("spatial"),"responders":log.get("responders")}
+        "spatial":spatial,"responders":log.get("responders")}
     (output/"metadata.json").write_text(json.dumps(manifest,indent=2,allow_nan=False)+"\n",encoding="utf-8")
     (output/"summary.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
     _write_csv(output/"hotspot_counts.csv",report["hotspots"],["row","column","south","west","north","east","incident_count"])
@@ -685,11 +765,10 @@ def export_run(log: dict[str, Any], output: Path, *, bin_degrees: float | None =
 
 def compare_runs(first: dict[str, Any], second: dict[str, Any], *, bin_degrees: float | None=None, bucket_minutes: int | None=None) -> dict[str, Any]:
     """Compare paired runs only when metadata and analysis configuration match."""
-    shared_source = "bachao-simulation-contract-v1"
     first_meta = first.get("metadata", {})
     second_meta = second.get("metadata", {})
-    first_shared = isinstance(first_meta, dict) and first_meta.get("source_format") == shared_source
-    second_shared = isinstance(second_meta, dict) and second_meta.get("source_format") == shared_source
+    first_shared = isinstance(first_meta, dict) and first_meta.get("source_format") == _SHARED_SOURCE_FORMAT
+    second_shared = isinstance(second_meta, dict) and second_meta.get("source_format") == _SHARED_SOURCE_FORMAT
     first_event_version = first_meta.get("event_schema_version") if isinstance(first_meta, dict) else None
     second_event_version = second_meta.get("event_schema_version") if isinstance(second_meta, dict) else None
     if first_shared or second_shared or first_event_version is not None or second_event_version is not None:
@@ -705,6 +784,7 @@ def compare_runs(first: dict[str, Any], second: dict[str, Any], *, bin_degrees: 
             raise ValueError("Paired comparison requires both supported event_schema_version values")
         if first_event_version != second_event_version:
             raise ValueError("Paired comparison requires matching event_schema_version")
+    _analysis_config({}, bin_degrees=bin_degrees, bucket_minutes=bucket_minutes)
     _, first_recorded = _analysis_config(first)
     _, second_recorded = _analysis_config(second)
     for key in set(first_recorded) & set(second_recorded):
@@ -725,7 +805,8 @@ def compare_runs(first: dict[str, Any], second: dict[str, Any], *, bin_degrees: 
             effective[key] = options[key]
         else:
             raise ValueError("Paired comparison requires time-window configuration in both logs or explicit shared options")
-    # Validate effective values through the same guarded path as single-run input.
+    for log, recorded in ((first, first_recorded), (second, second_recorded)):
+        _spatial_config(log, effective["bin_degrees"], recorded.get("bin_degrees"))
     a=summarize(first,bin_degrees=effective["bin_degrees"],bucket_minutes=effective["bucket_minutes"])
     b=summarize(second,bin_degrees=effective["bin_degrees"],bucket_minutes=effective["bucket_minutes"])
     if a["metadata"]["time_basis"] != "simulation" or b["metadata"]["time_basis"] != "simulation":

@@ -3,13 +3,26 @@ import contextlib
 import csv
 import io
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
+from xml.etree import ElementTree
 
-from services.simulation_export import compare_runs, export_run, replay_records_to_log, shared_run_to_log, summarize
+from services.simulation_export import (
+    MAX_GRID_AXIS,
+    MAX_GRID_CELLS,
+    _validate_grid_shape,
+    compare_runs,
+    export_run,
+    replay_records_to_log,
+    shared_run_to_log,
+    summarize,
+)
 from export_simulation import main
 
 
@@ -49,6 +62,129 @@ def write_shared_run(directory, scenario, *, run_id="horizon-grid-run", policy_i
 
 
 class SimulationExportTests(unittest.TestCase):
+    def test_grid_shape_limits(self):
+        rows = 100
+        columns = MAX_GRID_CELLS // rows
+        _validate_grid_shape([rows, columns - 1])
+        _validate_grid_shape([rows, columns])
+        with self.assertRaisesRegex(ValueError, r"100 × 101 \(10100 cells\).*10000"):
+            _validate_grid_shape([rows, columns + 1])
+        _validate_grid_shape([1, MAX_GRID_AXIS])
+        for shape in ([1, MAX_GRID_AXIS + 1], [MAX_GRID_AXIS + 1, 1]):
+            with self.subTest(shape=shape), self.assertRaisesRegex(ValueError, "cells per axis"):
+                _validate_grid_shape(shape)
+        for shape in ([False, 2], [1, True], [1, 0], [-1, 4], [1.5, 4], [1]):
+            with self.subTest(shape=shape), self.assertRaisesRegex(ValueError, "positive integer"):
+                _validate_grid_shape(shape)
+
+    def test_oversized_standalone_grid_is_rejected_before_summary_work(self):
+        log = load_fixture()
+        log["spatial"]["shape"] = [101, 100]
+        with patch("services.simulation_export.validate_log") as validate_log:
+            with self.assertRaisesRegex(ValueError, "maximum cell count"):
+                summarize(log)
+            validate_log.assert_not_called()
+
+    def test_wide_shared_grid_is_rejected_by_adapter_and_accepts_explicit_coarser_resolution(self):
+        fixture = FIXTURE.with_name("simulation_horizon_scenario.json")
+        scenario = json.loads(fixture.read_text(encoding="utf-8"))
+        scenario["reports"][0]["location"] = {"latitude": -35, "longitude": -60}
+        scenario["reports"][1]["location"] = {"latitude": 45, "longitude": 105}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = write_shared_run(root / "wide", scenario)
+            with self.assertRaisesRegex(ValueError, "maximum cell count"):
+                shared_run_to_log(manifest)
+            output = root / "coarse"
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main([str(manifest), str(output), "--bin-degrees", "5"]), 0)
+            summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["configuration"]["bin_degrees"], 5)
+            self.assertEqual(summary["configuration"]["spatial_origin"], [-35, -60])
+            self.assertEqual(summary["configuration"]["spatial_shape"], [17, 34])
+            self.assertEqual(sum(cell["incident_count"] for cell in summary["hotspots"]), 2)
+            self.assertEqual(summary["incidents"]["reported"], 2)
+
+    def test_shared_grid_is_rederived_for_a_single_run_resolution_override(self):
+        fixture = FIXTURE.with_name("simulation_horizon_scenario.json")
+        scenario = json.loads(fixture.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = write_shared_run(root / "shared", scenario)
+            log = shared_run_to_log(manifest)
+            expected = summarize(shared_run_to_log(manifest, bin_degrees=.02))
+            summary = export_run(log, root / "report", bin_degrees=.02)
+            self.assertEqual(summary, expected)
+            metadata = json.loads((root / "report" / "metadata.json").read_text(encoding="utf-8"))
+            self.assertEqual(metadata["spatial"]["origin"], expected["configuration"]["spatial_origin"])
+            self.assertEqual(metadata["spatial"]["shape"], expected["configuration"]["spatial_shape"])
+            self.assertEqual(sum(cell["incident_count"] for cell in summary["hotspots"]), 2)
+            log["spatial"]["origin"] = [float("inf"), 0]
+            with self.assertRaisesRegex(ValueError, "spatial origin"):
+                summarize(log, bin_degrees=.02)
+
+    def test_unsuitable_resolution_and_nonfinite_bounds_raise_value_error(self):
+        manifest = FIXTURE.parents[2].parent / "simulation" / "scenarios" / "example" / "manifest.json"
+        log = load_fixture()
+        for value in (0, -1, float("nan"), float("inf"), True, 5e-324, 10**400):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "bin_degrees"):
+                    summarize(log, bin_degrees=value)
+                with self.assertRaisesRegex(ValueError, "bin_degrees"):
+                    summarize({**log, "analysis": {"bin_degrees": value}})
+                with self.assertRaisesRegex(ValueError, "bin_degrees"):
+                    shared_run_to_log(manifest, bin_degrees=value)
+        with self.assertRaisesRegex(ValueError, "non-finite bounds"):
+            summarize(log, bin_degrees=1e308)
+        for invalid_origin in (float("nan"), float("inf"), 10**400):
+            with self.subTest(origin=invalid_origin), self.assertRaisesRegex(ValueError, "spatial origin"):
+                summarize({**log, "spatial": {"origin": [invalid_origin, 0]}})
+
+    def test_oversized_grid_cli_fails_without_creating_output(self):
+        log = load_fixture()
+        log["spatial"]["shape"] = [101, 100]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "oversized.json"
+            output = root / "export"
+            source.write_text(json.dumps(log), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(FIXTURE.parents[2] / "export_simulation.py"), str(source), str(output)],
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertTrue(result.stderr.startswith("Export failed:"))
+            self.assertIn("maximum cell count", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertFalse(output.exists())
+
+    def test_paired_grid_validation_precedes_either_summary_and_cli_writes(self):
+        first = load_fixture()
+        second = copy.deepcopy(first)
+        second["metadata"]["policy_id"] = "coordinated"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for oversized_index in (0, 1):
+                with self.subTest(oversized_input=oversized_index):
+                    logs = copy.deepcopy([first, second])
+                    logs[oversized_index]["spatial"]["shape"] = [101, 100]
+                    with patch("services.simulation_export.summarize") as summarize_run:
+                        with self.assertRaisesRegex(ValueError, "maximum cell count"):
+                            compare_runs(*logs)
+                        summarize_run.assert_not_called()
+                    first_file, second_file = root / "first.json", root / "second.json"
+                    first_file.write_text(json.dumps(logs[0]), encoding="utf-8")
+                    second_file.write_text(json.dumps(logs[1]), encoding="utf-8")
+                    output = root / "paired"
+                    stderr = io.StringIO()
+                    with contextlib.redirect_stderr(stderr):
+                        status = main([str(first_file), str(output), "--compare", str(second_file)])
+                    self.assertEqual(status, 2)
+                    self.assertIn("Export failed:", stderr.getvalue())
+                    self.assertIn("maximum cell count", stderr.getvalue())
+                    self.assertFalse(output.exists())
+
     def test_lifecycle_spatial_wait_and_queue_metrics(self):
         report = summarize(load_fixture(), bin_degrees=.01, bucket_minutes=60)
         self.assertEqual(report["incidents"], {"reported": 4, "accepted": 3, "assigned":0, "arrived": 2, "resolved": 1, "unresolved": 3,
@@ -356,7 +492,16 @@ class SimulationExportTests(unittest.TestCase):
             self.assertNotIn("inconsistent_availability_events",{d["kind"] for d in summary["diagnostics"]})
             self.assertEqual(sum(row["incident_count"] for row in summary["hotspots"]),3)
             self.assertTrue((output/"incident_trends.csv").exists())
-            self.assertTrue((output/"hotspot_heatmap.svg").exists())
+            with (output / "hotspot_counts.csv").open(encoding="utf-8", newline="") as stream:
+                csv_reader = csv.DictReader(stream)
+                self.assertEqual(
+                    csv_reader.fieldnames, ["row", "column", "south", "west", "north", "east", "incident_count"]
+                )
+                counts = [int(cell["incident_count"]) for cell in csv_reader]
+            self.assertEqual(counts, [cell["incident_count"] for cell in summary["hotspots"]])
+            self.assertEqual(counts, [3])
+            svg = ElementTree.parse(output / "hotspot_heatmap.svg").getroot()
+            self.assertEqual(svg.tag, "{http://www.w3.org/2000/svg}svg")
             second_dir=Path(temp)/"second-run"; second_dir.mkdir()
             scenario_copy=json.loads((manifest.parent/"scenario.json").read_text(encoding="utf-8"))
             (second_dir/"scenario.json").write_text(json.dumps(scenario_copy),encoding="utf-8")
@@ -417,6 +562,8 @@ class SimulationExportTests(unittest.TestCase):
             baseline_summary=summarize(without_future)
             self.assertEqual(future_summary["incidents"]["reported"],2)
             self.assertEqual(sum(cell["incident_count"] for cell in future_summary["hotspots"]),2)
+            self.assertEqual(len(future_summary["hotspots"]), 10)
+            self.assertIn(0, [cell["incident_count"] for cell in future_summary["hotspots"]])
             self.assertEqual(future_summary["configuration"]["spatial_origin"],baseline_summary["configuration"]["spatial_origin"])
             self.assertEqual(future_summary["configuration"]["spatial_shape"],baseline_summary["configuration"]["spatial_shape"])
             self.assertEqual(future_summary["hotspots"],baseline_summary["hotspots"])
