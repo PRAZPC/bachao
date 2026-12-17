@@ -117,6 +117,10 @@ function AlertsSheet({
   }, [onClose, selection]);
 
   useEffect(() => {
+    if (!open) setSelection(null);
+  }, [open]);
+
+  useEffect(() => {
     if (Platform.OS !== 'android' || !visible) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       goBack();
@@ -132,10 +136,12 @@ function AlertsSheet({
       <HomeGlass sheet style={styles.sheet}>
         <View style={styles.grip} />
         <View style={styles.header}>
-          <Pressable accessibilityRole="button" accessibilityLabel={selection ? 'Back to Alerts' : 'Back to Home'}
-            onPress={goBack} style={styles.back}>
-            <Feather name="chevron-left" size={21} color={authColors.ink} />
-          </Pressable>
+          {selection && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Back to Alerts"
+              onPress={goBack} style={styles.headerAction}>
+              <Feather name="chevron-left" size={21} color={authColors.ink} />
+            </Pressable>
+          )}
           <View style={styles.copy}>
             <Text style={styles.muted}>{event ? shortReference(event.reference) : sms ? 'Alerts' : 'Home'}</Text>
             <Text accessibilityRole="header" style={styles.title}>
@@ -143,6 +149,12 @@ function AlertsSheet({
             </Text>
           </View>
           {sms && <Badge label={receipt.reference ? 'Delivered' : 'Unconfirmed'} tone={receipt.reference ? 'green' : 'amber'} />}
+          {!selection && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Close Alerts"
+              onPress={onClose} style={styles.headerAction}>
+              <Feather name="x" size={21} color={authColors.ink} />
+            </Pressable>
+          )}
         </View>
         {event ? (
           <View style={styles.list}>
@@ -272,7 +284,7 @@ const styles = StyleSheet.create({
   sheet: { width: '100%', maxWidth: 520, maxHeight: '100%', borderRadius: 32, paddingHorizontal: 14, paddingBottom: 14 },
   grip: { marginTop: 12, marginBottom: 12, width: 36, height: 4, borderRadius: 4, backgroundColor: '#00000026', alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
-  back: { height: 42, width: 42, borderRadius: 21, backgroundColor: '#FFFFFFBF', borderWidth: 1, borderColor: '#11111314',
+  headerAction: { height: 48, width: 48, borderRadius: 24, backgroundColor: '#FFFFFFBF', borderWidth: 1, borderColor: '#11111314',
     alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, minWidth: 0 },
   title: { fontFamily: authFonts.heading, fontSize: 20, color: authColors.ink },

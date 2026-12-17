@@ -160,6 +160,7 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (alertsOpen && !tracking) return false;
       if (destination) { closeDirections(); return true; }
       if (tracking || review) return false;
       if (showsMapOverlay) { showTab('home'); return true; }
@@ -169,7 +170,7 @@ export default function HomeScreen() {
       return true;
     });
     return () => subscription.remove();
-  }, [closeDirections, destination, review, showTab, showsMapOverlay, state.kind, tracking]));
+  }, [alertsOpen, closeDirections, destination, review, showTab, showsMapOverlay, state.kind, tracking]));
 
   const offline = manualOffline || !canReachInternet;
   const top = Math.max(58, insets.top + 12);
@@ -215,7 +216,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.screen} onLayout={onLayout}>
       <StatusBar style="dark" />
-      <View style={styles.main} accessibilityElementsHidden={alertsVisible}
+      <View style={styles.main} pointerEvents={alertsVisible ? 'none' : 'auto'} accessibilityElementsHidden={alertsVisible}
         importantForAccessibility={alertsVisible ? 'no-hide-descendants' : 'auto'}>
         <HomeMap state={destination ? directionsMap ?? mapState : mapState} />
         <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
@@ -223,7 +224,7 @@ export default function HomeScreen() {
             reduced={reduced} canAlert={!review && !tracking} onAlerts={() => setAlertsOpen(true)}
             showMapButtons={!editingHome} showRecenter={!!review || state.kind !== 'search'}
             onRecenter={() => { setRecenter(value => value + 1); void load(canReachInternet); }} />
-          {!tracking && !alertsOpen && (review ? (
+          {!tracking && (review ? (
             <SOSReview
               key={review.category.key + ':' + (review.problem?.key ?? '')}
               params={{ homeCategory: review.category.key, homeProblem: review.problem?.key }}
