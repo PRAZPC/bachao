@@ -8,6 +8,7 @@ import { useSmsReceipt } from '../../app/hooks/useSmsReceipt';
 import ApiClient from '../../app/services/api/client';
 import type { ReporterAlert } from '../../app/services/api/sos.service';
 import { getIncidentType } from '../../app/utils/smsEncoder';
+import { SmsDeliverySteps } from '../reporting/SmsDeliverySteps';
 import { AuthReveal } from '../auth/AuthReveal';
 import { HomeGlass } from '../home/HomeGlass';
 import { useCitizenAlerts } from './useCitizenAlerts';
@@ -94,7 +95,8 @@ export function CitizenAlerts(props: Props) {
 function AlertsSheet({
   open, visible, online, bottom, reduced, onClose, onTrack, onGuardian, onOrganization, session,
 }: Props & { session: number }) {
-  const { alerts, active, packet, state, retry } = useCitizenAlerts(visible, online, session);
+  const { alerts, active, activeFresh, handoff, state, retry } = useCitizenAlerts(visible, online, session);
+  const packet = handoff?.packet ?? null;
   const [selection, setSelection] = useState<Selection | null>(null);
   const receipt = useSmsReceipt({ packet: open ? packet : null, online: visible && online, onReceiptChange: ignoreReceipt });
   const saved = alerts !== null || !!active || !!packet;
@@ -105,9 +107,9 @@ function AlertsSheet({
     ? alerts?.find(alert => alert.id === selection.alert.id) ?? selection.alert
     : null;
   const sms = selection?.kind === 'sms';
-  const handoff = packet?.match(/^(?:SMS|SOS)-([MPFGNA])-[A-Z0-9]+-([A-Z0-9]{2,8})(?:-[A-Z0-9]+)?$/i);
-  const smsType = handoff && getIncidentType(handoff[1].toUpperCase()).apiType;
-  const smsReference = receipt.reference || handoff?.[2];
+  const packetParts = packet?.match(/^(?:SMS|SOS)-([MPFGNA])-[A-Z0-9]+-([A-Z0-9]{2,8})(?:-[A-Z0-9]+)?$/i);
+  const smsType = packetParts && getIncidentType(packetParts[1].toUpperCase()).apiType;
+  const smsReference = receipt.reference || packetParts?.[2];
 
   const goBack = useCallback(() => {
     if (selection) setSelection(null);
@@ -122,10 +124,6 @@ function AlertsSheet({
     });
     return () => back.remove();
   }, [goBack, visible]);
-
-  function openRole(callback: () => void) {
-    callback();
-  }
 
   if (!visible) return null;
 
@@ -186,10 +184,10 @@ function AlertsSheet({
           </View>
         ) : sms ? (
           <View style={styles.list}>
-            <View style={styles.receiptSteps}>
-              <Text style={styles.label}>Draft prepared on this phone</Text>
-              <Text style={receipt.reference ? styles.label : styles.muted}>Gateway confirmed delivery</Text>
-            </View>
+            <SmsDeliverySteps
+              stage={receipt.reference ? 'delivered' : handoff?.state === 'reported-sent' ? 'reported-sent' : 'waiting'}
+              reportedByUser={handoff?.state === 'reported-sent'}
+            />
             {!!receipt.reference && <Text selectable style={styles.label}>Report reference: {receipt.reference}</Text>}
             <Text accessibilityLiveRegion="polite" style={styles.muted}>
               {!online ? 'We’ll check when your connection returns.' :
@@ -203,10 +201,10 @@ function AlertsSheet({
           <>
             <ScrollView horizontal style={styles.roles} contentContainerStyle={styles.roleContent} showsHorizontalScrollIndicator={false}>
               <View style={[styles.chip, styles.selectedChip]}><Text style={[styles.label, styles.selectedLabel]}>Citizen</Text></View>
-              {onGuardian && <Pressable accessibilityRole="button" onPress={() => openRole(onGuardian)} style={styles.chip}>
+              {onGuardian && <Pressable accessibilityRole="button" onPress={onGuardian} style={styles.chip}>
                 <Text style={styles.label}>Guardian</Text>
               </Pressable>}
-              {onOrganization && <Pressable accessibilityRole="button" onPress={() => openRole(onOrganization)} style={styles.chip}>
+              {onOrganization && <Pressable accessibilityRole="button" onPress={onOrganization} style={styles.chip}>
                 <Text style={styles.label}>Organization</Text>
               </Pressable>}
             </ScrollView>
@@ -230,8 +228,8 @@ function AlertsSheet({
                 showsVerticalScrollIndicator={false}>
                 {showActive && <AlertRow title="Resume tracking"
                   subtitle={`${category(active.type)?.title ?? active.type} · ${shortReference(active.reference)} · ${active.status === 'active' ? 'Waiting for a responder' : 'Response in progress'}`}
-                  badge={online && state === 'ready' ? 'Live' : 'Saved'} tone={online && state === 'ready' ? 'green' : undefined}
-                  type={active.type} disabled={!online || state !== 'ready'} onPress={() => onTrack(active)} />}
+                  badge={online && activeFresh ? 'Live' : 'Saved'} tone={online && activeFresh ? 'green' : undefined}
+                  type={active.type} disabled={!online || !activeFresh} onPress={() => onTrack(active)} />}
                 {packet && <AlertRow title="Check SMS report"
                   subtitle={[smsReference && shortReference(smsReference), receipt.reference ? 'Received by Bachao' : 'Delivery unconfirmed'].filter(Boolean).join(' · ')}
                   badge={receipt.reference ? 'Delivered' : 'Unconfirmed'} tone={receipt.reference ? 'green' : 'amber'}
@@ -308,7 +306,6 @@ const styles = StyleSheet.create({
   segmentDone: { backgroundColor: authColors.red },
   step: { fontFamily: authFonts.semibold, fontSize: 11, color: authColors.muted },
   summary: { alignItems: 'flex-start' },
-  receiptSteps: { gap: 11, padding: 12, backgroundColor: '#FFFFFFBF', borderRadius: 18 },
   button: { minHeight: 54, borderRadius: 27, backgroundColor: authColors.red, alignItems: 'center', justifyContent: 'center' },
   buttonLabel: { fontFamily: authFonts.semibold, color: '#FFFFFF', fontSize: 15 },
 });
