@@ -200,3 +200,20 @@ test('shows a service destination without a location fix and draws only the retu
     [85.31, 27.714], [85.311, 27.715], [85.3123, 27.7154],
   ]);
 });
+
+test('leaving Directions clears its pin and route and returning reframes the same destination', () => {
+  const harness = mapHarness();
+  harness.load();
+  const home = { ...state, tracking: null };
+  const directions = { ...home, directions: { destination: guardian, route } };
+  harness.update(directions);
+  const endPin = harness.markers[2];
+  expect(endPin.setLngLat).toHaveBeenCalledWith([guardian.lng, guardian.lat]);
+  harness.drag();
+  harness.update(home);
+  expect(endPin.remove).toHaveBeenCalledTimes(1);
+  expect(harness.data().features).toEqual([]);
+  expect(harness.map.easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [report.lng, report.lat] }));
+  harness.update(directions);
+  expect(harness.map.fitBounds).toHaveBeenCalledTimes(2);
+});
