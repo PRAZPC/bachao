@@ -44,3 +44,15 @@ test('the map payload preserves the stale marker flag and the last confirmed pos
   expect(update).toContain('"stale":true');
   expect(update).toContain('"lat":27.71');
 });
+
+test('a successful poll can carry a last-known responder position rather than a live marker', () => {
+  const { isResponderPositionStale, reporterPins } = require('../../app/services/reporterLive');
+  const guardian = { stage: 'accepted', latitude: 27.71, longitude: 85.31, position_age_s: 119 };
+  expect(isResponderPositionStale({ ...status, guardian })).toBe(false);
+  const oldPosition = { ...status, guardian: { ...guardian, position_age_s: 120 } };
+  expect(isResponderPositionStale(oldPosition)).toBe(true);
+  expect(reporterPins(oldPosition, null)).toHaveLength(1);
+  const withheld = { ...status, guardian: { ...guardian, latitude: null, longitude: null, position_age_s: null } };
+  expect(isResponderPositionStale(withheld)).toBe(false);
+  expect(reporterPins(withheld, null)).toHaveLength(0);
+});

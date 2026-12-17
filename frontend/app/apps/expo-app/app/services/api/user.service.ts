@@ -45,7 +45,7 @@ export class UserService {
     const response = await ApiClient.post<{
       is_new_user: boolean;
       session_id?: string;
-      session_expires_at?: string;
+    session_expires_at?: string;
       access_token?: string;
       message: string;
     }>(API_ENDPOINTS.USERS.VERIFY_PHONE, {

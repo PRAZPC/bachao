@@ -146,14 +146,17 @@ export default function HomeScreen() {
   const [guardian, setGuardian] = useState(false);
   const [organization, setOrganization] = useState(false);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
+    if (!canReachInternet) return;
     let live = true;
-    void GuardiansService.getMyProfile().then(profile => { if (live) setGuardian(profile.is_approved === true); }).catch(() => {});
+    void GuardiansService.getMyProfile().then(profile => {
+      if (live) setGuardian(profile.is_approved === true);
+    }).catch(() => { if (live) setGuardian(false); });
     void OrganizationsService.getAbilities().then(result => {
-      if (live) setOrganization(!!result.can_receive_alerts);
-    }).catch(() => {});
+      if (live) setOrganization(result.can_receive_alerts === true);
+    }).catch(() => { if (live) setOrganization(false); });
     return () => { live = false; };
-  }, []);
+  }, [canReachInternet]));
 
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
