@@ -63,7 +63,7 @@ export function MedicalIdSheet({ details, offline, reduced, onSave, onClose }: {
         <ScrollView keyboardShouldPersistTaps="handled" style={styles.sheet} contentContainerStyle={styles.content}>
           <View style={styles.grip} />
           <View style={styles.header}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} hitSlop={6} style={styles.back}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} style={styles.back}>
               <HomeIcon name="back" />
             </Pressable>
             <Text accessibilityRole="header" style={styles.title}>Medical ID</Text>
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   content: { padding: 22, gap: 10 },
   grip: { width: 36, height: 4, borderRadius: 4, backgroundColor: '#00000026', alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  back: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
+  back: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 22 },
   caption: { fontFamily: authFonts.semibold, color: authColors.muted, fontSize: 12 },
   label: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 14 },

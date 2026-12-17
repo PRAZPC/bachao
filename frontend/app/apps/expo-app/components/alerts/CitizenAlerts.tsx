@@ -211,11 +211,11 @@ function AlertsSheet({
             {(!online || reconnecting || state === 'failed') && <View style={[styles.notice, online && state === 'failed' && styles.error]}>
               {reconnecting ? <ActivityIndicator size="small" color="#6B4700" /> :
                 <Feather name={online ? 'alert-triangle' : 'wifi-off'} size={18} color="#6B4700" />}
-              <Text accessibilityLiveRegion="polite" style={[styles.copy, styles.noticeText]}>
+              <Text accessibilityLiveRegion="polite" style={[styles.copy, styles.noticeText, styles.noticeCopy]}>
                 {!online ? saved ? 'You’re offline. Showing saved alerts.' : 'You’re offline. Reconnect to see your alerts.' :
                   reconnecting ? 'Reconnecting…' : 'Couldn’t refresh.'}
               </Text>
-              {online && state === 'failed' && <Pressable accessibilityRole="button" onPress={retry} hitSlop={8}>
+              {online && state === 'failed' && <Pressable accessibilityRole="button" onPress={retry} style={styles.retryAction}>
                 <Text style={[styles.noticeText, styles.retry]}>Retry</Text>
               </Pressable>}
             </View>}
@@ -296,8 +296,10 @@ const styles = StyleSheet.create({
   skeleton: { height: 62, borderRadius: 20, backgroundColor: '#FFFFFFB3' },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 16,
     backgroundColor: '#FDF1D8', marginBottom: 10 },
+  noticeCopy: { flex: 1 },
   noticeText: { fontFamily: authFonts.semibold, fontSize: 12.5, color: '#6B4700' },
   error: { backgroundColor: '#FBE1DA' },
+  retryAction: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   retry: { textDecorationLine: 'underline' },
   dim: { opacity: 0.5 },
   stages: { flexDirection: 'row', gap: 6 },
