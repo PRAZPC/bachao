@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "metadata": {
+    "run_id": "fixture-local-v1",
+    "scenario_id": "four-incidents-kathmandu-grid",
+    "scenario_name": "Four incidents on a local Kathmandu grid",
+    "seed": 144,
+    "policy_id": "local-dispatch",
+    "policy_name": "Local dispatch",
+    "simulation_start": "2026-01-01T00:00:00Z",
+    "simulation_horizon": "2026-01-01T04:00:00Z",
+    "time_unit": "seconds",
+    "time_basis": "simulation"
+  },
+  "scenario_content": {
+    "schema_version": 1,
+    "scenario_id": "four-incidents-kathmandu-grid",
+    "seed": 144,
+    "time_unit": "seconds",
+    "horizon_s": 14400,
+    "timing": {"speed_m_per_s": 40, "service_seconds": 2},
+    "citizens": [{"id":"citizen-1"},{"id":"citizen-2"},{"id":"citizen-3"},{"id":"citizen-4"}],
+    "organizations": [],
+    "guardians": [
+      {"id":"g1","location":{"latitude":27.7,"longitude":85.3},"categories":["Medical"],"available":true},
+      {"id":"g2","location":{"latitude":27.7,"longitude":85.3},"categories":["Medical"],"available":true}
+    ],
+    "reports": [
+      {"id":"i1","time_s":0,"reporter_id":"citizen-1","location":{"latitude":27.701,"longitude":85.301},"category":"Medical","zone":"north"},
+      {"id":"i2","time_s":1200,"reporter_id":"citizen-2","location":{"latitude":27.702,"longitude":85.302},"category":"Medical","zone":"north"},
+      {"id":"i3","time_s":4500,"reporter_id":"citizen-3","location":{"latitude":27.711,"longitude":85.311},"category":"Medical","zone":"south"},
+      {"id":"i4","time_s":9000,"reporter_id":"citizen-4","location":{"latitude":27.711,"longitude":85.311},"category":"Medical","zone":"south"}
+    ],
+    "availability_changes": []
+  },
+  "analysis": {"bin_degrees": 0.01, "bucket_minutes": 60},
+  "spatial": {"origin": [27.7, 85.3], "shape": [3, 3]},
+  "responders": {"capacity_unit": "individual_guardians", "one_guardian_per_incident": true, "ids": ["g1", "g2"]},
+  "events": [
+    {"type":"reported","incident_id":"i1","at":"2026-01-01T00:00:00Z","priority":"high","zone":"north","latitude":27.701,"longitude":85.301},
+    {"type":"available","guardian_id":"g1","at":"2026-01-01T00:00:00Z"},
+    {"type":"available","guardian_id":"g2","at":"2026-01-01T00:00:00Z"},
+    {"type":"accepted","incident_id":"i1","at":"2026-01-01T00:10:00Z","guardian_id":"g1"},
+    {"type":"unavailable","guardian_id":"g1","at":"2026-01-01T00:10:00Z"},
+    {"type":"arrived","incident_id":"i1","at":"2026-01-01T00:30:00Z","guardian_id":"g1"},
+    {"type":"resolved","incident_id":"i1","at":"2026-01-01T01:00:00Z","guardian_id":"g1"},
+    {"type":"available","guardian_id":"g1","at":"2026-01-01T01:00:00Z"},
+    {"type":"reported","incident_id":"i2","at":"2026-01-01T00:20:00Z","priority":"medium","zone":"north","latitude":27.702,"longitude":85.302},
+    {"type":"accepted","incident_id":"i2","at":"2026-01-01T00:50:00Z","guardian_id":"g2"},
+    {"type":"unavailable","guardian_id":"g2","at":"2026-01-01T00:50:00Z"},
+    {"type":"reported","incident_id":"i3","at":"2026-01-01T01:15:00Z","priority":"low","zone":"south","latitude":27.711,"longitude":85.311},
+    {"type":"accepted","incident_id":"i3","at":"2026-01-01T01:45:00Z","guardian_id":"g1"},
+    {"type":"unavailable","guardian_id":"g1","at":"2026-01-01T01:45:00Z"},
+    {"type":"arrived","incident_id":"i3","at":"2026-01-01T02:00:00Z","guardian_id":"g1"},
+    {"type":"reported","incident_id":"i4","at":"2026-01-01T02:30:00Z","priority":"high","zone":"south","latitude":27.711,"longitude":85.311}
+  ]
+}

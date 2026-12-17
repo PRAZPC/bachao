@@ -24,10 +24,20 @@ jobs:
           python-version: '3.14'
 
       - name: Check backend syntax
-        run: python -m compileall -q backend
+        run: python -m compileall -q backend simulation
 
       - name: Run tooling tests
         run: python -m unittest discover -s scripts/tests -v
+
+      - name: Run simulation export tests
+        env:
+          PYTHONPATH: backend:packages
+        run: python -m unittest discover -s backend/tests -p 'test_simulation_export.py' -v
+
+      - name: Run shared simulation contract tests
+        env:
+          PYTHONPATH: packages
+        run: python -m unittest discover -s simulation/tests -v
 
   app:
     name: Expo checks
