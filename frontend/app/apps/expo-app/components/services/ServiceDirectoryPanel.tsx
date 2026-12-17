@@ -169,13 +169,13 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
           {!demo && <Text accessibilityRole="link" onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {})}
             style={styles.attribution}>© OpenStreetMap contributors</Text>}
         </Panel>
-        <Panel title="First aid" detail="Works offline" reduced={reduceEntrance} order={4}>
+        <Panel title="First aid" detail={demo ? 'Works offline' : 'Guides unavailable'} reduced={reduceEntrance} order={4}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail}
             contentContainerStyle={styles.aidRail} decelerationRate="fast" snapToInterval={150} disableIntervalMomentum>
             {firstAid.map(item => <View key={item.title} style={styles.aidCard}>
               <Image source={item.image} resizeMode="cover" fadeDuration={0} style={styles.aidPhoto} />
               <Text style={styles.aidTitle}>{item.title}</Text>
-              <Text style={styles.aidTime}>{item.time}</Text>
+              {demo && <Text style={styles.aidTime}>{item.time}</Text>}
             </View>)}
           </ScrollView>
         </Panel>
@@ -183,7 +183,7 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
           <HomeGlass panel style={[styles.panel, styles.sharePanel]}>
             <View style={styles.rowCopy}>
               <Text style={styles.rowTitle}>Share live location</Text>
-              <Text style={styles.muted}>{demo ? 'With my 3 emergency contacts' : 'With my emergency contacts'}</Text>
+              <Text style={styles.muted}>{demo ? 'With my 3 emergency contacts' : 'Sharing is unavailable'}</Text>
             </View>
             <View accessibilityRole="button" accessibilityState={{ disabled: true }} style={[styles.shareButton, demo && styles.demoSharing]}>
               <Text style={[styles.actionLabel, demo && styles.filterLabelActive]}>{demo ? 'Sharing' : 'Share'}</Text>
