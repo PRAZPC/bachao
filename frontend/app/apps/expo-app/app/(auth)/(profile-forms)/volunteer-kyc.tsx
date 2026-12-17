@@ -329,10 +329,10 @@ const VolunteerKYCScreen = () => {
 
       <View style={styles.sectionHeader}>
         <Folder size={18} color={colors.text2} strokeWidth={1.75} />
-        <Text accessibilityRole="header" style={styles.sectionTitle}>Required Documents</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Documents</Text>
       </View>
       <Text style={styles.sectionNote}>
-        Upload clear images of your official documents. All documents will be verified.
+        Add a profile photo. You can also upload credentials that apply to your work.
       </Text>
       <View style={styles.docList}>
         <DocRow
