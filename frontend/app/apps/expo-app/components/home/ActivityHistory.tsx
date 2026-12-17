@@ -42,7 +42,7 @@ export function ActivityHistory({ reports, filter, offline, failed, retry }: {
             {offline ? reports ? 'You’re offline. Showing saved history.' : 'You’re offline. Reconnect to see your history.' :
               'Couldn’t load history.'}
           </Text>
-          {!offline && <Pressable accessibilityRole="button" onPress={retry} hitSlop={8}>
+          {!offline && <Pressable accessibilityRole="button" onPress={retry} style={styles.retryAction}>
             <Text style={styles.retry}>Retry</Text>
           </Pressable>}
         </View>
@@ -114,6 +114,7 @@ const styles = StyleSheet.create({
   noticeCopy: { flex: 1, color: '#6B4700', fontFamily: authFonts.semibold, fontSize: 12.5 },
   error: { backgroundColor: '#FBE1DA' },
   errorText: { color: '#8A2412' },
+  retryAction: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   retry: { color: '#8A2412', fontFamily: authFonts.bold, textDecorationLine: 'underline' },
   skeleton: { height: 62, borderRadius: 20, backgroundColor: '#FFFFFFB3' },
 });

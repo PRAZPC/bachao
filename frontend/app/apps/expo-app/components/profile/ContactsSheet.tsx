@@ -4,6 +4,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Pencil, Trash2 } from 'lucide-react-native';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import ApiClient from '../../app/services/api/client';
@@ -125,14 +126,19 @@ export function ContactsSheet({ session, offline, reduced, onClose }: {
                     <Text style={styles.label}>{contact.name || 'Emergency contact'}</Text>
                     <Text style={styles.caption}>{contact.phone_number}</Text>
                   </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${contact.name || 'contact'}`}
-                    disabled={offline} onPress={() => edit(contact)} hitSlop={5}>
-                    <Text style={styles.link}>Edit</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${contact.name || 'contact'}`}
-                    disabled={offline} onPress={() => setEditor({ kind: 'remove', contact })} hitSlop={5}>
-                    <Text style={styles.link}>Remove</Text>
-                  </Pressable>
+                  <View style={styles.rowActions}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${contact.name || 'contact'}`}
+                      accessibilityState={{ disabled: offline }} disabled={offline} onPress={() => edit(contact)}
+                      android_ripple={{ color: authColors.line }} style={[styles.iconButton, offline && styles.iconDisabled]}>
+                      <Pencil size={18} color={authColors.ink} strokeWidth={1.8} />
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${contact.name || 'contact'}`}
+                      accessibilityState={{ disabled: offline }} disabled={offline}
+                      onPress={() => setEditor({ kind: 'remove', contact })}
+                      android_ripple={{ color: authColors.line }} style={[styles.iconButton, offline && styles.iconDisabled]}>
+                      <Trash2 size={18} color={authColors.error} strokeWidth={1.8} />
+                    </Pressable>
+                  </View>
                 </View>
               ))}
               {!offline && !!list.data && <Pressable accessibilityRole="button" onPress={() => edit()} style={styles.primary}>
@@ -152,14 +158,17 @@ const styles = StyleSheet.create({
   content: { padding: 22, gap: 10 },
   grip: { width: 36, height: 4, borderRadius: 4, backgroundColor: '#00000026', alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  back: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
+  back: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, fontFamily: authFonts.heading, color: authColors.ink, fontSize: 22 },
   label: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 14 },
   caption: { fontFamily: authFonts.body, color: authColors.muted, fontSize: 13 },
   notice: { borderRadius: 15, padding: 11, backgroundColor: '#FDF1D8', color: '#6B4700', fontFamily: authFonts.semibold, fontSize: 13 },
   row: { borderWidth: 1, borderColor: authColors.line, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
   info: { flex: 1, minWidth: 0 },
-  link: { fontFamily: authFonts.semibold, color: '#A8301A', fontSize: 13 },
+  rowActions: { flexDirection: 'row', gap: 20 },
+  iconButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: authColors.soft, overflow: 'hidden',
+    alignItems: 'center', justifyContent: 'center' },
+  iconDisabled: { opacity: 0.45 },
   field: { paddingHorizontal: 14, minHeight: 44, borderWidth: 1, borderColor: authColors.line, borderRadius: 14, color: authColors.ink },
   primary: { minHeight: 56, borderRadius: 28, backgroundColor: authColors.ink, alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: '#FFFFFF', fontFamily: authFonts.bold, fontSize: 14 },

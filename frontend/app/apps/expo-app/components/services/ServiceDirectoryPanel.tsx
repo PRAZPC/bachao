@@ -129,9 +129,9 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
                       {!!place.phone && <View style={styles.callIcon}><HomeIcon name="call" /></View>}
                     </ServiceButton>
                     {'latitude' in place && <ServiceButton accessibilityRole="button"
-                      accessibilityLabel={'Directions to ' + place.name} hitSlop={3}
+                      accessibilityLabel={'Directions to ' + place.name}
                       onPress={() => openDirections(place)} style={styles.callIcon}>
-                      <HomeIcon name="directions" size={16} />
+                      <HomeIcon name="directions" size={18} />
                     </ServiceButton>}
                   </View>
                 ))}
@@ -283,15 +283,15 @@ const styles = StyleSheet.create({
   featureCopy: { paddingTop: 12, paddingHorizontal: 2, paddingBottom: 4 },
   featureTitle: { color: authColors.ink, fontFamily: authFonts.heading, fontSize: 19, lineHeight: 23, letterSpacing: -.38, marginTop: 6 },
   featureDetail: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 12, lineHeight: 18, marginTop: 2, marginBottom: 12 },
-  featureActions: { flexDirection: 'row', gap: 8 },
-  featureAction: { flex: 1, minHeight: 42, borderRadius: 21, paddingHorizontal: 8,
+  featureActions: { flexDirection: 'row', gap: 12 },
+  featureAction: { flex: 1, minHeight: 48, borderRadius: 24, paddingHorizontal: 8,
     alignItems: 'center', justifyContent: 'center' },
   featureCall: { backgroundColor: authColors.red },
   featureDirections: { backgroundColor: authColors.soft },
   listing: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   actionLabel: { fontFamily: authFonts.bold, fontSize: 14, textAlign: 'center', color: authColors.ink },
   primaryLabel: { color: '#fff' },
-  callIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: authColors.soft, alignItems: 'center', justifyContent: 'center' },
+  callIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: authColors.soft, alignItems: 'center', justifyContent: 'center' },
   attribution: { fontFamily: authFonts.body, fontSize: 10, color: authColors.muted, marginTop: 8 },
   aidRail: { paddingHorizontal: 14, paddingBottom: 2, gap: 10 },
   aidCard: { width: 140, borderWidth: 1, borderColor: authColors.line, borderRadius: 22,
