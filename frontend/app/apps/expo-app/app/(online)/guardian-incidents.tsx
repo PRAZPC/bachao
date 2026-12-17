@@ -4,18 +4,19 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
+  Pressable,
   ScrollView,
   ActivityIndicator,
   AppState,
-  StatusBar,
   Linking,
   TextInput,
   Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AppBar, Button, Card, StatusChip } from '../../components/ui';
-import { colors, spacing, typography } from '../config/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { HomeIcon } from '../../components/home/HomeIcon';
+import { RoleStatusAction, RoleStatusCard, RoleStatusLabel, roleStatusText } from '../../components/profile/RoleStatusSheet';
 import { GuardiansService } from '../services/api/guardians.service';
 import type { ActiveIncident, GuardianProfile } from '../services/api/types';
 import { LocationService } from '../services/locationService';
@@ -348,19 +349,24 @@ export default function GuardianIncidentsScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <AppBar title="Guardian alerts" onBack={goBack} />
+      <StatusBar style="dark" />
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} style={styles.back}>
+          <HomeIcon name="back" size={21} />
+        </Pressable>
+        <Text accessibilityRole="header" style={styles.heading}>Guardian alerts</Text>
+      </View>
 
-      {gate === 'loading' && <ActivityIndicator size="large" color={colors.text} style={styles.loader} />}
+      {gate === 'loading' && <ActivityIndicator size="large" color={authColors.ink} style={styles.loader} />}
       {gate === 'not_guardian' && (
-        <Text style={[styles.body, styles.loader]}>
+        <Text style={[roleStatusText.body, styles.loader]}>
           This account has no guardian profile, so there are no alerts to answer.
         </Text>
       )}
       {gate === 'error' && (
         <View style={styles.content}>
-          <Text accessibilityRole="alert" style={styles.body}>Could not load your guardian profile.</Text>
-          <Button label="Try again" onPress={loadProfile} fullWidth />
+          <Text accessibilityRole="alert" style={roleStatusText.body}>Could not load your guardian profile.</Text>
+          <RoleStatusAction label="Try again" onPress={loadProfile} />
         </View>
       )}
 
@@ -371,67 +377,66 @@ export default function GuardianIncidentsScreen() {
             keyboardShouldPersistTaps="handled"
           >
             {notice && (
-              <Card>
-                <View style={styles.stack}>
-                  <StatusChip
+              <RoleStatusCard>
+                <View style={roleStatusText.stack}>
+                  <RoleStatusLabel
                     label={notice.kind === 'error' ? 'Action needed' : 'Update'}
                     tone={notice.kind === 'error' ? 'danger' : 'ok'}
                   />
-                  <Text accessibilityRole="alert" style={styles.body}>{notice.text}</Text>
+                  <Text accessibilityRole="alert" style={roleStatusText.body}>{notice.text}</Text>
                 </View>
-              </Card>
+              </RoleStatusCard>
             )}
 
             {myAlert ? (
-              <Card>
-                <View style={styles.stack}>
-                  <StatusChip label={myAlert.stage === 'ACCEPTED' ? 'On the way' : 'Arrived'} tone="info" />
-                  <Text accessibilityRole="header" style={styles.title}>{myAlert.type}</Text>
-                  <Button label="View response" variant="secondary" onPress={() => setShowResponse(true)} fullWidth />
+              <RoleStatusCard>
+                <View style={roleStatusText.stack}>
+                  <RoleStatusLabel label={myAlert.stage === 'ACCEPTED' ? 'On the way' : 'Arrived'} tone="info" />
+                  <Text accessibilityRole="header" style={roleStatusText.title}>{myAlert.type}</Text>
+                  <RoleStatusAction label="View response" variant="secondary" onPress={() => setShowResponse(true)} />
                 </View>
-              </Card>
+              </RoleStatusCard>
             ) : (
-              <Card>
-                <View style={styles.stack}>
-                  <StatusChip
+              <RoleStatusCard>
+                <View style={roleStatusText.stack}>
+                  <RoleStatusLabel
                     label={!approved ? 'Awaiting approval' : profile.is_available ? 'Available' : 'Unavailable'}
                     tone={!approved ? 'warn' : profile.is_available ? 'ok' : 'neutral'}
                   />
-                  <Text accessibilityRole="header" style={styles.title}>{profile.certificate_type}</Text>
-                  <Text style={styles.body}>
+                  <Text accessibilityRole="header" style={roleStatusText.title}>{profile.certificate_type}</Text>
+                  <Text style={roleStatusText.body}>
                     {profile.total_responses} taken · {profile.successful_responses} completed
                   </Text>
                   {approved ? (
                     <>
-                      <Button
+                      <RoleStatusAction
                         label={profile.is_available ? 'Go unavailable' : 'Go available'}
-                        variant={profile.is_available ? 'secondary' : 'primary'}
+                        variant={profile.is_available ? 'secondary' : undefined}
                         disabled={busy}
                         onPress={() => changeAvailability(!profile.is_available)}
-                        fullWidth
                       />
-                      <Button label="Share my location" variant="ghost" disabled={busy} onPress={onShareLocation} fullWidth />
+                      <RoleStatusAction label="Share my location" variant="ghost" disabled={busy} onPress={onShareLocation} />
                     </>
                   ) : (
-                    <Text style={styles.body}>You can respond once an admin approves your guardian application.</Text>
+                    <Text style={roleStatusText.body}>You can respond once an admin approves your guardian application.</Text>
                   )}
                 </View>
-              </Card>
+              </RoleStatusCard>
             )}
 
             {approved && !myAlert && (
               <>
-                <Text accessibilityRole="header" style={styles.title}>Open alerts</Text>
-                <Text style={styles.body}>
+                <Text accessibilityRole="header" style={roleStatusText.title}>Open alerts</Text>
+                <Text style={roleStatusText.body}>
                   {live === 'live' ? 'Live updates on' : 'Checking for alerts every 10 seconds'}
                 </Text>
                 {listFailed && (
-                  <Text accessibilityRole="alert" style={styles.body}>
+                  <Text accessibilityRole="alert" style={roleStatusText.body}>
                     Couldn’t refresh alerts. Showing the last available list.
                   </Text>
                 )}
                 {!listFailed && visible.length === 0 && (
-                  <Text style={styles.body}>No open alerts right now.</Text>
+                  <Text style={roleStatusText.body}>No open alerts right now.</Text>
                 )}
                 {visible.map((incident) => {
                   const ago = minutesAgo(incident.created_at, now);
@@ -444,13 +449,13 @@ export default function GuardianIncidentsScreen() {
                   ].filter(Boolean).join(' · ');
 
                   return (
-                    <Card key={incident.id}>
-                      <View style={styles.stack}>
-                        <Text style={styles.title}>{incident.type}</Text>
-                        {!!details && <Text style={styles.body}>{details}</Text>}
-                        <Button label="Review alert" variant="secondary" disabled={busy} onPress={() => reviewAlert(incident.id)} fullWidth />
+                    <RoleStatusCard key={incident.id}>
+                      <View style={roleStatusText.stack}>
+                        <Text style={roleStatusText.title}>{incident.type}</Text>
+                        {!!details && <Text style={roleStatusText.body}>{details}</Text>}
+                        <RoleStatusAction label="Review alert" variant="secondary" disabled={busy} onPress={() => reviewAlert(incident.id)} />
                       </View>
-                    </Card>
+                    </RoleStatusCard>
                   );
                 })}
               </>
@@ -514,12 +519,14 @@ export default function GuardianIncidentsScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  loader: { margin: spacing.lg },
-  content: { padding: spacing.lg, gap: spacing.md },
-  stack: { gap: spacing.sm },
-  title: { ...typography.title, color: colors.text },
-  body: { ...typography.body, color: colors.text2 },
+  screen: { flex: 1, backgroundColor: authColors.paper },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%', maxWidth: 560,
+    alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 8 },
+  back: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: authColors.line,
+    backgroundColor: authColors.white, alignItems: 'center', justifyContent: 'center' },
+  heading: { flex: 1, fontFamily: authFonts.heading, fontSize: 24, color: authColors.ink },
+  loader: { margin: 20 },
+  content: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: 20, gap: 16 },
   responseAbout: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFFBF',
     padding: 12, borderWidth: 1, borderColor: authColors.line, borderRadius: 20 },
   responseCopy: { flex: 1 },

@@ -13,9 +13,10 @@ import {
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { Button, Card, Row } from '../../components/ui';
+import { AccountRoleCard } from '../../components/profile/AccountRoleCard';
+import { RoleStatusAction } from '../../components/profile/RoleStatusSheet';
 import { authColors, authFonts } from '../config/authTheme';
-import { colors, radius, spacing, typography } from '../config/theme';
+import { radius, spacing } from '../config/theme';
 import Session from '../services/session';
 import { RoleApplicationDraft } from '../services/roleApplicationDraft';
 import { UserService } from '../services/api/user.service';
@@ -145,6 +146,9 @@ export default function AccountProfile() {
   const volunteer = volunteerQuery.data?.volunteer;
   const rolesFailed = guardianQuery.isError || organizationQuery.isError || volunteerQuery.isError;
   const rolesLoading = guardianQuery.isFetching || organizationQuery.isFetching || volunteerQuery.isFetching;
+  const guardianDraft = RoleApplicationDraft.has('guardian');
+  const volunteerDraft = RoleApplicationDraft.has('volunteer-kyc');
+  const organizationDraft = RoleApplicationDraft.has('organization');
 
   useFocusEffect(useCallback(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -244,77 +248,44 @@ export default function AccountProfile() {
         ) : !canReachInternet ? (
           <Text style={styles.accountNotice}>Reconnect to check your applications.</Text>
         ) : (
-              <View style={styles.stack}>
-                  <Card flush>
-                    <Row
-                      title="Guardian"
-                      subtitle="Respond to emergency alerts in your community."
-                      divider
-                    />
-                    {guardian ? (
-                      <Row
-                        title={guardian.is_approved ? 'Open Guardian alerts' : 'Guardian application status'}
-                        subtitle={guardianStatusLabel(guardian)}
-                        onPress={guardian.is_approved
-                          ? () => router.push('/(online)/guardian-incidents')
-                          : undefined}
-                      />
-                    ) : guardianQuery.isSuccess && !guardianQuery.isFetching ? (
-                      <Row title={RoleApplicationDraft.has('guardian') ? 'Continue guardian application' : 'Apply to be a guardian'}
-                        subtitle={RoleApplicationDraft.has('guardian') ? 'Draft saved' : undefined}
-                        onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/guardian', params: { from: 'profile' } })} />
-                    ) : null}
-                  </Card>
-                  <Card flush>
-                    <Row
-                      title="Volunteer"
-                      subtitle="Provide medical or logistics support."
-                      divider
-                    />
-                    {volunteer ? (
-                      <Row title="View volunteer application"
-                        subtitle={volunteer.stage.replace(/_/g, ' ')}
-                        onPress={() => router.push('/(online)/volunteer-status')} />
-                    ) : volunteerQuery.isSuccess && !volunteerQuery.isFetching ? (
-                      <Row title={RoleApplicationDraft.has('volunteer-kyc') ? 'Continue volunteer application' : 'Apply to volunteer'}
-                        subtitle={RoleApplicationDraft.has('volunteer-kyc') ? 'Draft saved' : undefined}
-                        onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params: { from: 'profile' } })} />
-                    ) : null}
-                  </Card>
-                  <Card flush>
-                    <Row
-                      title="Organization"
-                      subtitle="Apply on behalf of an NGO or emergency service provider."
-                      divider
-                    />
-                    {organization ? (
-                      <Row title="View organization status" subtitle={organization.name}
-                        onPress={() => router.push('/(online)/organization-status')} />
-                    ) : organizationQuery.isSuccess && !organizationQuery.isFetching ? (
-                      <Row title={RoleApplicationDraft.has('organization') ? 'Continue organization application' : 'Apply as an organization'}
-                        subtitle={RoleApplicationDraft.has('organization') ? 'Draft saved' : undefined}
-                        onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } })} />
-                    ) : null}
-                  </Card>
-                  {guardian && (
-                    <Text style={styles.body}>
-                      {textOrNotProvided(guardian.certificate_type)} · {guardian.total_responses} responses · {guardian.successful_responses} successful
-                    </Text>
-                  )}
-                  {rolesLoading && <Text style={styles.caption}>Checking roles and applications...</Text>}
-                  {rolesFailed && (
-                    <Button
-                      label="Retry roles and applications"
-                      variant="secondary"
-                      onPress={() => {
-                        if (guardianQuery.isError) void guardianQuery.refetch();
-                        if (organizationQuery.isError) void organizationQuery.refetch();
-                        if (volunteerQuery.isError) void volunteerQuery.refetch();
-                      }}
-                      fullWidth
-                    />
-                  )}
-              </View>
+          <View style={styles.stack}>
+            <AccountRoleCard role="guardian"
+              status={guardian ? { label: guardianStatusLabel(guardian), tone: guardian.is_approved ? 'ok' : 'warn' }
+                : guardianDraft ? { label: 'Draft saved' } : undefined}
+              details={guardian
+                ? `${textOrNotProvided(guardian.certificate_type)} · ${guardian.total_responses} responses · ${guardian.successful_responses} successful`
+                : undefined}
+              action={guardian
+                ? guardian.is_approved ? { label: 'Open Guardian alerts', onPress: () => router.push('/(online)/guardian-incidents') } : undefined
+                : guardianQuery.isSuccess && !guardianQuery.isFetching ? {
+                  label: guardianDraft ? 'Continue guardian application' : 'Apply to be a guardian',
+                  onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/guardian', params: { from: 'profile' } }),
+                } : undefined} />
+            <AccountRoleCard role="volunteer"
+              status={volunteer ? { label: volunteer.stage.replace(/_/g, ' ') }
+                : volunteerDraft ? { label: 'Draft saved' } : undefined}
+              action={volunteer ? { label: 'View volunteer application', onPress: () => router.push('/(online)/volunteer-status') }
+                : volunteerQuery.isSuccess && !volunteerQuery.isFetching ? {
+                  label: volunteerDraft ? 'Continue volunteer application' : 'Apply to volunteer',
+                  onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params: { from: 'profile' } }),
+                } : undefined} />
+            <AccountRoleCard role="organization"
+              status={organizationDraft && !organization ? { label: 'Draft saved' } : undefined}
+              details={organization?.name}
+              action={organization ? { label: 'View organization status', onPress: () => router.push('/(online)/organization-status') }
+                : organizationQuery.isSuccess && !organizationQuery.isFetching ? {
+                  label: organizationDraft ? 'Continue organization application' : 'Apply as an organization',
+                  onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } }),
+                } : undefined} />
+            {rolesLoading && <Text accessibilityLiveRegion="polite" style={styles.caption}>Checking roles and applications…</Text>}
+            {rolesFailed && (
+              <RoleStatusAction label="Retry roles and applications" variant="secondary" onPress={() => {
+                if (guardianQuery.isError) void guardianQuery.refetch();
+                if (organizationQuery.isError) void organizationQuery.refetch();
+                if (volunteerQuery.isError) void volunteerQuery.refetch();
+              }} />
+            )}
+          </View>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -339,7 +310,7 @@ const styles = StyleSheet.create({
   accountLink: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1,
     borderColor: authColors.line, borderRadius: 22 },
   accountLinkLabel: { color: authColors.ink, fontFamily: authFonts.bold, fontSize: 14 },
-  accountBack: { minWidth: 42, height: 42, borderRadius: 21, backgroundColor: authColors.soft, justifyContent: 'center',
+  accountBack: { minWidth: 48, minHeight: 48, borderRadius: 24, backgroundColor: authColors.soft, justifyContent: 'center',
     alignItems: 'center', paddingHorizontal: 10 },
   initials: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 26 },
   verification: { alignSelf: 'flex-start', backgroundColor: '#E4F5F1', color: '#0A6B5E', paddingVertical: 4, paddingHorizontal: 9,
@@ -351,8 +322,8 @@ const styles = StyleSheet.create({
   detail: { flex: 1, gap: spacing.xxs },
   identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   identityCopy: { flex: 1, alignItems: 'flex-start', gap: spacing.xs },
-  body: { ...typography.body, color: authColors.ink },
-  caption: { ...typography.caption, color: authColors.muted },
+  body: { fontFamily: authFonts.body, fontSize: 14, lineHeight: 20, color: authColors.ink },
+  caption: { fontFamily: authFonts.body, fontSize: 13, lineHeight: 18, color: authColors.muted },
   avatar: {
     width: 64,
     height: 64,
@@ -360,7 +331,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface2,
+    backgroundColor: authColors.soft,
   },
   avatarImage: { width: '100%', height: '100%' },
 });
