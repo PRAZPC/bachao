@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useRegistrationField } from '../../hooks/useRegistrationField';
+import { useRoleApplicationExit } from '../../hooks/useRoleApplicationExit';
+import { LeaveRoleApplication } from '../../../components/profile/LeaveRoleApplication';
 import {
   FlatList,
   Image,
@@ -116,10 +118,6 @@ const VolunteerKYCScreen = () => {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
 
-  const leaveApplication = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace('/(online)/account-details');
-  };
   const [formData, setFormData] = useRegistrationField('volunteer-kyc.formData', {
     fullName: '',
     email: '',
@@ -128,7 +126,7 @@ const VolunteerKYCScreen = () => {
     specialization: '',
     yearsOfExperience: '',
     organization: '',
-  });
+  }, from === 'profile');
 
   const [documents, setDocuments] = useRegistrationField('volunteer-kyc.documents', {
     medicalId: null as string | null,
@@ -137,11 +135,12 @@ const VolunteerKYCScreen = () => {
     profilePhoto: null as string | null,
     additionalCert1: null as string | null,
     additionalCert2: null as string | null,
-  });
+  }, from === 'profile');
 
-  const [ownerAge, setOwnerAge] = useRegistrationField('volunteer-kyc.ownerAge', '');
+  const [ownerAge, setOwnerAge] = useRegistrationField('volunteer-kyc.ownerAge', '', from === 'profile');
   const submitInFlight = React.useRef(false);
   const [submitting, setSubmitting] = useState(false);
+  const applicationExit = useRoleApplicationExit(from, 'volunteer-kyc', submitting);
   const [error, setError] = useState('');
   // Mid sign-up the account is created together with the application, which needs the age.
   const needsAge = RegistrationDraft.hasSession();
@@ -250,6 +249,7 @@ const VolunteerKYCScreen = () => {
         phone: formData.phoneNumber,
         documents,
       });
+      applicationExit.clearDraft();
       if (from === 'profile') {
         router.replace('/(online)/volunteer-status');
       } else {
@@ -279,7 +279,7 @@ const VolunteerKYCScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <AppBar title="Volunteer application" onBack={submitting ? undefined : leaveApplication} />
+      <AppBar title="Volunteer application" onBack={submitting ? undefined : applicationExit.requestLeave} />
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
         <ScrollView
@@ -494,6 +494,8 @@ const VolunteerKYCScreen = () => {
           </View>
         </View>
       </Modal>
+      {applicationExit.confirming && <LeaveRoleApplication keep={applicationExit.keep}
+        discard={applicationExit.discard} stay={applicationExit.stay} />}
     </SafeAreaView>
   );
 };

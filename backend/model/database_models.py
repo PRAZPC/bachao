@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, Text, ForeignKey, Enum as SQLEnum, Index, text
+from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, Text, ForeignKey, Enum as SQLEnum, Index, UniqueConstraint, text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from core.database import Base
@@ -40,6 +40,8 @@ class User(Base):
     emergency_contact_name = Column(String(100), nullable=True)
     emergency_contact_phone = Column(String(20), nullable=True)
     blood_group = Column(String(20), nullable=True)
+    medical_allergies = Column(Text, nullable=True)
+    medical_conditions = Column(Text, nullable=True)
     
     # Profile photos (stored as file paths)
     user_photo_path = Column(String(500), nullable=True)
@@ -57,6 +59,16 @@ class User(Base):
     # Relationships
     incidents_created = relationship("Incident", back_populates="creator", foreign_keys="Incident.creator_id")
     guardian_profile = relationship("Guardian", back_populates="user")
+
+class EmergencyContact(Base):
+    __tablename__ = "emergency_contacts"
+    __table_args__ = (UniqueConstraint("user_id", "name", "phone_number"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    phone_number = Column(String(20), nullable=False)
+
 
 class Guardian(Base):
     __tablename__ = "guardians"
@@ -139,6 +151,7 @@ class Incident(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     resolved_at = Column(DateTime(timezone=True), nullable=True)
+    resolution_source = Column(String(16), nullable=True)
     
     # Relationships
     creator = relationship("User", back_populates="incidents_created", foreign_keys=[creator_id])

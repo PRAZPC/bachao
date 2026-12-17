@@ -6,6 +6,7 @@
 import type { SOSStatusResponse } from './api/types';
 
 export const SOS_STATUS_POLL_INTERVAL_MS = 10000;
+export const SOS_STATUS_STALE_AFTER_MS = 120000;
 
 function normalise(value: unknown): string {
   return typeof value === 'string' ? value.toLowerCase() : '';
@@ -17,7 +18,7 @@ export function isFinalSOSStatus(status: unknown): boolean {
   return s === 'resolved' || s === 'cancelled' || s === 'canceled';
 }
 
-export type SOSConnection = 'connected' | 'retrying' | 'unavailable';
+export type SOSConnection = 'connected' | 'retrying' | 'stale' | 'unavailable';
 
 export interface SOSStatusPollerOptions {
   reference: string;
@@ -43,6 +44,7 @@ export function startSOSStatusPolling(opts: SOSStatusPollerOptions): () => void 
   const clearTimer =
     opts.clearTimer ?? ((handle: unknown) => clearTimeout(handle as any));
 
+  let lastUpdate = Date.now();
   let stopped = false;
   let handle: unknown = null;
 
@@ -65,6 +67,7 @@ export function startSOSStatusPolling(opts: SOSStatusPollerOptions): () => void 
 
     // An empty or odd answer counts as a failed check.
     if (status && status.reference === opts.reference && typeof status.status === 'string') {
+      lastUpdate = Date.now();
       opts.onConnection?.('connected');
       try {
         opts.onStatus(status);
@@ -76,7 +79,7 @@ export function startSOSStatusPolling(opts: SOSStatusPollerOptions): () => void 
         return;
       }
     } else {
-      opts.onConnection?.('retrying');
+      opts.onConnection?.(Date.now() - lastUpdate >= SOS_STATUS_STALE_AFTER_MS ? 'stale' : 'retrying');
     }
     handle = setTimer(poll, intervalMs);
   };

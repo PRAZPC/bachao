@@ -178,3 +178,42 @@ test('keeps a moving guardian above the measured sheet until the user pans', () 
   });
   expect(harness.map.fitBounds).toHaveBeenCalledTimes(2);
 });
+
+test('shows a service destination without a location fix and draws only the returned route', () => {
+  const harness = mapHarness();
+  const destination = { lat: 27.7154, lng: 85.3123 };
+  const origin = { lat: 27.714, lng: 85.31 };
+  const directions = { destination, route: [] };
+  const view = { point: null, bottom: 320, activity: false, recenter: 0, reducedMotion: true, directions };
+
+  harness.update(view);
+  harness.load();
+  expect(harness.markers[2].setLngLat).toHaveBeenLastCalledWith([85.3123, 27.7154]);
+  expect(harness.data().features).toEqual([]);
+
+  harness.update({
+    ...view, point: origin,
+    directions: { destination, route: [[27.714, 85.31], [27.715, 85.311], [27.7154, 85.3123]] },
+  });
+  expect(harness.markers[0].setLngLat).toHaveBeenLastCalledWith([85.31, 27.714]);
+  expect(harness.data().features[0].geometry.coordinates).toEqual([
+    [85.31, 27.714], [85.311, 27.715], [85.3123, 27.7154],
+  ]);
+});
+
+test('leaving Directions clears its pin and route and returning reframes the same destination', () => {
+  const harness = mapHarness();
+  harness.load();
+  const home = { ...state, tracking: null };
+  const directions = { ...home, directions: { destination: guardian, route } };
+  harness.update(directions);
+  const endPin = harness.markers[2];
+  expect(endPin.setLngLat).toHaveBeenCalledWith([guardian.lng, guardian.lat]);
+  harness.drag();
+  harness.update(home);
+  expect(endPin.remove).toHaveBeenCalledTimes(1);
+  expect(harness.data().features).toEqual([]);
+  expect(harness.map.easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [report.lng, report.lat] }));
+  harness.update(directions);
+  expect(harness.map.fitBounds).toHaveBeenCalledTimes(2);
+});

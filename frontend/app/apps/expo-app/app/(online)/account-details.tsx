@@ -5,16 +5,19 @@ import {
   StyleSheet,
   SafeAreaView,
   ScrollView,
-  StatusBar,
   ActivityIndicator,
+  BackHandler,
+  Pressable,
   Image,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { UserRound } from 'lucide-react-native';
-import { AppBar, Button, Card, Row, StatusChip } from '../../components/ui';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { Button, Card, Row } from '../../components/ui';
+import { authColors, authFonts } from '../config/authTheme';
 import { colors, radius, spacing, typography } from '../config/theme';
 import Session from '../services/session';
+import { RoleApplicationDraft } from '../services/roleApplicationDraft';
 import { UserService } from '../services/api/user.service';
 import { GuardiansService } from '../services/api/guardians.service';
 import { OrganizationsService } from '../services/api/organization.service';
@@ -27,7 +30,8 @@ import {
   guardianStatusLabel,
 } from '../services/profile-display';
 import { useOwnPhoto } from '../../components/profile/useOwnPhoto';
-import type { PhotoKind } from '../services/profile-photo';
+import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { ProtectedDocuments } from '../../components/profile/ProtectedDocuments';
 
 const USER_PROFILE_KEY = ['profile', 'user'] as const;
 const GUARDIAN_PROFILE_KEY = ['profile', 'guardian'] as const;
@@ -44,32 +48,15 @@ function AccountDetail({ label, value }: { label: string; value: string }) {
 }
 
 
-function ProfileAvatar({ userId }: { userId: number }) {
-  const photo = useOwnPhoto('photo', userId);
+function AccountLink({ title, description, onPress }: { title: string; description: string; onPress: () => void }) {
   return (
-    <View style={styles.avatar}>
-      {photo.status === 'ready' ? (
-        <Image source={{ uri: photo.uri }} style={styles.avatarImage} accessibilityLabel="Your profile photo" />
-      ) : (
-        <UserRound size={32} color={colors.text2} />
-      )}
-    </View>
-  );
-}
-
-function DocumentPhoto({ kind, label, userId }: { kind: PhotoKind; label: string; userId: number }) {
-  const photo = useOwnPhoto(kind, userId);
-  return (
-    <View style={styles.docBlock}>
-      <Text style={styles.caption}>{label}</Text>
-      {photo.status === 'ready' ? (
-        <Image source={{ uri: photo.uri }} style={styles.docImage} resizeMode="contain" accessibilityLabel={label} />
-      ) : (
-        <Text style={styles.body}>
-          {photo.status === 'loading' ? 'Loading...' : photo.status === 'none' ? 'Not uploaded' : 'Could not be loaded'}
-        </Text>
-      )}
-    </View>
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.accountLink}>
+      <View style={styles.identityCopy}>
+        <Text style={styles.accountLinkLabel}>{title}</Text>
+        <Text style={styles.caption}>{description}</Text>
+      </View>
+      <ChevronRight size={16} color={authColors.ink} />
+    </Pressable>
   );
 }
 
@@ -77,6 +64,7 @@ export default function AccountProfile() {
   const { action } = useLocalSearchParams<{ action?: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { canReachInternet } = useNetworkStatus();
   const session = useSyncExternalStore(
     ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion,
   );
@@ -91,6 +79,7 @@ export default function AccountProfile() {
     queryKey: [...USER_PROFILE_KEY, session],
     queryFn: () => UserService.getUserProfile(),
     retry: false,
+    enabled: canReachInternet && action !== 'sign-out',
   });
 
   // A 404 here only means the user is not a guardian, which is normal.
@@ -105,10 +94,11 @@ export default function AccountProfile() {
       }
     },
     retry: false,
+    enabled: canReachInternet && action !== 'sign-out',
   });
 
-  const [showDocuments, setShowDocuments] = useState(false);
-  const [confirmLogout, setConfirmLogout] = useState(action === 'sign-out');
+  const [section, setSection] = useState<'account' | 'details' | 'roles' | 'documents'>('account');
+  const [photoAttempt, setPhotoAttempt] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const logoutInFlight = React.useRef(false);
@@ -116,20 +106,20 @@ export default function AccountProfile() {
   const organizationQuery = useQuery({
     queryKey: [...ORGANIZATION_PROFILE_KEY, session],
     queryFn: () => OrganizationsService.getMine(),
-    enabled: !!userQuery.data,
+    enabled: canReachInternet && !!userQuery.data && action !== 'sign-out',
     retry: false,
   });
   const volunteerQuery = useQuery({
     queryKey: [...VOLUNTEER_PROFILE_KEY, session],
     queryFn: () => VolunteersService.getMine(),
-    enabled: !!userQuery.data,
+    enabled: canReachInternet && !!userQuery.data && action !== 'sign-out',
     retry: false,
   });
 
-  const goBack = () => {
+  const goBack = useCallback(() => {
     if (router.canGoBack()) router.back();
-    else router.replace('/(online)/home');
-  };
+    else router.replace({ pathname: '/(online)/home', params: { tab: 'profile' } });
+  }, [router]);
 
   const logout = async () => {
     if (logoutInFlight.current) return;
@@ -149,60 +139,112 @@ export default function AccountProfile() {
   };
 
   const user = userQuery.data;
+  const avatar = useOwnPhoto('photo', action === 'sign-out' ? undefined : user?.id, photoAttempt);
   const guardian = guardianQuery.data;
   const organization = organizationQuery.data?.organization;
   const volunteer = volunteerQuery.data?.volunteer;
   const rolesFailed = guardianQuery.isError || organizationQuery.isError || volunteerQuery.isError;
   const rolesLoading = guardianQuery.isFetching || organizationQuery.isFetching || volunteerQuery.isFetching;
 
-  const signOutControls = confirmLogout ? (
-    <View style={styles.stack}>
-      <Text style={styles.body}>You’ll need to sign in again to use this account.</Text>
-      {!!logoutError && <Text accessibilityRole="alert" style={styles.body}>{logoutError}</Text>}
-      <Button label={signingOut ? 'Signing out...' : 'Confirm sign out'} variant="danger" onPress={logout} disabled={signingOut} fullWidth />
-      <Button label="Stay signed in" variant="ghost" onPress={() => {
-        if (action === 'sign-out') goBack();
-        else setConfirmLogout(false);
-      }} disabled={signingOut} fullWidth />
-    </View>
-  ) : (
-    <Button label="Sign out" variant="ghost" onPress={() => setConfirmLogout(true)} fullWidth />
-  );
+  useFocusEffect(useCallback(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (logoutInFlight.current) return true;
+      if (section === 'account') goBack();
+      else setSection('account');
+      return true;
+    });
+    return () => back.remove();
+  }, [goBack, section]));
 
-  if (action === 'sign-out' && confirmLogout) {
-    return <SafeAreaView style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <AppBar title="Profile" onBack={signingOut ? undefined : goBack} />
-      <View style={styles.content}>{signOutControls}</View>
-    </SafeAreaView>;
+  if (action === 'sign-out') {
+    return (
+      <SafeAreaView style={styles.signOutScrim}>
+        <Pressable accessible={false} disabled={signingOut} style={StyleSheet.absoluteFill} onPress={goBack} />
+        <View style={styles.signOutSheet} accessibilityViewIsModal>
+          <View style={styles.grip} />
+          <Text accessibilityRole="header" style={styles.signOutTitle}>Sign out?</Text>
+          <Text style={styles.signOutBody}>Drafts on this phone are kept. A report in progress stays active.</Text>
+          {!!logoutError && <Text accessibilityRole="alert" style={styles.signOutError}>{logoutError}</Text>}
+          <Pressable accessibilityRole="button" accessibilityState={{ busy: signingOut, disabled: signingOut }}
+            disabled={signingOut} onPress={() => { void logout(); }} style={styles.signOutPrimary}>
+            <Text style={styles.signOutPrimaryText}>{signingOut ? 'Signing out…' : 'Sign out'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={signingOut} onPress={goBack} style={styles.signOutSecondary}>
+            <Text style={styles.signOutSecondaryText}>Stay signed in</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
   }
 
-  return (
-    <SafeAreaView style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <AppBar title="Profile" onBack={signingOut ? undefined : goBack} />
-      {userQuery.isLoading ? (
-        <ActivityIndicator color={colors.text} size="large" style={styles.loader} />
-      ) : (
-        <ScrollView contentContainerStyle={styles.content}>
-          {!user ? (
-            <View style={styles.stack}>
-              <Text accessibilityRole="alert" style={styles.body}>Could not load your profile.</Text>
-              <Button label="Try again" onPress={() => userQuery.refetch()} fullWidth />
-            </View>
-          ) : (
-            <>
-              <View style={styles.identity}>
-                <ProfileAvatar userId={user.id} />
-                <View style={styles.identityCopy}>
-                  <Text accessibilityRole="header" style={styles.title}>{textOrNotProvided(user.name)}</Text>
-                  <Text style={styles.body}>{textOrNotProvided(user.phone_number)}</Text>
-                  <StatusChip label={formatRole(user.role)} tone="neutral" />
-                </View>
-              </View>
 
+  const heading = section === 'details' ? 'Personal details' : section === 'documents' ? 'Protected documents' : 'Role applications';
+  return (
+    <SafeAreaView style={styles.signOutScrim}>
+      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={goBack} />
+      <ScrollView style={styles.accountSheet} contentContainerStyle={styles.accountBody} showsVerticalScrollIndicator={false}>
+        <View style={styles.grip} />
+        {section !== 'account' && <View style={styles.sectionHeader}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to Account" onPress={() => setSection('account')} style={styles.accountBack}>
+            <ChevronLeft size={20} color={authColors.ink} />
+          </Pressable>
+          <Text accessibilityRole="header" style={styles.signOutTitle}>{heading}</Text>
+        </View>}
+        {!user ? (
+          <View style={styles.stack}>
+            {userQuery.isLoading ? <ActivityIndicator accessibilityLabel="Loading profile" color={authColors.red} /> :
+              <Text accessibilityLiveRegion="polite" style={styles.body}>
+                {canReachInternet ? 'Could not load your profile.' : 'You’re offline. Reconnect to see your account.'}
+              </Text>}
+            {canReachInternet && userQuery.isError && <AccountLink title="Retry" description="Refresh account details" onPress={() => void userQuery.refetch()} />}
+          </View>
+        ) : section === 'account' ? (
+          <>
+            <View style={styles.identity}>
+              <View style={styles.avatar}>
+                {avatar.status === 'ready' ? <Image source={{ uri: avatar.uri }} style={styles.avatarImage} accessibilityLabel="Your profile photo" /> :
+                  <Text style={styles.initials}>{(user.name ?? '').trim().slice(0, 1).toUpperCase() || 'B'}</Text>}
+              </View>
+              <View style={styles.identityCopy}>
+                <Text accessibilityRole="header" style={styles.signOutTitle}>{textOrNotProvided(user.name)}</Text>
+                <Text style={[styles.verification, user.is_verified === false && styles.verificationPending]}>
+                  {user.is_verified === false ? 'Not verified' : user.role === 'user' ? 'Verified citizen' : formatRole(user.role)}
+                </Text>
+              </View>
+              <Pressable accessibilityRole="button" onPress={goBack} style={styles.accountBack}>
+                <Text style={styles.accountLinkLabel}>Done</Text>
+              </Pressable>
+            </View>
+            {!canReachInternet && <Text style={styles.accountNotice}>You’re offline. Showing saved details.</Text>}
+            {avatar.status === 'error' && canReachInternet && <AccountLink title="Couldn’t load your photo" description="Retry"
+              onPress={() => setPhotoAttempt(value => value + 1)} />}
+            {user.is_verified === false && <Text style={styles.accountNotice}>Verify your identity to apply for roles.</Text>}
+            <AccountLink title="Personal details" description="Name, phone and email" onPress={() => setSection('details')} />
+            <AccountLink title="Protected documents" description="Identity photos" onPress={() => setSection('documents')} />
+            <AccountLink title="Role applications" description="Guardian, Volunteer and Organization" onPress={() => setSection('roles')} />
+          </>
+        ) : section === 'details' ? (
+          <>
+            <View style={styles.detailGroup}>
+              <AccountDetail label="Name" value={textOrNotProvided(user.name)} />
+              <AccountDetail label="Age" value={textOrNotProvided(user.age)} />
+            </View>
+            <View style={styles.detailGroup}>
+              <AccountDetail label="Phone" value={textOrNotProvided(user.phone_number)} />
+              <AccountDetail label="Email" value={textOrNotProvided(user.email)} />
+            </View>
+            <AccountDetail label="Joined" value={formatMemberSince(user.created_at)} />
+          </>
+        ) : section === 'documents' ? (
+          user.is_verified === false || !canReachInternet ? (
+            <Text style={styles.accountNotice}>{canReachInternet ? 'Documents are hidden until your identity is verified.' : 'Reconnect to view your documents.'}</Text>
+          ) : <ProtectedDocuments key={`${session}:${user.id}`} userId={user.id} />
+        ) : user.is_verified === false ? (
+          <Text style={styles.accountNotice}>Verify your identity to apply for roles.</Text>
+        ) : !canReachInternet ? (
+          <Text style={styles.accountNotice}>Reconnect to check your applications.</Text>
+        ) : (
               <View style={styles.stack}>
-                  <Text accessibilityRole="header" style={styles.title}>Roles and applications</Text>
                   <Card flush>
                     <Row
                       title="Guardian"
@@ -218,7 +260,8 @@ export default function AccountProfile() {
                           : undefined}
                       />
                     ) : guardianQuery.isSuccess && !guardianQuery.isFetching ? (
-                      <Row title="Apply to be a guardian"
+                      <Row title={RoleApplicationDraft.has('guardian') ? 'Continue guardian application' : 'Apply to be a guardian'}
+                        subtitle={RoleApplicationDraft.has('guardian') ? 'Draft saved' : undefined}
                         onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/guardian', params: { from: 'profile' } })} />
                     ) : null}
                   </Card>
@@ -233,7 +276,8 @@ export default function AccountProfile() {
                         subtitle={volunteer.stage.replace(/_/g, ' ')}
                         onPress={() => router.push('/(online)/volunteer-status')} />
                     ) : volunteerQuery.isSuccess && !volunteerQuery.isFetching ? (
-                      <Row title="Apply to volunteer"
+                      <Row title={RoleApplicationDraft.has('volunteer-kyc') ? 'Continue volunteer application' : 'Apply to volunteer'}
+                        subtitle={RoleApplicationDraft.has('volunteer-kyc') ? 'Draft saved' : undefined}
                         onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params: { from: 'profile' } })} />
                     ) : null}
                   </Card>
@@ -247,7 +291,8 @@ export default function AccountProfile() {
                       <Row title="View organization status" subtitle={organization.name}
                         onPress={() => router.push('/(online)/organization-status')} />
                     ) : organizationQuery.isSuccess && !organizationQuery.isFetching ? (
-                      <Row title="Apply as an organization"
+                      <Row title={RoleApplicationDraft.has('organization') ? 'Continue organization application' : 'Apply as an organization'}
+                        subtitle={RoleApplicationDraft.has('organization') ? 'Draft saved' : undefined}
                         onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } })} />
                     ) : null}
                   </Card>
@@ -270,55 +315,44 @@ export default function AccountProfile() {
                     />
                   )}
               </View>
-
-              <Card>
-                <View style={styles.stack}>
-                  <Text accessibilityRole="header" style={styles.title}>Personal details</Text>
-                  <AccountDetail label="Email" value={textOrNotProvided(user.email)} />
-                  <AccountDetail label="Age" value={textOrNotProvided(user.age)} />
-                  <AccountDetail label="Blood group" value={textOrNotProvided(user.blood_group)} />
-                  <AccountDetail label="Emergency contact" value={textOrNotProvided([user.emergency_contact_name, user.emergency_contact_phone].filter(Boolean).join(', '))} />
-                </View>
-              </Card>
-              <Card>
-                <View style={styles.stack}>
-                  <Text accessibilityRole="header" style={styles.title}>Account</Text>
-                  <AccountDetail label="Phone verified" value={user.is_verified ? 'Yes' : 'No'} />
-                  <AccountDetail label="Joined" value={formatMemberSince(user.created_at)} />
-                  <Button
-                    label={showDocuments ? 'Hide documents' : 'View documents'}
-                    variant="secondary"
-                    onPress={() => setShowDocuments(!showDocuments)}
-                    fullWidth
-                  />
-                  {showDocuments && (
-                    <>
-                      <DocumentPhoto kind="citizenship_front" label="Citizenship front" userId={user.id} />
-                      <DocumentPhoto kind="citizenship_back" label="Citizenship back" userId={user.id} />
-                    </>
-                  )}
-                </View>
-              </Card>
-            </>
-          )}
-          {signOutControls}
-        </ScrollView>
-      )}
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  loader: { margin: spacing.lg },
-  content: { padding: spacing.lg, gap: spacing.lg },
+  signOutScrim: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: '#00000059', padding: 10 },
+  signOutSheet: { width: '100%', maxWidth: 520, borderRadius: 32, padding: 22, backgroundColor: '#FFFFFF', gap: 8 },
+  grip: { width: 36, height: 4, borderRadius: 4, backgroundColor: '#00000026', alignSelf: 'center', marginBottom: 4 },
+  signOutTitle: { fontFamily: authFonts.heading, fontSize: 22, color: authColors.ink },
+  signOutBody: { fontFamily: authFonts.body, fontSize: 14, color: authColors.muted, marginBottom: 5 },
+  signOutError: { fontFamily: authFonts.semibold, color: authColors.error, fontSize: 13 },
+  signOutPrimary: { minHeight: 56, borderRadius: 28, backgroundColor: authColors.ink, alignItems: 'center', justifyContent: 'center' },
+  signOutPrimaryText: { fontFamily: authFonts.bold, fontSize: 14, color: '#FFFFFF' },
+  signOutSecondary: { minHeight: 56, borderRadius: 28, backgroundColor: '#1111130F', alignItems: 'center', justifyContent: 'center' },
+  signOutSecondaryText: { fontFamily: authFonts.bold, fontSize: 14, color: authColors.ink },
   stack: { gap: spacing.sm },
-  detail: { gap: spacing.xxs },
+  accountSheet: { flexGrow: 0, width: '100%', maxWidth: 520, maxHeight: '92%', backgroundColor: '#FFFFFF', borderRadius: 32 },
+  accountBody: { padding: 22, gap: 10 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  accountLink: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1,
+    borderColor: authColors.line, borderRadius: 22 },
+  accountLinkLabel: { color: authColors.ink, fontFamily: authFonts.bold, fontSize: 14 },
+  accountBack: { minWidth: 42, height: 42, borderRadius: 21, backgroundColor: authColors.soft, justifyContent: 'center',
+    alignItems: 'center', paddingHorizontal: 10 },
+  initials: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 26 },
+  verification: { alignSelf: 'flex-start', backgroundColor: '#E4F5F1', color: '#0A6B5E', paddingVertical: 4, paddingHorizontal: 9,
+    borderRadius: 18, overflow: 'hidden', fontFamily: authFonts.bold, fontSize: 11 },
+  verificationPending: { backgroundColor: '#FDF1D8', color: '#8A5A00' },
+  accountNotice: { backgroundColor: '#FDF1D8', color: '#6B4700', padding: 11, borderRadius: 15,
+    overflow: 'hidden', fontFamily: authFonts.semibold, fontSize: 13 },
+  detailGroup: { flexDirection: 'row', gap: 12, padding: 14, borderRadius: 22, borderWidth: 1, borderColor: authColors.line },
+  detail: { flex: 1, gap: spacing.xxs },
   identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   identityCopy: { flex: 1, alignItems: 'flex-start', gap: spacing.xs },
-  title: { ...typography.title, color: colors.text },
-  body: { ...typography.body, color: colors.text },
-  caption: { ...typography.caption, color: colors.text2 },
+  body: { ...typography.body, color: authColors.ink },
+  caption: { ...typography.caption, color: authColors.muted },
   avatar: {
     width: 64,
     height: 64,
@@ -329,6 +363,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface2,
   },
   avatarImage: { width: '100%', height: '100%' },
-  docBlock: { gap: spacing.xs },
-  docImage: { width: '100%', height: 180, borderRadius: radius.md, backgroundColor: colors.surface2 },
 });

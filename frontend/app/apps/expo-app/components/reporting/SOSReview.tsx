@@ -20,7 +20,7 @@ import * as SMS from 'expo-sms';
 import { smsDraftRecipients } from '../../app/utils/smsReceiver';
 
 import { ReviewAndSendPanel } from './ReviewAndSendPanel';
-import { SmsDraftPanel } from './SmsDraftPanel';
+import { SmsDraftPanel, type SmsDraftStage } from './SmsDraftPanel';
 import { HomeIcon } from '../home/HomeIcon';
 import ReporterTracking, { type ReporterTrack } from '../ReporterTracking';
 import { smsStyles } from '../reportScreenStyles';
@@ -28,7 +28,7 @@ import { AppBar, Button, Card, StatusChip } from '../ui';
 import SosSendControl from '../SosSendControl';
 import SmsReceiptPanel from '../SmsReceiptPanel';
 import { SOSService, type DispatchPreview } from '../../app/services/api/sos.service';
-import { rememberSmsHandoff } from '../../app/services/smsHandoffStorage';
+import { rememberSmsHandoff, updateSmsHandoff } from '../../app/services/smsHandoffStorage';
 import { colors } from '../../app/config/theme';
 import { setStringAsync } from 'expo-clipboard';
 import {
@@ -104,7 +104,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
   const [smsHandoff, setSmsHandoff] = useState<{ body: string; recipients: string[] } | null>(null);
   const [receivedPacket, setReceivedPacket] = useState('');
   const [smsFeedback, setSmsFeedback] = useState('');
-  const [smsOpened, setSmsOpened] = useState(false);
+  const [smsStage, setSmsStage] = useState<SmsDraftStage>('prepared');
   const [note, setNote] = useState('');
   const [selectedDetails, setSelectedDetails] = useState<string[]>([]);
   const description = [...selectedDetails, note.trim()].filter(Boolean).join(' · ');
@@ -274,7 +274,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
     if (!smsRecipients) return;
     Keyboard.dismiss();
     setSmsFeedback('');
-    setSmsOpened(false);
+    setSmsStage('prepared');
     setSmsHandoff({ body: smsMessage, recipients: smsRecipients });
   };
 
@@ -297,9 +297,11 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       if (!localSmoke) await rememberSmsHandoff(smsHandoff.body);
       const { result } = await SMS.sendSMSAsync(smsHandoff.recipients, smsHandoff.body);
       if (localSmoke) {
-        setSmsFeedback('Local draft returned from Messages. Cancel the draft without adding a recipient.');
+        setSmsStage('unsent');
+        setSmsFeedback('Local draft returned from Messages.');
       } else {
-        setSmsOpened(result !== 'cancelled');
+        if (result === 'cancelled') await updateSmsHandoff(smsHandoff.body, 'unsent');
+        setSmsStage(result === 'cancelled' ? 'unsent' : 'waiting');
       }
     } catch {
       setSmsFeedback(localSmoke ? 'This device could not open a recipient-free draft.'
@@ -324,7 +326,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
     setReceivedPacket('');
     setSmsHandoff(null);
     setSmsFeedback('');
-    setSmsOpened(false);
+    setSmsStage('prepared');
   }, []);
   const closeHomeReview = home?.onBack;
   const setHomeBusy = home?.onBusyChange;
@@ -338,13 +340,13 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
     if (!closeHomeReview) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (sendAttempt.current || sendStatus.kind === 'sent') return true;
-      if (smsOpened) setSmsOpened(false);
+      if (smsStage !== 'prepared') setSmsStage('prepared');
       else if (smsHandoff) closeSmsHandoff();
       else closeHomeReview();
       return true;
     });
     return () => subscription.remove();
-  }, [closeHomeReview, closeSmsHandoff, sendStatus.kind, smsHandoff, smsOpened]));
+  }, [closeHomeReview, closeSmsHandoff, sendStatus.kind, smsHandoff, smsStage]));
 
   const goHomeAfterSend = () => {
     if (closeHomeReview) { closeHomeReview(); return; }
@@ -435,9 +437,16 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       : 'Location included in the message';
     return (
       <SmsDraftPanel bottom={home.bottom} recipient={smsHandoff.recipients[0]} localSmoke={localSmoke} title={details || reportTitle}
-        location={location} message={smsHandoff.body} waiting={smsOpened} feedback={smsFeedback}
-        onBack={smsOpened ? () => setSmsOpened(false) : closeSmsHandoff}
-        onOpen={openMessages} onCopy={copySms} onDone={home.onBack} />
+        location={location} message={smsHandoff.body} stage={smsStage} feedback={smsFeedback}
+        onBack={smsStage !== 'prepared' ? () => setSmsStage('prepared') : closeSmsHandoff}
+        onOpen={openMessages} onCopy={copySms}
+        onNotSent={() => {
+          setSmsStage('unsent');
+          if (!localSmoke) void updateSmsHandoff(smsHandoff.body, 'unsent');
+        }} onSent={() => {
+          if (localSmoke) home.onBack();
+          else void updateSmsHandoff(smsHandoff.body, 'reported-sent').then(home.onBack);
+        }} />
     );
   }
 

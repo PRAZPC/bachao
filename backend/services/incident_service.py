@@ -104,6 +104,7 @@ class IncidentService:
 
         incident.status = IncidentStatus.RESOLVED
         incident.resolved_at = datetime.utcnow()
+        incident.resolution_source = "reporter"
         if guardian is not None:
             other_response = (
                 db.query(Incident.id)
@@ -134,13 +135,18 @@ class IncidentService:
     @staticmethod
     def update_incident_status(incident_id: int, status: IncidentStatus, db: Session) -> Incident:
         """Update incident status"""
-        incident = db.query(Incident).filter(Incident.id == incident_id).first()
+        incident = db.query(Incident).filter(Incident.id == incident_id).populate_existing().with_for_update().first()
         if not incident:
             raise ValueError("Incident not found")
-        
-        incident.status = status
-        if status == IncidentStatus.RESOLVED:
-            incident.resolved_at = datetime.utcnow()
+
+        if incident.status != status:
+            incident.status = status
+            if status in (IncidentStatus.RESOLVED, IncidentStatus.CANCELLED):
+                incident.resolved_at = datetime.utcnow()
+                incident.resolution_source = "responder"
+            else:
+                incident.resolved_at = None
+                incident.resolution_source = None
         
         db.commit()
         db.refresh(incident)
@@ -258,6 +264,7 @@ class GuardianResponseService:
         elif response_type == "COMPLETED":
             incident.status = IncidentStatus.RESOLVED
             incident.resolved_at = datetime.utcnow()
+            incident.resolution_source = "responder"
             guardian.is_available = True
             guardian.successful_responses = (guardian.successful_responses or 0) + 1
 

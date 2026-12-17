@@ -49,7 +49,17 @@ export type ReporterActivityEntry = {
     status: 'active' | 'in_progress' | 'resolved' | 'cancelled';
     created_at: string;
     closed_at: string | null;
+    resolution_source?: 'reporter' | 'responder' | null;
     reply_minutes: number | null;
+};
+
+export type ReporterAlert = {
+    id: string;
+    reference: string;
+    type: string;
+    status: ReporterActivityEntry['status'];
+    kind: 'received' | 'accepted' | 'arrived' | 'closed';
+    occurred_at: string;
 };
 
 export type ReporterActivity = {
@@ -77,6 +87,13 @@ export class SOSService {
 
     static getActivity() {
         return ApiClient.get<ReporterActivity>(API_ENDPOINTS.SOS.ACTIVITY, undefined, SOS_STATUS_REQUEST_OPTIONS);
+    }
+
+    static async getAlerts(): Promise<ReporterAlert[]> {
+        const result = await ApiClient.get<{ alerts: ReporterAlert[] }>(
+            API_ENDPOINTS.SOS.ALERTS, undefined, SOS_STATUS_REQUEST_OPTIONS,
+        );
+        return result.alerts;
     }
 
     static async getActiveReport(): Promise<ActiveReporterReport | null> {

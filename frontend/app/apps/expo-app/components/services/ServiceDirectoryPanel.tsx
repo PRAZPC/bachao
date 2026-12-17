@@ -1,22 +1,26 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Alert, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { AuthReveal } from '../auth/AuthReveal';
 import { HomeGlass } from '../home/HomeGlass';
 import { HomeIcon } from '../home/HomeIcon';
 import Svg, { Defs, Rect, LinearGradient, Stop } from 'react-native-svg';
 import { demoServicePlaces } from './demoServicePlaces';
+import { ServiceDirections } from './ServiceDirections';
 import {
   callNow, featuredPhotoForPlace, firstAid, helplines, nearbyPlaces, photoForPlace, placeDetail, serviceArt, serviceFilters,
-  type ServiceFilter, type ServiceKind, type ServiceLocation,
+  type DirectoryPlace, type ServiceFilter, type ServiceKind, type ServiceLocation,
 } from './serviceDirectory';
 
-export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true, location, locating, demo = false }: {
+export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true, location, locating, locationDenied, onRefreshLocation, demo = false, offline = false, onEmergency, onDirections }: {
   top: number; bottom: number; reduced: boolean; animateEntrance?: boolean; location: ServiceLocation | null; locating: boolean;
-  demo?: boolean;
+  locationDenied: boolean; onRefreshLocation: () => void;
+  demo?: boolean; offline?: boolean; onEmergency: () => void; onDirections?: (place: DirectoryPlace) => void;
 }) {
   const reduceEntrance = reduced || !animateEntrance;
   const [selected, setSelected] = useState<ServiceFilter>('All');
+  const [destination, setDestination] = useState<DirectoryPlace | null>(null);
+  const openDirections = onDirections ?? setDestination;
   const places = useMemo(() => location ? nearbyPlaces(location) : [], [location]);
   const matching = demo ? demoServicePlaces(selected) : places
     .filter(place => selected === 'All' || place.category === selected)
@@ -98,41 +102,80 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
                 <View style={styles.featureCopy}>
                   <Text style={styles.featureTitle}>{nearest.name}</Text>
                   <Text style={styles.featureDetail}>{nearest.detail}</Text>
-                  <ServiceButton accessibilityRole="button" accessibilityLabel={'Call ' + nearest.name}
-                    disabled={!nearest.phone} accessibilityState={{ disabled: !nearest.phone }}
-                    onPress={() => call(nearest.phone)} style={[styles.featureCall, !nearest.phone && styles.unavailable]}>
-                    <Text style={[styles.actionLabel, styles.primaryLabel]}>Call</Text>
-                  </ServiceButton>
+                  <View style={styles.featureActions}>
+                    {!!nearest.phone && <ServiceButton accessibilityRole="button" accessibilityLabel={'Call ' + nearest.name}
+                      onPress={() => call(nearest.phone)} style={[styles.featureAction, styles.featureCall]}>
+                      <Text style={[styles.actionLabel, styles.primaryLabel]}>Call</Text>
+                    </ServiceButton>}
+                    {'latitude' in nearest && <ServiceButton accessibilityRole="button"
+                      accessibilityLabel={'Directions to ' + nearest.name}
+                      onPress={() => openDirections(nearest)} style={[styles.featureAction, styles.featureDirections]}>
+                      <Text style={styles.actionLabel}>Directions</Text>
+                    </ServiceButton>}
+                  </View>
                 </View>
               </View>
               {others.length ? <View style={styles.list}>
                 {others.map((place, index) => (
-                  <ServiceButton key={place.id} accessibilityRole="button" accessibilityLabel={'Call ' + place.name}
-                    disabled={!place.phone} accessibilityState={{ disabled: !place.phone }}
-                    onPress={() => call(place.phone)} style={[styles.row, index > 0 && styles.rowDivider]}>
-                    <PlaceImage place={place} />
-                    <View style={styles.rowCopy}>
-                      <Text style={styles.rowTitle}>{place.name}</Text>
-                      <Text style={styles.muted}>{place.detail}</Text>
-                    </View>
-                    <View style={styles.callIcon}><HomeIcon name="call" color={place.phone ? authColors.ink : authColors.muted} /></View>
-                  </ServiceButton>
+                  <View key={place.id} style={[styles.row, index > 0 && styles.rowDivider]}>
+                    <ServiceButton accessibilityRole={place.phone ? 'button' : undefined}
+                      accessibilityLabel={place.phone ? 'Call ' + place.name : undefined}
+                      disabled={!place.phone} onPress={() => call(place.phone)} style={styles.listing}>
+                      <PlaceImage place={place} />
+                      <View style={styles.rowCopy}>
+                        <Text style={styles.rowTitle}>{place.name}</Text>
+                        <Text style={styles.muted}>{place.detail}</Text>
+                      </View>
+                      {!!place.phone && <View style={styles.callIcon}><HomeIcon name="call" /></View>}
+                    </ServiceButton>
+                    {'latitude' in place && <ServiceButton accessibilityRole="button"
+                      accessibilityLabel={'Directions to ' + place.name} hitSlop={3}
+                      onPress={() => openDirections(place)} style={styles.callIcon}>
+                      <HomeIcon name="directions" size={16} />
+                    </ServiceButton>}
+                  </View>
                 ))}
               </View> : <Text style={styles.muted}>Nothing else within 3 km.</Text>}
             </>
-          ) : <Text style={styles.muted}>
-            {location ? 'Nothing within 3 km.' : locating ? 'Finding your location…' : 'Location unavailable.'}
-          </Text>}
+          ) : locating ? (
+            <View accessibilityLabel="Finding your location" accessibilityRole="progressbar">
+              {[1, 2, 3].map(item => <View key={item} style={styles.nearbySkeleton} />)}
+            </View>
+          ) : location ? (
+            <View style={[styles.list, styles.row]}>
+              <View style={styles.rowCopy}>
+                <Text style={styles.rowTitle}>
+                  No {({ All: 'services', Hospitals: 'hospitals', Police: 'police stations',
+                    Pharmacy: 'pharmacies', Fire: 'fire stations' })[selected]} within 3 km
+                </Text>
+                <Text style={styles.muted}>{selected === 'All' ? 'Call a helpline above.' : 'Try All, or call a helpline above.'}</Text>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.nearbyNotice}>
+              <HomeIcon name="warning" color="#8A2412" />
+              <View style={styles.rowCopy}>
+                <Text style={styles.nearbyNoticeText}>{locationDenied
+                  ? 'Location is off, so Nearby can’t sort by distance. Helplines above still work.'
+                  : 'Couldn’t find your location.'}</Text>
+                <Pressable accessibilityRole="button" onPress={locationDenied
+                  ? () => void Linking.openSettings().catch(() => Alert.alert('Open device settings', 'Allow location access for Bachau.'))
+                  : onRefreshLocation}>
+                  <Text style={[styles.nearbyNoticeText, styles.nearbyRetry]}>{locationDenied ? 'Turn on' : 'Try again'}</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
           {!demo && <Text accessibilityRole="link" onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {})}
             style={styles.attribution}>© OpenStreetMap contributors</Text>}
         </Panel>
-        <Panel title="First aid" detail="Works offline" reduced={reduceEntrance} order={4}>
+        <Panel title="First aid" detail={demo ? 'Works offline' : 'Guides unavailable'} reduced={reduceEntrance} order={4}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail}
             contentContainerStyle={styles.aidRail} decelerationRate="fast" snapToInterval={150} disableIntervalMomentum>
             {firstAid.map(item => <View key={item.title} style={styles.aidCard}>
               <Image source={item.image} resizeMode="cover" fadeDuration={0} style={styles.aidPhoto} />
               <Text style={styles.aidTitle}>{item.title}</Text>
-              <Text style={styles.aidTime}>{item.time}</Text>
+              {demo && <Text style={styles.aidTime}>{item.time}</Text>}
             </View>)}
           </ScrollView>
         </Panel>
@@ -140,7 +183,7 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
           <HomeGlass panel style={[styles.panel, styles.sharePanel]}>
             <View style={styles.rowCopy}>
               <Text style={styles.rowTitle}>Share live location</Text>
-              <Text style={styles.muted}>{demo ? 'With my 3 emergency contacts' : 'With my emergency contacts'}</Text>
+              <Text style={styles.muted}>{demo ? 'With my 3 emergency contacts' : 'Sharing is unavailable'}</Text>
             </View>
             <View accessibilityRole="button" accessibilityState={{ disabled: true }} style={[styles.shareButton, demo && styles.demoSharing]}>
               <Text style={[styles.actionLabel, demo && styles.filterLabelActive]}>{demo ? 'Sharing' : 'Share'}</Text>
@@ -148,6 +191,15 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
           </HomeGlass>
         </AuthReveal>
       </ScrollView>
+      <Modal visible={!!destination} animationType={reduced ? 'none' : 'fade'} statusBarTranslucent
+        onRequestClose={() => setDestination(null)}>
+        {destination && <ServiceDirections place={destination} offline={offline} reduced={reduced}
+          onBack={() => setDestination(null)} onCall={call}
+          onEmergency={() => {
+            setDestination(null);
+            onEmergency();
+          }} />}
+      </Modal>
     </View>
   );
 }
@@ -215,6 +267,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,.75)', justifyContent: 'center' },
   filterActive: { backgroundColor: '#FBE4D8', borderColor: '#F2C5B3' },
   filterLabel: { color: authColors.ink, fontFamily: authFonts.semibold, fontSize: 14 },
+  nearbySkeleton: { height: 48, borderRadius: 16, marginBottom: 8, backgroundColor: 'rgba(17,17,19,.06)' },
+  nearbyNotice: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14,
+    paddingVertical: 10, paddingHorizontal: 12, backgroundColor: '#FBE1DA' },
+  nearbyNoticeText: { fontFamily: authFonts.semibold, color: '#8A2412', fontSize: 12.5, lineHeight: 17 },
+  nearbyRetry: { textDecorationLine: 'underline', fontFamily: authFonts.bold, paddingVertical: 5 },
   filterLabelActive: { color: '#A8301A' },
   feature: { marginBottom: 4 },
   featurePhoto: { height: 132, borderRadius: 22, overflow: 'hidden', backgroundColor: authColors.soft, alignItems: 'center', justifyContent: 'center' },
@@ -226,11 +283,14 @@ const styles = StyleSheet.create({
   featureCopy: { paddingTop: 12, paddingHorizontal: 2, paddingBottom: 4 },
   featureTitle: { color: authColors.ink, fontFamily: authFonts.heading, fontSize: 19, lineHeight: 23, letterSpacing: -.38, marginTop: 6 },
   featureDetail: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 12, lineHeight: 18, marginTop: 2, marginBottom: 12 },
-  featureCall: { width: '48%', minHeight: 42, borderRadius: 21, paddingHorizontal: 8,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: authColors.red },
+  featureActions: { flexDirection: 'row', gap: 8 },
+  featureAction: { flex: 1, minHeight: 42, borderRadius: 21, paddingHorizontal: 8,
+    alignItems: 'center', justifyContent: 'center' },
+  featureCall: { backgroundColor: authColors.red },
+  featureDirections: { backgroundColor: authColors.soft },
+  listing: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   actionLabel: { fontFamily: authFonts.bold, fontSize: 14, textAlign: 'center', color: authColors.ink },
   primaryLabel: { color: '#fff' },
-  unavailable: { opacity: .56 },
   callIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: authColors.soft, alignItems: 'center', justifyContent: 'center' },
   attribution: { fontFamily: authFonts.body, fontSize: 10, color: authColors.muted, marginTop: 8 },
   aidRail: { paddingHorizontal: 14, paddingBottom: 2, gap: 10 },

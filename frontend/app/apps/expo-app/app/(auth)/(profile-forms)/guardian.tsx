@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useRegistrationField } from '../../hooks/useRegistrationField';
+import { useRoleApplicationExit } from '../../hooks/useRoleApplicationExit';
+import { LeaveRoleApplication } from '../../../components/profile/LeaveRoleApplication';
 import {
   FlatList,
   Image,
@@ -59,10 +61,6 @@ const GuardianApplicationScreen = () => {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
 
-  const leaveApplication = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace('/(online)/account-details');
-  };
   const [formData, setFormData] = useRegistrationField('guardian.formData', {
     fullName: '',
     age: '',
@@ -72,10 +70,11 @@ const GuardianApplicationScreen = () => {
     zoneRegion: '',
     shiftPreference: '',
     specialization: '',
-  });
-  const [certificateUri, setCertificateUri] = useRegistrationField<string | null>('guardian.certificateUri', null);
+  }, from === 'profile');
+  const [certificateUri, setCertificateUri] = useRegistrationField<string | null>('guardian.certificateUri', null, from === 'profile');
   const submitInFlight = React.useRef(false);
   const [submitting, setSubmitting] = useState(false);
+  const applicationExit = useRoleApplicationExit(from, 'guardian', submitting);
   const [error, setError] = useState('');
 
   const pickCertificate = async () => {
@@ -186,8 +185,9 @@ const GuardianApplicationScreen = () => {
         shiftPreference: formData.shiftPreference,
         specialization: formData.specialization,
       });
+      applicationExit.clearDraft();
       if (from === 'profile') {
-        leaveApplication();
+        applicationExit.leave();
       } else {
         router.replace('/(auth)/(profile-forms)/application-submitted');
       }
@@ -215,7 +215,7 @@ const GuardianApplicationScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <AppBar title="Guardian application" onBack={submitting ? undefined : leaveApplication} />
+      <AppBar title="Guardian application" onBack={submitting ? undefined : applicationExit.requestLeave} />
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
         <ScrollView
@@ -392,6 +392,8 @@ const GuardianApplicationScreen = () => {
           </View>
         </View>
       </Modal>
+      {applicationExit.confirming && <LeaveRoleApplication keep={applicationExit.keep}
+        discard={applicationExit.discard} stay={applicationExit.stay} />}
     </SafeAreaView>
   );
 };

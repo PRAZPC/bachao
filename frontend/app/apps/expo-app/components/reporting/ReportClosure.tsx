@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { HomeIcon } from '../home/HomeIcon';
+import { ReportSheet } from './ReportSheet';
 
 const tickEntrance = ZoomIn.duration(700).easing(Easing.bezierFn(0.22, 1, 0.36, 1))
   .reduceMotion(ReduceMotion.System);
@@ -43,7 +44,7 @@ export function ReportClosureConfirmation({ pending, error, onKeepTracking, onCo
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityState={{ busy: pending, disabled: pending }}
           onPress={onConfirm} disabled={pending} style={[styles.modalButton, styles.confirm, pending && styles.pending]}>
-          <Text style={styles.confirmText}>{pending ? 'Closing report…' : 'Yes, I’m safe'}</Text>
+          <Text style={styles.confirmText}>{pending ? 'Closing report…' : error ? 'Try again' : 'Yes, I’m safe'}</Text>
         </Pressable>
       </View>
       </NativeAnimated.View>
@@ -51,16 +52,33 @@ export function ReportClosureConfirmation({ pending, error, onKeepTracking, onCo
   );
 }
 
-export function ReportClosed({ state, markedSafe, reference, onDone }: {
-  state: 'resolved' | 'cancelled'; markedSafe: boolean; reference: string; onDone: () => void;
+export function ReportClosed({ state, markedSafe, reference, bottom, onDone }: {
+  state: 'resolved' | 'cancelled'; markedSafe: boolean; reference: string; bottom: number; onDone: () => void;
 }) {
+  if (!markedSafe) {
+    const cancelled = state === 'cancelled';
+    return (
+      <ReportSheet bottom={bottom}>
+        <View style={styles.closedRow}>
+          <Text accessibilityRole="header" style={styles.dialogTitle}>{cancelled ? 'Cancelled elsewhere' : 'Closed elsewhere'}</Text>
+          <Text style={[styles.statusTag, cancelled && styles.cancelledTag]}>{cancelled ? 'Cancelled' : 'Closed'}</Text>
+        </View>
+        <Text style={styles.dialogBody}>
+          {cancelled ? 'This report was cancelled. Nothing more will be sent.' : 'This report is closed. No further action is needed.'}
+        </Text>
+        <Pressable accessibilityRole="button" onPress={onDone} style={[styles.modalButton, styles.keepTracking]}>
+          <Text style={styles.keepText}>Back to Home</Text>
+        </Pressable>
+      </ReportSheet>
+    );
+  }
   return (
     <View style={styles.closed}>
       <StatusBar style="light" />
       <Animated.View entering={tickEntrance} style={styles.tick}>
         <HomeIcon name="safe" size={54} color="#0E8F7E" />
       </Animated.View>
-      <Text accessibilityRole="header" style={styles.closedTitle}>{markedSafe ? 'You’re marked safe.' : state === 'resolved' ? 'Report closed.' : 'Report cancelled.'}</Text>
+      <Text accessibilityRole="header" style={styles.closedTitle}>You’re marked safe.</Text>
       <Text style={styles.closedBody}>{'Report ' + reference.slice(0, 8).toUpperCase() + ' is closed.'}</Text>
       <Pressable accessibilityRole="button" onPress={onDone} style={styles.done}>
         <Text style={styles.doneText}>Back to Home</Text>
@@ -83,6 +101,10 @@ const styles = StyleSheet.create({
   pending: { opacity: 0.6 },
   confirmText: { fontFamily: authFonts.bold, fontSize: 16, color: authColors.ink, textAlign: 'center' },
   keepText: { fontFamily: authFonts.bold, fontSize: 16, color: '#fff', textAlign: 'center' },
+  closedRow: { flexDirection: 'row', gap: 8, justifyContent: 'space-between', alignItems: 'center' },
+  statusTag: { backgroundColor: '#E4F5F1', color: '#0A6B5E', paddingHorizontal: 9, paddingVertical: 3,
+    borderRadius: 16, overflow: 'hidden', fontSize: 11, fontFamily: authFonts.bold },
+  cancelledTag: { backgroundColor: '#FDF1D8', color: '#8A5A00' },
   closed: { ...StyleSheet.absoluteFillObject, zIndex: 10, justifyContent: 'center', alignItems: 'center',
     padding: 30, backgroundColor: '#0E8F7E' },
   tick: { width: 110, height: 110, borderRadius: 55, justifyContent: 'center', alignItems: 'center',

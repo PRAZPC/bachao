@@ -1,23 +1,28 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import Svg, { Path } from 'react-native-svg';
+import { SmsDeliverySteps } from './SmsDeliverySteps';
 import { ReportSheet } from './ReportSheet';
 
+export type SmsDraftStage = 'prepared' | 'waiting' | 'unsent';
+
 export function SmsDraftPanel({
-  bottom, recipient, localSmoke, title, message, location, waiting, feedback, onBack, onOpen, onCopy, onDone,
+  bottom, recipient, localSmoke, title, message, location, stage, feedback, onBack, onOpen, onCopy, onNotSent, onSent,
 }: {
   bottom: number; recipient?: string; localSmoke: boolean; title: string; message: string; location: string;
-  waiting: boolean; feedback: string; onBack: () => void;
-  onOpen: () => void; onCopy: () => void; onDone: () => void;
+  stage: SmsDraftStage; feedback: string; onBack: () => void;
+  onOpen: () => void; onCopy: () => void; onNotSent: () => void; onSent: () => void;
 }) {
   const [, , , reference] = message.split('-');
+  const prepared = stage === 'prepared';
+  const unsent = stage === 'unsent';
   return (
     <ReportSheet bottom={bottom} onGripPress={onBack}>
       <ScrollView style={styles.scroll} bounces={false} showsVerticalScrollIndicator={false}>
-        {waiting ? (
+        {!prepared ? (
           <View style={styles.waitingHeader}>
-            <Text accessibilityRole="header" style={styles.waitingTitle}>Waiting for you</Text>
-            <Text style={styles.tag}>Unconfirmed</Text>
+            <Text accessibilityRole="header" style={styles.waitingTitle}>{unsent ? 'Draft not sent' : 'Waiting for you'}</Text>
+            <Text style={styles.tag}>{unsent ? 'Not sent' : 'Unconfirmed'}</Text>
           </View>
         ) : (
           <View style={styles.gateway}>
@@ -29,7 +34,7 @@ export function SmsDraftPanel({
         <View style={styles.bubble}>
           <Text style={styles.bubbleTitle}>{'BACHAU · ' + title.toUpperCase()}</Text>
           <Text style={styles.bubbleDetail}>{location}</Text>
-          {!waiting && (
+          {prepared && (
             <>
               {!!reference && <Text style={styles.bubbleDetail}>{'Ref ' + reference}</Text>}
               <Text selectable style={styles.packet}>{message}</Text>
@@ -39,16 +44,25 @@ export function SmsDraftPanel({
             <Path d="M0 0L16 16Q5 16 0 11Z" fill="#34C759" />
           </Svg>
         </View>
-        <Text style={styles.status}>{waiting ? 'Delivery is confirmed when the gateway matches your text.' : localSmoke ? 'Inspect the draft, then cancel it.' : 'Tap Send in Messages'}</Text>
+        <Text style={styles.status}>{prepared ? localSmoke ? 'Inspect the draft, then cancel it.' : 'Tap Send in Messages' :
+          unsent ? 'You left the draft unsent.' : 'Delivery is confirmed when the gateway matches your text.'}</Text>
         {!!feedback && <Text accessibilityRole="alert" style={styles.feedback}>{feedback}</Text>}
-        <Pressable accessibilityRole="button" onPress={waiting ? onDone : onOpen} style={styles.action}>
-          <Text style={styles.actionLabel}>{waiting ? 'I sent it' : 'Open Messages'}</Text>
+        {stage !== 'prepared' && <SmsDeliverySteps stage={stage} />}
+        <Pressable accessibilityRole="button" onPress={prepared || unsent ? onOpen : onSent}
+          style={styles.action}>
+          <Text style={styles.actionLabel}>{prepared || unsent ? 'Open Messages' : 'I sent it'}</Text>
         </Pressable>
-        {!waiting && !!feedback && (
+        {stage === 'waiting' && <Pressable accessibilityRole="button" onPress={onNotSent} style={styles.secondary}>
+          <Text style={styles.secondaryLabel}>Not sent</Text>
+        </Pressable>}
+        {(prepared || unsent) && !!feedback && (
           <Pressable accessibilityRole="button" onPress={onCopy} style={styles.secondary}>
             <Text style={styles.secondaryLabel}>Copy message</Text>
           </Pressable>
         )}
+        {prepared && <Text style={styles.limits}>
+          The text carries category, problem and location. Notes and quick details go with online reports.
+        </Text>}
       </ScrollView>
     </ReportSheet>
   );
@@ -80,5 +94,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center', alignItems: 'center' },
   actionLabel: { fontFamily: authFonts.bold, fontSize: 14, color: '#fff' },
   secondary: { minHeight: 42, justifyContent: 'center', alignItems: 'center' },
+  limits: { marginTop: 8, marginHorizontal: 2, fontFamily: authFonts.body, color: authColors.muted, fontSize: 12, lineHeight: 17 },
   secondaryLabel: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 14 },
 });
