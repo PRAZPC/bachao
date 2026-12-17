@@ -1,21 +1,21 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import Svg, { Path } from 'react-native-svg';
+import { SmsDeliverySteps } from './SmsDeliverySteps';
 import { ReportSheet } from './ReportSheet';
 
-export type SmsDraftStage = 'prepared' | 'waiting' | 'unsent' | 'reported-sent';
+export type SmsDraftStage = 'prepared' | 'waiting' | 'unsent';
 
 export function SmsDraftPanel({
-  bottom, recipient, localSmoke, title, message, location, stage, feedback, onBack, onOpen, onCopy, onDone, onNotSent, onSent,
+  bottom, recipient, localSmoke, title, message, location, stage, feedback, onBack, onOpen, onCopy, onNotSent, onSent,
 }: {
   bottom: number; recipient?: string; localSmoke: boolean; title: string; message: string; location: string;
   stage: SmsDraftStage; feedback: string; onBack: () => void;
-  onOpen: () => void; onCopy: () => void; onDone: () => void; onNotSent: () => void; onSent: () => void;
+  onOpen: () => void; onCopy: () => void; onNotSent: () => void; onSent: () => void;
 }) {
   const [, , , reference] = message.split('-');
   const prepared = stage === 'prepared';
   const unsent = stage === 'unsent';
-  const reportedSent = stage === 'reported-sent';
   return (
     <ReportSheet bottom={bottom} onGripPress={onBack}>
       <ScrollView style={styles.scroll} bounces={false} showsVerticalScrollIndicator={false}>
@@ -47,18 +47,10 @@ export function SmsDraftPanel({
         <Text style={styles.status}>{prepared ? localSmoke ? 'Inspect the draft, then cancel it.' : 'Tap Send in Messages' :
           unsent ? 'You left the draft unsent.' : 'Delivery is confirmed when the gateway matches your text.'}</Text>
         {!!feedback && <Text accessibilityRole="alert" style={styles.feedback}>{feedback}</Text>}
-        {!prepared && <View style={styles.progress}>
-          {['Draft prepared on this phone', 'You say you sent it', 'Gateway confirmed delivery'].map((label, index) => (
-            <View key={label} style={styles.step}>
-              <View style={[styles.dot, index === 0 && styles.done, index === 1 && !unsent && styles.current,
-                index === 1 && reportedSent && styles.done]} />
-              <Text style={styles.stepLabel}>{label}</Text>
-            </View>
-          ))}
-        </View>}
-        <Pressable accessibilityRole="button" onPress={reportedSent ? onDone : prepared || unsent ? onOpen : onSent}
+        {stage !== 'prepared' && <SmsDeliverySteps stage={stage} />}
+        <Pressable accessibilityRole="button" onPress={prepared || unsent ? onOpen : onSent}
           style={styles.action}>
-          <Text style={styles.actionLabel}>{reportedSent ? 'Back to Home' : prepared || unsent ? 'Open Messages' : 'I sent it'}</Text>
+          <Text style={styles.actionLabel}>{prepared || unsent ? 'Open Messages' : 'I sent it'}</Text>
         </Pressable>
         {stage === 'waiting' && <Pressable accessibilityRole="button" onPress={onNotSent} style={styles.secondary}>
           <Text style={styles.secondaryLabel}>Not sent</Text>
@@ -103,11 +95,5 @@ const styles = StyleSheet.create({
   actionLabel: { fontFamily: authFonts.bold, fontSize: 14, color: '#fff' },
   secondary: { minHeight: 42, justifyContent: 'center', alignItems: 'center' },
   limits: { marginTop: 8, marginHorizontal: 2, fontFamily: authFonts.body, color: authColors.muted, fontSize: 12, lineHeight: 17 },
-  progress: { marginBottom: 8 },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, paddingHorizontal: 2 },
-  stepLabel: { fontFamily: authFonts.semibold, color: authColors.ink, fontSize: 13.5 },
-  dot: { height: 20, width: 20, borderRadius: 10, backgroundColor: '#1111131F' },
-  current: { backgroundColor: '#E7A11A' },
-  done: { backgroundColor: '#2FA783' },
   secondaryLabel: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 14 },
 });

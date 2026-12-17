@@ -186,7 +186,8 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
       <View style={[styles.cell, styles.destination]}>
         <Text style={styles.muted}>To</Text>
         <Text style={styles.value}>{place.name}</Text>
-        <Text style={styles.muted}>{route ? `${distance} · about ${route.minutes} min by car` : 'Distance unavailable'}</Text>
+        {route ? <Text style={styles.muted}>{`${distance} · about ${route.minutes} min by car`}</Text> :
+          state !== 'finding' && state !== 'routing' && <Text style={styles.muted}>Distance unavailable</Text>}
       </View>
     </View>
 

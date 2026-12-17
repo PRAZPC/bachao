@@ -28,7 +28,7 @@ import { AppBar, Button, Card, StatusChip } from '../ui';
 import SosSendControl from '../SosSendControl';
 import SmsReceiptPanel from '../SmsReceiptPanel';
 import { SOSService, type DispatchPreview } from '../../app/services/api/sos.service';
-import { rememberSmsHandoff } from '../../app/services/smsHandoffStorage';
+import { rememberSmsHandoff, updateSmsHandoff } from '../../app/services/smsHandoffStorage';
 import { colors } from '../../app/config/theme';
 import { setStringAsync } from 'expo-clipboard';
 import {
@@ -300,6 +300,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
         setSmsStage('unsent');
         setSmsFeedback('Local draft returned from Messages.');
       } else {
+        if (result === 'cancelled') await updateSmsHandoff(smsHandoff.body, 'unsent');
         setSmsStage(result === 'cancelled' ? 'unsent' : 'waiting');
       }
     } catch {
@@ -438,8 +439,14 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       <SmsDraftPanel bottom={home.bottom} recipient={smsHandoff.recipients[0]} localSmoke={localSmoke} title={details || reportTitle}
         location={location} message={smsHandoff.body} stage={smsStage} feedback={smsFeedback}
         onBack={smsStage !== 'prepared' ? () => setSmsStage('prepared') : closeSmsHandoff}
-        onOpen={openMessages} onCopy={copySms} onDone={home.onBack}
-        onNotSent={() => setSmsStage('unsent')} onSent={() => setSmsStage('reported-sent')} />
+        onOpen={openMessages} onCopy={copySms}
+        onNotSent={() => {
+          setSmsStage('unsent');
+          if (!localSmoke) void updateSmsHandoff(smsHandoff.body, 'unsent');
+        }} onSent={() => {
+          if (localSmoke) home.onBack();
+          else void updateSmsHandoff(smsHandoff.body, 'reported-sent').then(home.onBack);
+        }} />
     );
   }
 

@@ -10,7 +10,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
 jest.mock('../home/HomeGlass', () => ({ HomeGlass: 'HomeGlass' }));
-jest.mock('../../app/services/smsHandoffStorage', () => ({ readSmsHandoff: async () => null }));
+jest.mock('../../app/services/smsHandoffStorage', () => ({ readSmsHandoffDetails: async () => null }));
 jest.mock('../../app/services/api/client', () => ({
   __esModule: true,
   default: { getSessionVersion: jest.fn(), subscribeSession: jest.fn() },
@@ -88,6 +88,24 @@ test('a failed feed can retry and show the empty state', async () => {
   expect(rendered()).toContain('Couldn’t refresh.');
   await act(async () => findButton('Retry').props.onPress());
   expect(rendered()).toContain('No alerts yet');
+});
+
+test('an open feed refreshes from the server and stops when the sheet is hidden', async () => {
+  jest.useFakeTimers();
+  try {
+    const accepted = { ...closed, id: 'live-report:accepted', reference: 'live-report', status: 'in_progress', kind: 'accepted' };
+    await act(async () => { tree = create(<CitizenAlerts {...props} />); });
+    expect(findButton('Responder accepted')).toBeUndefined();
+    SOSService.getAlerts.mockResolvedValue([accepted, closed]);
+    await act(async () => { jest.advanceTimersByTime(10000); });
+    expect(findButton('Responder accepted')).toBeDefined();
+
+    await act(async () => { tree.update(<CitizenAlerts {...props} visible={false} />); });
+    await act(async () => { jest.advanceTimersByTime(30000); });
+    expect(SOSService.getAlerts).toHaveBeenCalledTimes(2);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('Android shows Alerts without a native dialog and Back returns from details before closing', async () => {

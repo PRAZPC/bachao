@@ -88,3 +88,24 @@ test('storage failures allow handoff to continue and leave recovery empty', asyn
   expect(mockWrite).toHaveBeenCalledTimes(1);
   expect(mockRead).toHaveBeenCalledTimes(1);
 });
+
+test('reporting a send survives reopening but is recorded separately from a gateway receipt', async () => {
+  const storage = loadStorage();
+  mockGetToken.mockResolvedValue(tokenFor('reporter-a'));
+  await storage.rememberSmsHandoff('sms-packet');
+  expect(await storage.readSmsHandoffDetails()).toEqual({ packet: 'sms-packet', state: 'opened' });
+  await storage.updateSmsHandoff('sms-packet', 'reported-sent');
+  jest.resetModules();
+  expect(await loadStorage().readSmsHandoffDetails()).toEqual({ packet: 'sms-packet', state: 'reported-sent' });
+});
+
+test('an unsent draft is hidden and delayed actions cannot replace a later packet', async () => {
+  const storage = loadStorage();
+  mockGetToken.mockResolvedValue(tokenFor('reporter-a'));
+  await storage.rememberSmsHandoff('old-draft');
+  await storage.updateSmsHandoff('old-draft', 'unsent');
+  expect(await storage.readSmsHandoffDetails()).toBeNull();
+  await storage.rememberSmsHandoff('newer-draft');
+  await storage.updateSmsHandoff('old-draft', 'reported-sent');
+  expect(await storage.readSmsHandoffDetails()).toEqual({ packet: 'newer-draft', state: 'opened' });
+});
