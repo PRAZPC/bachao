@@ -30,7 +30,6 @@ import {
 } from '../../../components/profile/RoleApplicationForm';
 import type { IconComponent } from '../../../components/ui';
 import { radius } from '../../config/theme';
-import { authFonts } from '../../config/authTheme';
 import { submitVolunteerApplication } from '../../services/volunteerApplication';
 import { photoSizeError } from '../../services/photoLimits';
 import RegistrationDraft from '../../services/registrationDraft';
@@ -398,8 +397,7 @@ const VolunteerKYCScreen = () => {
       <RoleApplicationCard style={styles.noteCard}>
         <ShieldCheck size={20} color={colors.beaconText} strokeWidth={1.75} />
         <Text style={[styles.caption, styles.flex]}>
-          Your documents will be verified within <Text style={styles.bold}>24-48 hours</Text>.
-          You will receive a notification once verification is complete.
+          After submitting, follow your review in Account under Role applications.
         </Text>
       </RoleApplicationCard>
     </RoleApplicationForm>
@@ -415,7 +413,6 @@ const styles = StyleSheet.create({
   fields: { gap: 16 },
   label: { ...typography.label, color: colors.text2, marginBottom: 8 },
   caption: { ...typography.caption, color: colors.text3 },
-  bold: { fontFamily: authFonts.semibold, color: colors.text },
   star: { color: colors.beaconText },
   pressed: { backgroundColor: colors.pressed },
   docList: { gap: 12 },
