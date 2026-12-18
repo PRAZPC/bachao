@@ -2,7 +2,8 @@
 from typing import Optional
 
 from fastapi import Depends, HTTPException, Request
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError
 from sqlalchemy.orm import Session
 
 from core.config import settings
@@ -47,7 +48,7 @@ def require_staff(request: Request, db: Session = Depends(get_db)):
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         user_id = int(payload.get("sub"))
-    except (JWTError, TypeError, ValueError):
+    except (InvalidTokenError, TypeError, ValueError):
         raise _not_signed_in(request)
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:

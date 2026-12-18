@@ -29,7 +29,10 @@
     "supabase:db:dump:local": "supabase db dump --local --data-only"
   },
   "jest": {
-    "preset": "jest-expo"
+    "preset": "jest-expo",
+    "transformIgnorePatterns": [
+      "/node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|decode-uri-component(?:/|$))"
+    ]
   },
   "dependencies": {
     "@expo/vector-icons": "catalog:",
