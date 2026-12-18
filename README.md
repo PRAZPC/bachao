@@ -76,13 +76,13 @@ flowchart LR
 | Part | Stack (versions read from the repository) |
 |---|---|
 | Backend | FastAPI, Starlette, Uvicorn, SQLAlchemy, SQLite by default, Pydantic settings, Jinja2 templates, JWT (`python-jose`). Developed on Python 3.14 |
-| App | Expo ~52, React Native ^0.76, Expo Router ~4, React 18.3, TypeScript ^5.7, NativeWind, pnpm 9.12.0 workspace with Turborepo, Node 18 or newer |
+| App | Expo ~52, React Native ^0.76, Expo Router ~4, React 18.3, TypeScript ^5.7, NativeWind, pnpm 9.12.0 workspace with Turborepo, Node 22 or newer |
 | Maps | Leaflet inside a WebView (a frame on the web) with OpenStreetMap tiles; road routes from the public OSRM demo server (development only) |
 | SMS | `packages/sms-core`: a TypeScript encoder and a Python decoder, plus the written spec |
 
 ## Local development
 
-Run the commands below in **Ubuntu WSL 2** or native Linux. A checkout in the Linux filesystem (for example `~/src/bachao`) works, including paths with spaces. Web development needs Git, Python 3.11+ with `venv` (on Ubuntu, install the matching `python3-venv` package), and Node.js 18+ with Corepack or pnpm 9.12.0 on the Linux PATH. Use a supported Node.js release. Load your Node version manager before running these commands. Physical Android also needs Windows WSL interoperability, Windows Platform-Tools, and Expo Go for the repository's Expo SDK.
+Run the commands below in **Ubuntu WSL 2** or native Linux. A checkout in the Linux filesystem (for example `~/src/bachao`) works, including paths with spaces. Web development needs Git, Python 3.11+ with `venv` (on Ubuntu, install the matching `python3-venv` package), and Node.js 22+ with Corepack or pnpm 9.12.0 on the Linux PATH. Use a supported Node.js release. Load your Node version manager before running these commands. Physical Android also needs Windows WSL interoperability, Windows Platform-Tools, and Expo Go for the repository's Expo SDK.
 
 ### Set up and start
 
