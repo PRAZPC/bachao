@@ -64,17 +64,19 @@ function AlertRow({ title, subtitle, badge, tone, type, onPress, disabled, divid
 }) {
   const art = category(type)?.image;
   return (
-    <Pressable style={({ pressed }) => [styles.feedRow, divided && styles.divider, pressed && styles.feedRowPressed]}
+    <Pressable style={divided && styles.divider} android_ripple={{ color: '#EFEDE8' }}
       accessibilityRole="button" accessibilityState={{ disabled }} onPress={onPress} disabled={disabled}>
-      <View style={styles.photo}>
-        {art ? <Image source={art} style={styles.art} resizeMode="contain" /> :
-          <Feather name="message-square" size={23} color={authColors.ink} />}
+      <View style={styles.feedRow}>
+        <View style={styles.photo}>
+          {art ? <Image source={art} style={styles.art} resizeMode="contain" /> :
+            <Feather name="message-square" size={23} color={authColors.ink} />}
+        </View>
+        <View style={styles.copy}>
+          <Text style={styles.label}>{title}</Text>
+          <Text style={styles.muted}>{subtitle}</Text>
+        </View>
+        {badge && <Badge label={badge} tone={tone} />}
       </View>
-      <View style={styles.copy}>
-        <Text style={styles.label}>{title}</Text>
-        <Text style={styles.muted}>{subtitle}</Text>
-      </View>
-      {badge && <Badge label={badge} tone={tone} />}
     </Pressable>
   );
 }
@@ -285,7 +287,6 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: '#11111314', padding: 12 },
   feedGroup: { backgroundColor: '#FFFFFFBF', borderRadius: 22, borderWidth: 1, borderColor: authColors.line, overflow: 'hidden' },
   feedRow: { flexDirection: 'row', gap: 10, alignItems: 'center', minHeight: 64, padding: 10 },
-  feedRowPressed: { backgroundColor: '#EFEDE8' },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: authColors.line },
   summaryCard: { backgroundColor: '#FFFFFFBF', borderRadius: 22, borderWidth: 1, borderColor: authColors.line, padding: 12, gap: 8 },
   summaryHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
