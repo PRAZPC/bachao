@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from api import sms, sos, dispatcher, user, guardians, health, dashboard, metrics, staff_auth, organizations, organization_incidents, abilities_dashboard, volunteers, directions
@@ -20,15 +21,8 @@ from middleware import (
     APIMetricsMiddleware
 )
 
-app = FastAPI(
-    title="Bachao Emergency Backend", 
-    version="1.0",
-    description="Emergency response system with SMS ingress, guardian dispatch, and real-time coordination"
-)
-
-# Initialize database on startup
-@app.on_event("startup")
-def startup_event():
+@asynccontextmanager
+async def lifespan(app: FastAPI):
     """Initialize database tables on startup"""
     print("[*] Starting Bachao Backend...")
     print("[*] Initializing database...")
@@ -44,12 +38,21 @@ def startup_event():
     print("   - Request validation & security")
     print("   - Response compression (gzip)")
     print("   - API metrics collection")
-    
+
     # Create uploads directories
     os.makedirs("uploads/user_photos", exist_ok=True)
     os.makedirs("uploads/citizenship", exist_ok=True)
     os.makedirs("uploads/certificates", exist_ok=True)
     print("[OK] Upload directories created!")
+    yield
+
+
+app = FastAPI(
+    title="Bachao Emergency Backend",
+    version="1.0",
+    lifespan=lifespan,
+    description="Emergency response system with SMS ingress, guardian dispatch, and real-time coordination"
+)
 
 # Register middleware in reverse order (last added executes first)
 # Error handler should catch errors from all other middleware
