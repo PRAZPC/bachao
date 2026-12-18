@@ -10,9 +10,9 @@ export type HomeTab = typeof tabs[number];
 const tabNames: Record<HomeTab, string> = { home: 'Home', services: 'Services', activity: 'Activity', profile: 'Profile' };
 const segmentEase = Easing.bezier(0.34, 1.3, 0.5, 1);
 
-export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts, onRecenter, canAlert, showRecenter, showMapButtons = true, reduced }: {
+export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts, alertsExpanded, onRecenter, canAlert, showRecenter, showMapButtons = true, reduced }: {
   top: number; location: string; accuracy: string; offline: boolean; onMode: (offline: boolean) => void;
-  onAlerts?: () => void; onRecenter: () => void; canAlert: boolean; showRecenter: boolean; showMapButtons?: boolean; reduced: boolean;
+  onAlerts?: () => void; alertsExpanded?: boolean; onRecenter: () => void; canAlert: boolean; showRecenter: boolean; showMapButtons?: boolean; reduced: boolean;
 }) {
   const thumb = useRef(new Animated.Value(offline ? 1 : 0)).current;
   useEffect(() => {
@@ -49,7 +49,7 @@ export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts
       <Text style={styles.attribution}>OpenFreeMap {'\u00a9'} OpenMapTiles, data {'\u00a9'} OpenStreetMap</Text>
       {showMapButtons && onAlerts && <HomeGlass style={[styles.round, styles.alerts]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Alerts" disabled={!canAlert}
-          accessibilityState={{ disabled: !canAlert }} onPress={onAlerts} style={styles.center}>
+          accessibilityState={{ disabled: !canAlert, expanded: alertsExpanded }} onPress={onAlerts} style={styles.center}>
           <HomeIcon name="alerts" />
         </Pressable>
       </HomeGlass>}

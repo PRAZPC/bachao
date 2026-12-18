@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, BackHandler, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { ActivityIndicator, BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { Feather } from '@expo/vector-icons';
@@ -134,10 +133,13 @@ function AlertsSheet({
 
   const { gesture, slide } = useSheetDismiss(goBack, reduced);
 
-  if (!visible) return null;
+  if (!open) return null;
 
-  const sheet = (
-    <Animated.View style={[styles.anchor, { bottom }, slide]} entering={reduced ? undefined : sheetEnter} accessibilityViewIsModal>
+  return (
+    <Animated.View pointerEvents={visible ? 'box-none' : 'none'} accessibilityElementsHidden={!visible}
+      importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
+      style={[styles.anchor, { bottom }, slide, !visible && styles.hidden]}
+      entering={reduced ? undefined : sheetEnter}>
       <HomeGlass sheet style={styles.sheet}>
         <DismissGrip gesture={gesture} label={selection ? "Dismiss alert details" : "Dismiss Alerts"} onPress={goBack} />
         <AuthReveal key={selection?.kind ?? "feed"} active reduced={reduced} delay={0} duration={190}
@@ -271,26 +273,12 @@ function AlertsSheet({
       </HomeGlass>
     </Animated.View>
   );
-
-  if (Platform.OS === 'android') return (
-    <View style={styles.overlay}>
-      <View style={StyleSheet.absoluteFill} onStartShouldSetResponder={() => true} importantForAccessibility="no" />
-      {sheet}
-    </View>
-  );
-
-  return (
-    <Modal transparent statusBarTranslucent visible animationType="none" onRequestClose={goBack}>
-      <GestureHandlerRootView style={styles.modalRoot}>{sheet}</GestureHandlerRootView>
-    </Modal>
-  );
 }
 
 const styles = StyleSheet.create({
-  modalRoot: { flex: 1 },
+  hidden: { display: 'none' },
   stageContent: { flexShrink: 1, minHeight: 0 },
-  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 20 },
-  anchor: { position: 'absolute', top: 56, left: 10, right: 10, justifyContent: 'flex-end', alignItems: 'center' },
+  anchor: { position: 'absolute', top: 56, left: 10, right: 10, justifyContent: 'flex-end', alignItems: 'center', zIndex: 20 },
   sheet: { width: '100%', maxWidth: 520, maxHeight: '100%', borderRadius: 32, paddingHorizontal: 14, paddingBottom: 14 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   headerAction: { height: 48, width: 48, borderRadius: 24, backgroundColor: '#FFFFFFBF', borderWidth: 1, borderColor: '#11111314',
