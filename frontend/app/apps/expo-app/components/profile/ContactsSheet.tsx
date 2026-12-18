@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
-import { DismissGrip, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { AuthReveal } from '../auth/AuthReveal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -85,21 +85,21 @@ export function ContactsSheet({ session, offline, reduced, onClose }: {
     }
   }
 
-  const { gesture, slide } = useSheetDismiss(back, reduced, !saving);
+  const { gesture, slide, dismiss, closing } = useSheetDismiss(back, reduced, !saving, !editor);
 
   return (
-    <Modal visible transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={back}>
+    <Modal visible transparent animationType="none" onRequestClose={dismiss}>
       <GestureHandlerRootView style={styles.modalRoot}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[styles.scrim, { paddingBottom: Math.max(10, insets.bottom) }]}>
-        <Pressable accessible={false} onPress={back} style={StyleSheet.absoluteFill} />
-        <Animated.View style={[styles.sheet, slide]} accessibilityViewIsModal>
-          {saving ? <View style={styles.busyGripSpace} /> : <DismissGrip gesture={gesture} label={editor ? 'Cancel changes' : 'Close Contacts'} onPress={back} />}
+        <Pressable accessible={false} onPress={dismiss} style={StyleSheet.absoluteFill} />
+        <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : sheetEnter} pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
+          {saving ? <View style={styles.busyGripSpace} /> : <DismissGrip gesture={gesture} label={editor ? 'Cancel changes' : 'Close Contacts'} onPress={dismiss} />}
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <AuthReveal key={editor?.kind ?? 'list'} active reduced={reduced} delay={0} duration={190}
             initialOpacity={0.84} distance={editor ? 8 : -8} style={styles.stage}>
           <View style={styles.header}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} style={styles.back}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={dismiss} style={styles.back}>
               <HomeIcon name="back" />
             </Pressable>
             <Text accessibilityRole="header" style={styles.title}>{editor?.kind === 'remove' ? `Remove ${editor.contact.name || 'contact'}?` :
@@ -118,7 +118,7 @@ export function ContactsSheet({ session, offline, reduced, onClose }: {
               <Pressable accessibilityRole="button" disabled={offline || saving} onPress={() => void apply()} style={styles.primary}>
                 <Text style={styles.primaryText}>{saving ? 'Saving…' : editor.kind === 'remove' ? 'Remove' : 'Save'}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" disabled={saving} onPress={back} style={styles.secondary}>
+              <Pressable accessibilityRole="button" disabled={saving} onPress={dismiss} style={styles.secondary}>
                 <Text style={styles.label}>{editor.kind === 'remove' ? 'Keep' : 'Cancel'}</Text>
               </Pressable>
             </>

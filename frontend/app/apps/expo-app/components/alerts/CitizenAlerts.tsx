@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, BackHandler, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
-import { DismissGrip, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { Feather } from '@expo/vector-icons';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
@@ -137,7 +137,7 @@ function AlertsSheet({
   if (!visible) return null;
 
   const sheet = (
-    <Animated.View style={[styles.anchor, { bottom }, slide]} accessibilityViewIsModal>
+    <Animated.View style={[styles.anchor, { bottom }, slide]} entering={reduced ? undefined : sheetEnter} accessibilityViewIsModal>
       <HomeGlass sheet style={styles.sheet}>
         <DismissGrip gesture={gesture} label={selection ? "Dismiss alert details" : "Dismiss Alerts"} onPress={goBack} />
         <AuthReveal key={selection?.kind ?? "feed"} active reduced={reduced} delay={0} duration={190}
@@ -273,14 +273,14 @@ function AlertsSheet({
   );
 
   if (Platform.OS === 'android') return (
-    <AuthReveal active reduced={reduced} delay={0} duration={200} style={styles.overlay}>
+    <View style={styles.overlay}>
       <View style={StyleSheet.absoluteFill} onStartShouldSetResponder={() => true} importantForAccessibility="no" />
       {sheet}
-    </AuthReveal>
+    </View>
   );
 
   return (
-    <Modal transparent statusBarTranslucent visible animationType={reduced ? 'none' : 'fade'} onRequestClose={goBack}>
+    <Modal transparent statusBarTranslucent visible animationType="none" onRequestClose={goBack}>
       <GestureHandlerRootView style={styles.modalRoot}>{sheet}</GestureHandlerRootView>
     </Modal>
   );

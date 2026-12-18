@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { DismissGrip, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { HomeIcon } from '../home/HomeIcon';
@@ -27,10 +27,11 @@ export function GuardianResponseSheet({ title, children, map, onBack }: {
   const reduced = useReducedMotion();
   const { gesture, slide } = useSheetDismiss(onBack, reduced);
   return (
-    <Modal visible statusBarTranslucent transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={onBack}>
+    <Modal visible statusBarTranslucent transparent animationType="none" onRequestClose={onBack}>
       <GestureHandlerRootView style={styles.screen}>
         {!!map && <View style={StyleSheet.absoluteFill}>{map}</View>}
-        <Animated.View pointerEvents="box-none" style={[styles.anchor, { bottom: Math.max(14, insets.bottom + 8) }, slide]}>
+        <Animated.View pointerEvents="box-none" style={[styles.anchor, { bottom: Math.max(14, insets.bottom + 8) }, slide]}
+          entering={reduced ? undefined : sheetEnter}>
           <HomeGlass sheet style={styles.sheet}>
             <DismissGrip gesture={gesture} label="Dismiss Guardian response" onPress={onBack} />
             <View style={styles.header}>

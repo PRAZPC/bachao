@@ -1,13 +1,33 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { FadeInUp, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
-export function useSheetDismiss(onDismiss: () => void, reduced: boolean, enabled = true) {
+export const sheetEnter = FadeInUp.duration(180);
+
+export function useSheetDismiss(onDismiss: () => void, reduced: boolean, enabled = true, animateExit = false) {
   const offset = useSharedValue(0);
   const start = useSharedValue(0);
+  const visibility = useSharedValue(1);
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+
+  useEffect(() => () => cancelAnimation(visibility), [visibility]);
+
+  const dismiss = useCallback(() => {
+    if (!enabled || closingRef.current) return;
+    if (reduced || !animateExit) {
+      onDismiss();
+      return;
+    }
+    closingRef.current = true;
+    setClosing(true);
+    visibility.value = withTiming(0, { duration: 130 }, finished => {
+      if (finished) runOnJS(onDismiss)();
+    });
+  }, [animateExit, enabled, onDismiss, reduced, visibility]);
   const gesture = useMemo(() => Gesture.Pan()
-    .enabled(enabled)
+    .enabled(enabled && !closing)
     .activeOffsetY(8)
     .failOffsetX([-16, 16])
     .maxPointers(1)
@@ -21,14 +41,17 @@ export function useSheetDismiss(onDismiss: () => void, reduced: boolean, enabled
     .onEnd(event => {
       const distance = event.translationY;
       if (distance >= 84 || (distance >= 26 && event.velocityY > 550)) {
-        runOnJS(onDismiss)();
+        runOnJS(dismiss)();
       }
     })
     .onFinalize(() => {
       offset.value = reduced ? 0 : withSpring(0, { damping: 29, stiffness: 340, overshootClamping: true });
-    }), [enabled, offset, onDismiss, reduced, start]);
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
-  return { gesture, slide };
+    }), [closing, dismiss, enabled, offset, reduced, start]);
+  const slide = useAnimatedStyle(() => ({
+    opacity: visibility.value,
+    transform: [{ translateY: offset.value + (1 - visibility.value) * 14 }],
+  }));
+  return { gesture, slide, dismiss, closing };
 }
 
 export function DismissGrip({ gesture, label, onPress }: {

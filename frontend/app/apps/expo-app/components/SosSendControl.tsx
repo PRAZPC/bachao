@@ -132,7 +132,7 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
   }
 
   if (home && (phase === 'confirm' || phase === 'queued')) return (
-    <Modal transparent statusBarTranslucent visible animationType={reduced ? 'none' : 'fade'} onRequestClose={handleBack}>
+    <Modal transparent statusBarTranslucent visible animationType="none" onRequestClose={handleBack}>
       {phase === 'queued' ? (
         <View style={styles.toast}>
           <Text accessibilityLiveRegion="polite" style={styles.toastLabel}>Sending SOS in {seconds} seconds</Text>

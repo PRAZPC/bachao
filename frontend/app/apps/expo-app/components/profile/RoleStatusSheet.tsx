@@ -11,7 +11,7 @@ import { TrackingDrawer } from '../reporting/ReportSheet';
 
 const ignoreHeight = () => {};
 
-export function RoleStatusSheet({ title, onBack, children, gripName = 'application status' }: { title: string; onBack: () => void; children: ReactNode; gripName?: string }) {
+export function RoleStatusSheet({ title, onBack, children, gripName = 'application status', dim = true }: { title: string; onBack: () => void; children: ReactNode; gripName?: string; dim?: boolean }) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   useFocusEffect(useCallback(() => {
@@ -23,12 +23,12 @@ export function RoleStatusSheet({ title, onBack, children, gripName = 'applicati
   }, [onBack]));
 
   return (
-    <View style={styles.screen} accessibilityViewIsModal>
+    <View style={[styles.screen, dim && styles.scrim]} accessibilityViewIsModal>
       <StatusBar style="dark" />
       <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onBack} />
       <View style={[styles.bounds, { top: insets.top }]} pointerEvents="box-none">
         <TrackingDrawer bottom={Math.max(12, insets.bottom)} reduced={reduced} onHeightChange={ignoreHeight}
-          gripName={gripName}>
+          gripName={gripName} animateEntrance>
           <View style={styles.content}>
             <View style={styles.header}>
               <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
@@ -76,7 +76,8 @@ export const roleStatusText = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#11111326' },
+  screen: { flex: 1 },
+  scrim: { backgroundColor: '#11111326' },
   bounds: { ...StyleSheet.absoluteFillObject },
   content: { gap: 10, paddingBottom: 2 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },

@@ -1,7 +1,7 @@
 // Volunteer application status: the stage, and the reason if staff rejected it.
 import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, ActivityIndicator } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
 import { authColors } from '../config/authTheme';
 import { VolunteersService } from '../services/api/volunteer.service';
@@ -13,6 +13,7 @@ type Gate = 'loading' | 'none' | 'ready' | 'error';
 
 export default function VolunteerStatusScreen() {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const [gate, setGate] = useState<Gate>('loading');
   const [application, setApplication] = useState<MyVolunteerApplication | null>(null);
   const loadSeq = useRef(0);
@@ -51,7 +52,7 @@ export default function VolunteerStatusScreen() {
   };
 
   return (
-    <RoleStatusSheet title="Volunteer application" onBack={goBack}>
+    <RoleStatusSheet title="Volunteer application" dim={from !== "account"} onBack={goBack}>
 
       {gate === 'loading' && <ActivityIndicator size="large" color={authColors.red} style={styles.loader} />}
       {gate === 'none' && (

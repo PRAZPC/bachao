@@ -1,3 +1,5 @@
+import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { sheetEnter } from '../../../components/SheetMotion';
 import React, { useState } from 'react';
 import { useRegistrationField } from '../../hooks/useRegistrationField';
 import {
@@ -43,6 +45,7 @@ function SelectBox({ label, value, onPress }: { label: string; value: string; on
 
 const CivilianProfileScreen = () => {
   const router = useRouter();
+  const reduced = useReducedMotion();
 
   const [formData, setFormData] = useRegistrationField('civilian.formData', {
     fullName: '',
@@ -220,10 +223,10 @@ const CivilianProfileScreen = () => {
         </View>
       </KeyboardAvoidingView>
 
-      <Modal visible={dropdownVisible} transparent animationType="fade" onRequestClose={closeDropdown}>
+      <Modal visible={dropdownVisible} transparent animationType="none" onRequestClose={closeDropdown}>
         <View style={styles.modalRoot}>
           <Pressable style={StyleSheet.absoluteFill} onPress={closeDropdown} accessibilityRole="button" accessibilityLabel="Close" />
-          <View style={styles.sheet}>
+          <Animated.View style={styles.sheet} entering={reduced ? undefined : sheetEnter}>
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>{getDropdownTitle()}</Text>
               <IconButton icon={X} onPress={closeDropdown} accessibilityLabel="Close" size={36} />
@@ -247,7 +250,7 @@ const CivilianProfileScreen = () => {
                 );
               }}
             />
-          </View>
+          </Animated.View>
         </View>
       </Modal>
     </SafeAreaView>

@@ -6,7 +6,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { AuthReveal } from '../auth/AuthReveal';
-import { DismissGrip, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { HomeGlass } from '../home/HomeGlass';
 import { useSheetDrag } from '../useSheetDrag';
 
@@ -42,9 +42,9 @@ export function ReportSheet({ bottom, onGripPress, gripLabel = 'Back to review',
   );
 }
 
-export function TrackingDrawer({ bottom, reduced, onHeightChange, onGripLongPress, gripName = 'tracking', enabled = true, children }: {
+export function TrackingDrawer({ bottom, reduced, onHeightChange, onGripLongPress, gripName = 'tracking', enabled = true, animateEntrance = false, children }: {
   bottom: number; reduced: boolean; onHeightChange: (height: number) => void;
-  onGripLongPress?: () => void; gripName?: string; enabled?: boolean; children: ReactNode;
+  onGripLongPress?: () => void; gripName?: string; enabled?: boolean; animateEntrance?: boolean; children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [height, setHeight] = useState(0);
@@ -82,6 +82,7 @@ export function TrackingDrawer({ bottom, reduced, onHeightChange, onGripLongPres
     <Animated.View pointerEvents="box-none" style={[styles.position, styles.clip, { bottom }, clip]}>
       <GestureDetector gesture={drag} touchAction="pan-y">
         <Animated.View style={[styles.content, styles.face, slide]}
+          entering={animateEntrance && !reduced ? sheetEnter : undefined}
           onLayout={event => setHeight(Math.ceil(event.nativeEvent.layout.height))}>
           <HomeGlass sheet style={[styles.sheet, styles.drawerSheet]}>
             <ReportGrip label={`${collapsed ? 'Expand' : 'Collapse'} ${gripName} sheet`}
