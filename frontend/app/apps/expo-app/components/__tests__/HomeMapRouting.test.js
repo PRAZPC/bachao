@@ -228,11 +228,11 @@ test('compass wraps across north and updates the device marker without moving th
   const harness = mapHarness();
   harness.update(state);
   harness.load();
-  const cameraCalls = harness.map.fitBounds.mock.calls.length + harness.map.easeTo.mock.calls.length;
   const originalRoute = harness.data();
   const device = { lat: 52.522, lng: 13.421 };
 
   harness.updatePose({ point: device, heading: 359 });
+  const cameraCalls = harness.map.fitBounds.mock.calls.length + harness.map.easeTo.mock.calls.length;
   const marker = harness.markers.at(-1);
   expect(marker).not.toBe(harness.markers[0]);
   expect(marker.setLngLat).toHaveBeenCalledWith([device.lng, device.lat]);
@@ -280,4 +280,26 @@ test('opening Directions keeps a live heading and frames the device clear of the
   expect(options.padding.top).toBe(148);
   expect(marker.remove).not.toHaveBeenCalled();
   expect(marker.element.classes.has('has-heading')).toBe(true);
+});
+
+
+test('tracking frames the device with the report and responder and respects manual panning', () => {
+  const harness = mapHarness();
+  harness.load();
+  harness.update(state);
+  const device = { lat: 52.514, lng: 13.431 };
+  const later = { lat: 52.51, lng: 13.44 };
+  harness.updatePose({ point: device, heading: 24 });
+  expect(harness.map.fitBounds.mock.calls.at(-1)[0].points)
+    .toContainEqual([device.lng, device.lat]);
+
+  harness.drag();
+  const before = harness.map.fitBounds.mock.calls.length;
+  harness.updatePose({ point: later, heading: 35 });
+  harness.update({ ...state, bottom: 460 });
+  expect(harness.map.fitBounds).toHaveBeenCalledTimes(before);
+
+  harness.update({ ...state, bottom: 460, recenter: 1 });
+  expect(harness.map.fitBounds.mock.calls.at(-1)[0].points)
+    .toContainEqual([later.lng, later.lat]);
 });
