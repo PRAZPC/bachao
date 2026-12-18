@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import ApiClient from '../../app/services/api/client';
@@ -7,11 +8,13 @@ import { OrganizationsService } from '../../app/services/api/organization.servic
 import { roleLabel, sortMembers } from '../../app/services/organizationMembers';
 import { HomeIcon } from '../home/HomeIcon';
 
-export function OrganizationMembersList({ organizationId, onManage }: { organizationId: number; onManage: () => void }) {
+export function OrganizationMembersList({ organizationId, active, onManage }: { organizationId: number; active: boolean; onManage: () => void }) {
+  const focused = useIsFocused();
   const session = useSyncExternalStore(ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion);
   const query = useQuery({
     queryKey: ['organization-member-list', session, organizationId],
     queryFn: async () => (await OrganizationsService.getMine()).organization,
+    enabled: active && focused,
     retry: false,
     gcTime: 0,
   });

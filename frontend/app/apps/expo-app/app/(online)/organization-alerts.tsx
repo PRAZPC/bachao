@@ -7,13 +7,20 @@ import {
   SafeAreaView,
   ScrollView,
   ActivityIndicator,
+  BackHandler,
+  useWindowDimensions,
   Image,
   Pressable,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authColors, authFonts } from '../config/authTheme';
+import { useSheetDismiss } from '../../components/SheetMotion';
 import { HomeGlass } from '../../components/home/HomeGlass';
+import { HomeTabPane } from '../../components/home/HomeTabPane';
+import { DrawerTabs, type DrawerTabItem } from '../../components/ui/DrawerTabs';
 import { HomeIcon } from '../../components/home/HomeIcon';
 import { OrganizationMembersList } from '../../components/organization/OrganizationMembersList';
 import { homeCategories } from '../data/homeEmergencies';
@@ -36,7 +43,7 @@ import type { SocketState } from '../services/organizationAlerts';
 
 type Gate = 'loading' | 'member' | 'not_member' | 'error';
 type Notice = { kind: 'ok' | 'error'; text: string } | null;
-const tabs = ['Alerts', 'Incident', 'Members'] as const;
+type OrganizationTab = 'Alerts' | 'Incident' | 'Members';
 
 function OrganizationAction({ title, onPress, primary = false, disabled = false }: {
   title: string; onPress: () => void; primary?: boolean; disabled?: boolean;
@@ -52,7 +59,12 @@ function OrganizationAction({ title, onPress, primary = false, disabled = false 
 export default function OrganizationAlertsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<typeof tabs[number]>('Alerts');
+  const { height } = useWindowDimensions();
+  const reduced = useReducedMotion();
+  const [tab, setTab] = useState<OrganizationTab>('Alerts');
+  const [membersVisited, setMembersVisited] = useState(false);
+  const bottom = Math.max(16, insets.bottom + 8);
+  const panelHeight = Math.max(0, Math.min(520, height - bottom - Math.max(74, insets.top + 12)));
   const [loaded, setLoaded] = useState(false);
   const [gate, setGate] = useState<Gate>('loading');
   const [abilities, setAbilities] = useState<OrganizationAbilities | null>(null);
@@ -159,27 +171,51 @@ export default function OrganizationAlertsScreen() {
 
   const selected = incidents.find(incident => incident.id === selectedId);
   const canOpen = !!abilities && (abilities.can_view_details || abilities.can_update_status);
-  const showDetails = tab === 'Incident' && canOpen;
+  const incidentOpen = canOpen && selectedId !== null;
+  const showDetails = tab === 'Incident' && incidentOpen;
+  const activeTab = tab === 'Incident' && !incidentOpen ? 'Alerts' : tab;
+  const items: DrawerTabItem<OrganizationTab>[] = [{ key: 'Alerts', label: 'Alerts' }];
+  if (incidentOpen) items.push({ key: 'Incident', label: 'Incident', closeLabel: 'Close Incident' });
+  items.push({ key: 'Members', label: 'Members' });
   const choices = abilities && selected ? statusChoices(abilities, selected) : [];
   const confirmation = pendingStatus && choices.includes(pendingStatus) ? pendingStatus : null;
 
-  function selectTab(next: typeof tabs[number]) {
+  function selectTab(next: OrganizationTab) {
     if (busy) return;
-    setNotice(null);
-    setPendingStatus(null);
+    if (next === 'Members') setMembersVisited(true);
     setTab(next);
   }
 
+  const closeIncident = useCallback(() => {
+    if (submitting.current) return;
+    setSelectedId(null);
+    setPendingStatus(null);
+    setTab(previous => previous === 'Incident' ? 'Alerts' : previous);
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    if (!showDetails) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeIncident();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [closeIncident, showDetails]));
+
+  const { gesture, slide } = useSheetDismiss(closeIncident, reduced, incidentOpen && !busy);
+
   function openIncident(incident: OrganizationIncident) {
+    if (busy || !canOpen) return;
+    setPendingStatus(null);
     setSelectedId(incident.id);
-    selectTab('Incident');
+    setTab('Incident');
   }
 
   function row(incident: OrganizationIncident) {
     const age = incident.created_at ? minutesAgo(incident.created_at, Date.now()) : null;
     const icon = homeCategories.find(category => getIncidentType(category.code).apiType === incident.type);
     return (
-      <Pressable key={incident.id} accessibilityRole="button" onPress={() => openIncident(incident)} disabled={busy} style={styles.row}>
+      <Pressable key={incident.id} accessibilityRole="button" onPress={() => openIncident(incident)} disabled={busy || !canOpen} style={styles.row}>
         {icon && <View style={styles.photo}><Image source={icon.image} style={styles.image} resizeMode="contain" /></View>}
         <View style={styles.copy}>
           <Text style={styles.label}>{icon?.title ?? incident.type}</Text>
@@ -192,15 +228,21 @@ export default function OrganizationAlertsScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      {showDetails && selected && <View style={StyleSheet.absoluteFill}>
+      {incidentOpen && selected && <View style={StyleSheet.absoluteFill}>
         <IncidentMap fill pins={incidentPins(selected.latitude, selected.longitude, selected.type, null)}
           view={{ lat: selected.latitude, lng: selected.longitude, zoom: homeMapDefault.zoom }} />
       </View>}
-      <View pointerEvents="box-none" style={[styles.anchor, { bottom: Math.max(16, insets.bottom + 8) }]}>
-        <HomeGlass sheet style={styles.sheet}>
-          <View style={styles.grip} />
+      <Animated.View pointerEvents="box-none" style={[styles.anchor, { bottom }, slide]}>
+        <HomeGlass sheet style={[styles.sheet, member && { height: panelHeight }]}>
+          {member ? (
+            <GestureDetector gesture={gesture} touchAction="none">
+              <View style={styles.tabStrip}>
+                <DrawerTabs items={items} selected={activeTab} onSelect={selectTab} onClose={closeIncident} disabled={busy} />
+              </View>
+            </GestureDetector>
+          ) : <View style={styles.grip} />}
           <View style={styles.header}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} style={styles.back}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={showDetails ? closeIncident : goBack} style={styles.back}>
               <HomeIcon name="back" />
             </Pressable>
             <View style={styles.copy}>
@@ -208,75 +250,73 @@ export default function OrganizationAlertsScreen() {
               <Text accessibilityRole="header" style={styles.title}>{abilities?.organization?.name || 'Organization alerts'}</Text>
             </View>
           </View>
-          {member && <View style={styles.tabs}>
-            {tabs.map(item => (
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: item === tab }}
-                key={item} style={[styles.chip, item === tab && styles.active]} onPress={() => selectTab(item)}>
-                <Text style={[styles.label, item === tab && styles.white]}>{item}</Text>
-              </Pressable>
-            ))}
-          </View>}
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-            {(gate === 'loading' || (member && tab !== 'Members' && !loaded && !listFailed)) &&
-              <View accessible accessibilityLabel="Loading organization alerts" style={styles.list}>
-                {[0, 1, 2].map(item => <View key={item} style={styles.skeleton} />)}
-              </View>}
+          {notice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice.text}</Text>}
+          {!member && <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
+            {gate === 'loading' && <ActivityIndicator accessibilityLabel="Loading organization alerts" color={authColors.red} />}
             {gate === 'not_member' && <Text style={styles.notice}>Your organization role does not have access to alerts.</Text>}
             {gate === 'error' && <OrganizationAction title="Couldn’t load permissions. Retry" onPress={loadAbilities} />}
-            {notice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice.text}</Text>}
-            {member && abilities && (
-              tab === 'Members' && abilities.organization ? (
-                <OrganizationMembersList key={abilities.organization.id} organizationId={abilities.organization.id}
-                  onManage={() => router.push('/(online)/organization-members')} />
-              ) : tab === 'Incident' && !canOpen ? (
-                <Text style={styles.notice}>Your role can’t open this. Ask an organization admin.</Text>
-              ) : showDetails && selected ? (
-                <>
-                  <View style={styles.row}>
-                    <View style={styles.copy}>
-                      <Text style={styles.label}>{selected.type}</Text>
-                      <Text style={styles.muted}>
-                        {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
-                        {selected.search_radius_m ? ` · about ${selected.search_radius_m} m` : ''}
-                      </Text>
-                      {abilities.can_view_details && !!selected.reported_by && <Text style={styles.muted}>Reported by {selected.reported_by}</Text>}
-                      {abilities.can_view_details && !!selected.description && <Text style={styles.muted}>{selected.description}</Text>}
-                    </View>
-                    <Text style={styles.tag}>{statusLabel(selected.status)}</Text>
+          </ScrollView>}
+          {member && abilities && <View style={styles.panes}>
+            <HomeTabPane name="organization-alerts" active={activeTab === 'Alerts'} reduced={reduced} keepLayout>
+              <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+                {!loaded && !listFailed && <View accessible accessibilityLabel="Loading organization alerts" style={styles.list}>
+                  {[0, 1, 2].map(item => <View key={item} style={styles.skeleton} />)}
+                </View>}
+                {listFailed && <OrganizationAction title="Couldn’t refresh. Retry" onPress={refresh} />}
+                {loaded && !incidents.length && <View style={styles.row}>
+                  <View style={styles.copy}>
+                    <Text style={styles.label}>No alerts right now</Text>
+                    <Text style={styles.muted}>New alerts appear here.</Text>
                   </View>
-                  {confirmation ? (
-                    <>
-                      <Text style={styles.muted}>This will remove the incident from the active list.</Text>
-                      <OrganizationAction title={confirmation === 'resolved' ? 'Confirm resolution' : 'Confirm cancellation'}
-                        primary disabled={busy} onPress={() => { void changeStatus(selected, confirmation); }} />
-                      <OrganizationAction title="Keep incident open" disabled={busy} onPress={() => setPendingStatus(null)} />
-                    </>
-                  ) : choices.map(status => (
-                    <OrganizationAction key={status} primary={status === 'in_progress'} disabled={busy}
-                      title={status === 'in_progress' ? 'Start response' : status === 'resolved' ? 'Resolve incident' : 'Cancel incident'}
-                      onPress={() => {
-                        if (status === 'in_progress') void changeStatus(selected, status);
-                        else setPendingStatus(status);
-                      }} />
-                  ))}
-                </>
-              ) : (
-                <>
-                  {listFailed && <OrganizationAction title="Couldn’t refresh. Retry" onPress={refresh} />}
-                  {loaded && !incidents.length && <View style={styles.row}>
-                    <View style={styles.copy}>
-                      <Text style={styles.label}>No alerts right now</Text>
-                      <Text style={styles.muted}>New alerts appear here.</Text>
+                </View>}
+                {incidents.map(row)}
+                {loaded && !listFailed && <Text style={styles.muted}>{live === 'live' ? 'Live updates' : 'Checking every 10 seconds'}</Text>}
+              </ScrollView>
+            </HomeTabPane>
+            <HomeTabPane name="organization-incident" active={showDetails} reduced={reduced} keepLayout>
+              {incidentOpen && <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+                {selected ? (
+                  <>
+                    <View style={styles.row}>
+                      <View style={styles.copy}>
+                        <Text style={styles.label}>{selected.type}</Text>
+                        <Text style={styles.muted}>
+                          {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
+                          {selected.search_radius_m ? ` · about ${selected.search_radius_m} m` : ''}
+                        </Text>
+                        {abilities.can_view_details && !!selected.reported_by && <Text style={styles.muted}>Reported by {selected.reported_by}</Text>}
+                        {abilities.can_view_details && !!selected.description && <Text style={styles.muted}>{selected.description}</Text>}
+                      </View>
+                      <Text style={styles.tag}>{statusLabel(selected.status)}</Text>
                     </View>
-                  </View>}
-                  {incidents.map(row)}
-                  {loaded && !listFailed && <Text style={styles.muted}>{live === 'live' ? 'Live updates' : 'Checking every 10 seconds'}</Text>}
-                </>
-              )
-            )}
-          </ScrollView>
+                    {confirmation ? (
+                      <>
+                        <Text style={styles.muted}>This will remove the incident from the active list.</Text>
+                        <OrganizationAction title={confirmation === 'resolved' ? 'Confirm resolution' : 'Confirm cancellation'}
+                          primary disabled={busy} onPress={() => { void changeStatus(selected, confirmation); }} />
+                        <OrganizationAction title="Keep incident open" disabled={busy} onPress={() => setPendingStatus(null)} />
+                      </>
+                    ) : choices.map(status => (
+                      <OrganizationAction key={status} primary={status === 'in_progress'} disabled={busy}
+                        title={status === 'in_progress' ? 'Start response' : status === 'resolved' ? 'Resolve incident' : 'Cancel incident'}
+                        onPress={() => {
+                          if (status === 'in_progress') void changeStatus(selected, status);
+                          else setPendingStatus(status);
+                        }} />
+                    ))}
+                  </>
+                ) : <Text style={styles.notice}>This incident is no longer available.</Text>}
+              </ScrollView>}
+            </HomeTabPane>
+            <HomeTabPane name="organization-members" active={activeTab === 'Members'} reduced={reduced} keepLayout>
+              {membersVisited && abilities.organization && <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+                <OrganizationMembersList key={abilities.organization.id} organizationId={abilities.organization.id}
+                  active={activeTab === 'Members'} onManage={() => router.push('/(online)/organization-members')} />
+              </ScrollView>}
+            </HomeTabPane>
+          </View>}
         </HomeGlass>
-      </View>
+      </Animated.View>
     </SafeAreaView>
   );
 }
@@ -286,16 +326,15 @@ const styles = StyleSheet.create({
   anchor: { position: 'absolute', top: 74, left: 10, right: 10, alignItems: 'center', justifyContent: 'flex-end' },
   sheet: { width: '100%', maxHeight: '100%', maxWidth: 520, borderRadius: 32, padding: 14 },
   grip: { width: 36, height: 4, borderRadius: 4, alignSelf: 'center', backgroundColor: '#00000026', marginBottom: 12 },
-  header: { flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 10 },
+  header: { flexDirection: 'row', gap: 10, alignItems: 'center', marginVertical: 10 },
   back: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, borderColor: authColors.line,
     backgroundColor: '#FFFFFFBF', alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, minWidth: 0 },
   title: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 22 },
   label: { fontFamily: authFonts.semibold, color: authColors.ink, fontSize: 14 },
   muted: { fontFamily: authFonts.body, color: authColors.muted, fontSize: 13 },
-  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-  chip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20, backgroundColor: '#FFFFFF' },
-  active: { backgroundColor: authColors.ink },
+  tabStrip: { flexShrink: 0 },
+  panes: { flex: 1, minHeight: 0 },
   white: { color: '#FFFFFF' },
   scroll: { maxHeight: 420, flexGrow: 0, flexShrink: 1 },
   list: { gap: 10 },
