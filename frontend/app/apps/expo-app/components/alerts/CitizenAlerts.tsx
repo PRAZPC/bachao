@@ -1,8 +1,5 @@
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated from 'react-native-reanimated';
-import { GestureDetector } from 'react-native-gesture-handler';
-import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { Feather } from '@expo/vector-icons';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
@@ -13,16 +10,14 @@ import type { ReporterAlert } from '../../app/services/api/sos.service';
 import { getIncidentType } from '../../app/utils/smsEncoder';
 import { SmsDeliverySteps } from '../reporting/SmsDeliverySteps';
 import { AuthReveal } from '../auth/AuthReveal';
-import { HomeGlass } from '../home/HomeGlass';
 import { useCitizenAlerts } from './useCitizenAlerts';
 
 type Props = {
   open: boolean;
   visible: boolean;
   online: boolean;
-  bottom: number;
+  focused: boolean;
   reduced: boolean;
-  tabs?: ReactNode;
   onClose: () => void;
   onTrack: (report: Pick<ReporterAlert, 'reference' | 'type'>) => void;
   onGuardian?: () => void;
@@ -97,12 +92,12 @@ export function CitizenAlerts(props: Props) {
 }
 
 function AlertsSheet({
-  open, visible, online, bottom, reduced, tabs, onClose, onTrack, onGuardian, onOrganization, session,
+  open, visible, online, focused, reduced, onClose, onTrack, onGuardian, onOrganization, session,
 }: Props & { session: number }) {
-  const { alerts, active, activeFresh, handoff, state, retry } = useCitizenAlerts(visible, online, session);
+  const { alerts, active, activeFresh, handoff, state, retry } = useCitizenAlerts(open && focused, online, session);
   const packet = handoff?.packet ?? null;
   const [selection, setSelection] = useState<Selection | null>(null);
-  const receipt = useSmsReceipt({ packet: open ? packet : null, online: visible && online, onReceiptChange: ignoreReceipt });
+  const receipt = useSmsReceipt({ packet: open ? packet : null, online: open && focused && online, onReceiptChange: ignoreReceipt });
   const saved = alerts !== null || !!active || !!packet;
   const reconnecting = online && state === 'loading' && saved;
   const showActive = !!active;
@@ -133,21 +128,11 @@ function AlertsSheet({
     return () => back.remove();
   }, [goBack, visible]);
 
-  const { gesture, slide } = useSheetDismiss(goBack, reduced);
-
   if (!open) return null;
 
   return (
-    <Animated.View pointerEvents={visible ? 'box-none' : 'none'} accessibilityElementsHidden={!visible}
-      importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
-      style={[styles.anchor, { bottom }, slide, !visible && styles.hidden]}
-      entering={reduced ? undefined : sheetEnter}>
-      <HomeGlass sheet style={styles.sheet}>
-        {tabs ? (
-          <GestureDetector gesture={gesture} touchAction="none">
-            <View style={styles.tabHeader}>{tabs}</View>
-          </GestureDetector>
-        ) : <DismissGrip gesture={gesture} label={selection ? "Dismiss alert details" : "Dismiss Alerts"} onPress={goBack} />}
+    <View style={styles.panel} pointerEvents={visible ? 'auto' : 'none'}
+      accessibilityElementsHidden={!visible} importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}>
         <AuthReveal key={selection?.kind ?? "feed"} active reduced={reduced} delay={0} duration={190}
           initialOpacity={0.84} distance={selection ? 8 : -8} style={styles.stageContent}>
         <View style={styles.header}>
@@ -158,21 +143,15 @@ function AlertsSheet({
             </Pressable>
           )}
           <View style={styles.copy}>
-            <Text style={styles.muted}>{event ? shortReference(event.reference) : sms ? 'Alerts' : 'Home'}</Text>
+            {event && <Text style={styles.muted}>{shortReference(event.reference)}</Text>}
             <Text accessibilityRole="header" style={styles.title}>
               {event ? titles[event.kind] : sms ? 'Latest SMS report' : 'Alerts'}
             </Text>
           </View>
           {sms && <Badge label={receipt.reference ? 'Delivered' : 'Unconfirmed'} tone={receipt.reference ? 'green' : 'amber'} />}
-          {!selection && !tabs && (
-            <Pressable accessibilityRole="button" accessibilityLabel="Close Alerts"
-              onPress={onClose} style={styles.headerAction}>
-              <Feather name="x" size={21} color={authColors.ink} />
-            </Pressable>
-          )}
         </View>
         {event ? (
-          <View style={styles.list}>
+          <ScrollView style={styles.feed} contentContainerStyle={styles.list}>
             {isOpen(event) ? (
               <>
                 <View style={styles.stages}>
@@ -208,9 +187,9 @@ function AlertsSheet({
                 <Text style={styles.muted}>Closed reports are read-only.</Text>
               </>
             )}
-          </View>
+          </ScrollView>
         ) : sms ? (
-          <View style={styles.list}>
+          <ScrollView style={styles.feed} contentContainerStyle={styles.list}>
             <SmsDeliverySteps
               stage={receipt.reference ? 'delivered' : handoff?.state === 'reported-sent' ? 'reported-sent' : 'waiting'}
               reportedByUser={handoff?.state === 'reported-sent'}
@@ -223,7 +202,7 @@ function AlertsSheet({
                 receipt.statusLabel || (receipt.reference ? 'Received by Bachao.' : 'No matching receipt yet. If you sent the text, you can check again.')}
             </Text>
             <AlertButton text="Check again" onPress={receipt.checkAgain} disabled={!online || receipt.checking} />
-          </View>
+          </ScrollView>
         ) : (
           <>
             <ScrollView horizontal style={styles.roles} contentContainerStyle={styles.roleContent} showsHorizontalScrollIndicator={false}>
@@ -251,7 +230,7 @@ function AlertsSheet({
                 {[0, 1, 2, 3].map(item => <View key={item} style={styles.skeleton} />)}
               </View>
             ) : hasRows ? (
-              <ScrollView style={[styles.feed, !!tabs && styles.tabbedFeed, reconnecting && styles.dim]} contentContainerStyle={styles.list}
+              <ScrollView style={[styles.feed, reconnecting && styles.dim]} contentContainerStyle={styles.list}
                 showsVerticalScrollIndicator={false}>
                 {showActive && <AlertRow title="Resume tracking"
                   subtitle={`${category(active.type)?.title ?? active.type} · ${shortReference(active.reference)} · ${active.status === 'active' ? 'Waiting for a responder' : 'Response in progress'}`}
@@ -276,29 +255,24 @@ function AlertsSheet({
           </>
         )}
         </AuthReveal>
-      </HomeGlass>
-    </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  hidden: { display: 'none' },
-  tabHeader: { flexShrink: 0, marginBottom: 4 },
-  tabbedFeed: { maxHeight: 274 },
-  stageContent: { flexShrink: 1, minHeight: 0 },
-  anchor: { position: 'absolute', top: 56, left: 10, right: 10, justifyContent: 'flex-end', alignItems: 'center', zIndex: 20 },
-  sheet: { width: '100%', maxWidth: 520, maxHeight: '100%', borderRadius: 32, paddingHorizontal: 14, paddingBottom: 14 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+  panel: { flex: 1, minHeight: 0 },
+  stageContent: { flex: 1, minHeight: 0 },
+  header: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
   headerAction: { height: 48, width: 48, borderRadius: 24, backgroundColor: '#FFFFFFBF', borderWidth: 1, borderColor: '#11111314',
     alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, minWidth: 0 },
-  title: { fontFamily: authFonts.heading, fontSize: 20, color: authColors.ink },
+  title: { fontFamily: authFonts.heading, fontSize: 22, letterSpacing: -0.44, color: authColors.ink },
   roles: { flexGrow: 0, marginBottom: 10 },
   roleContent: { gap: 7 },
   chip: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#11111314', borderRadius: 24, paddingHorizontal: 14, paddingVertical: 9 },
   selectedChip: { backgroundColor: authColors.ink, borderColor: authColors.ink },
   selectedLabel: { color: '#FFFFFF' },
-  feed: { flexGrow: 0, flexShrink: 1, maxHeight: 300 },
+  feed: { flexGrow: 0, flexShrink: 1 },
   list: { gap: 10 },
   row: { flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: '#FFFFFFBF', borderRadius: 22,
     borderWidth: 1, borderColor: '#11111314', padding: 12 },

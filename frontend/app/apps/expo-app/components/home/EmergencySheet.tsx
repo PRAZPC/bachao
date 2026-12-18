@@ -17,6 +17,7 @@ import { useSheetDrag } from '../useSheetDrag';
 import { EmergencyTile, emergencyTileHeight } from './EmergencyTile';
 import { HomeGlass } from './HomeGlass';
 import { homeDrawerTabHeight } from './HomeDrawerTabs';
+import { HomeTabPane } from './HomeTabPane';
 import { HomeIcon } from './HomeIcon';
 import { type useHomeTileEntrance } from './useHomeTileEntrance';
 
@@ -42,13 +43,13 @@ export function emergencySheetHeight(state: EmergencySheetState) {
   }
 }
 
-export function EmergencySheet({ bottom, height, state, collapsed, reduced, tileEntrance, categoryQuery, onCategoryQuery, onCollapse, onState, onReport, tabs, children }: {
+export function EmergencySheet({ bottom, height, state, collapsed, reduced, tileEntrance, categoryQuery, onCategoryQuery, onCollapse, onState, onReport, tabs, alerts, alertsSelected = false, children }: {
   bottom: number; height: number; state: EmergencySheetState; collapsed: boolean; reduced: boolean;
   tileEntrance: ReturnType<typeof useHomeTileEntrance>;
   categoryQuery: string; onCategoryQuery: (query: string) => void;
   onCollapse: (value: boolean) => void; onState: (state: EmergencySheetState) => void;
   onReport: (category: HomeCategory, problem?: HomeProblem) => void;
-  tabs?: ReactNode; children?: ReactNode;
+  tabs?: ReactNode; alerts?: ReactNode; alertsSelected?: boolean; children?: ReactNode;
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const selected = state.kind === 'category' ? state.category : undefined;
@@ -61,7 +62,8 @@ export function EmergencySheet({ bottom, height, state, collapsed, reduced, tile
   const headerDepth = (tabs ? homeDrawerTabHeight : handleHeight) + (state.kind === 'category' ? categoryHeaderHeight : headingHeight);
   const listGesture = useMemo(() => Gesture.Native(), []);
   const { drag, offset } = useSheetDrag({
-    travel, headerDepth, collapsed, reduced, enabled: state.kind !== 'search', scrollTop, listGesture, onCollapse,
+    travel, headerDepth, collapsed, reduced, enabled: alertsSelected || state.kind !== 'search',
+    headerOnly: alertsSelected, scrollTop, listGesture, onCollapse,
   });
   const onScroll = useAnimatedScrollHandler(event => { scrollTop.value = Math.max(0, event.contentOffset.y); });
   const clipStyle = useAnimatedStyle(() => {
@@ -122,81 +124,86 @@ export function EmergencySheet({ bottom, height, state, collapsed, reduced, tile
                 accessibilityElementsHidden={collapsed}
                 importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}
                 pointerEvents={collapsed ? 'none' : 'auto'}>
-                {state.kind === 'idle' ? (
-                  <View style={[styles.headingRow, !!tabs && styles.tabbedHeading]}>
-                    <Text accessibilityRole="header" style={styles.heading}>What&apos;s your emergency?</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Search problems"
-                      onPress={() => go({ kind: 'search' })} style={styles.searchButton}>
-                      <HomeIcon name="search" />
-                    </Pressable>
-                  </View>
-                ) : (
-                  <>
-                    {selected && (
-                      <View style={styles.categoryHeader}>
-                        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => go({ kind: 'idle' })}
-                          style={styles.back}>
-                          <HomeIcon name="back" />
-                        </Pressable>
-                        <Image source={selected.image} style={styles.categoryImage} resizeMode="contain" />
-                        <View style={styles.categoryTitle}>
-                          <Text style={styles.muted}>What&apos;s your emergency?</Text>
-                          <Text accessibilityRole="header" style={styles.groupHeading}>{selected.title}</Text>
-                        </View>
-                      </View>
-                    )}
-                    <View style={styles.searchRow}>
-                      <View style={[styles.searchField, selected && styles.groupSearch]}>
+                <HomeTabPane name="emergency-drawer" active={!alertsSelected} keepLayout reduced={reduced || !tabs}>
+                  {state.kind === 'idle' ? (
+                    <View style={[styles.headingRow, !!tabs && styles.tabbedHeading]}>
+                      <Text accessibilityRole="header" style={styles.heading}>What&apos;s your emergency?</Text>
+                      <Pressable accessibilityRole="button" accessibilityLabel="Search problems"
+                        onPress={() => go({ kind: 'search' })} style={styles.searchButton}>
                         <HomeIcon name="search" />
-                        <TextInput key={state.kind} ref={field} accessibilityLabel="Search problems"
-                          placeholder="Search: fire, bleeding, flood" placeholderTextColor="#737373"
-                          value={query} onChangeText={selected ? onCategoryQuery : setSearchQuery} returnKeyType="search" autoCapitalize="none"
-                          style={styles.input} />
-                      </View>
-                      {!selected && (
-                        <Pressable accessibilityRole="button" onPress={() => go({ kind: 'idle' })} style={styles.cancel}>
-                          <Text style={styles.cancelText}>Cancel</Text>
-                        </Pressable>
-                      )}
+                      </Pressable>
                     </View>
-                  </>
-                )}
-                <GestureDetector gesture={listGesture}>
-                  <Animated.ScrollView key={state.kind} onScroll={onScroll} scrollEventThrottle={16}
-                    keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-                    bounces={false} overScrollMode="never"
-                    contentContainerStyle={state.kind === 'idle' ? undefined : styles.problems}>
-                    {state.kind === 'idle' ? (
-                      <>
-                        <View style={styles.grid}>
-                          {tileRows.map(row => (
-                            <View key={row[0].key} style={styles.tileRow}>
-                              {row.map(category => (
-                                <EmergencyTile key={category.key} category={category} artOpacity={tileEntrance.opacity}
-                                  onArtLoad={tileEntrance.onLoad} onPress={() => go({ kind: 'category', category })} />
-                              ))}
-                            </View>
-                          ))}
+                  ) : (
+                    <>
+                      {selected && (
+                        <View style={styles.categoryHeader}>
+                          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => go({ kind: 'idle' })}
+                            style={styles.back}>
+                            <HomeIcon name="back" />
+                          </Pressable>
+                          <Image source={selected.image} style={styles.categoryImage} resizeMode="contain" />
+                          <View style={styles.categoryTitle}>
+                            <Text style={styles.muted}>What&apos;s your emergency?</Text>
+                            <Text accessibilityRole="header" style={styles.groupHeading}>{selected.title}</Text>
+                          </View>
                         </View>
-                        {children}
-                      </>
-                    ) : (
-                      <>
-                        {!problems.length && <Text style={styles.empty}>{selected ? 'No match. Try “Something else”.' : 'No match. Try “Other”.'}</Text>}
-                        {problems.map((problem, index) => {
-                          const category = findHomeCategory(problem.category)!;
-                          return (
-                            <AuthReveal key={problem.key} active reduced={reduced || query.length > 0} delay={Math.min(index, 5) * 50} duration={700}>
-                              <ProblemRow title={problem.title} category={category} problem={problem}
-                                showCategory={!selected || selected.key !== category.key} onReport={onReport} />
-                            </AuthReveal>
-                          );
-                        })}
-                        {selected && <ProblemRow title="Something else" detail="Not in the list" category={selected} onReport={onReport} />}
-                      </>
-                    )}
-                  </Animated.ScrollView>
-                </GestureDetector>
+                      )}
+                      <View style={styles.searchRow}>
+                        <View style={[styles.searchField, selected && styles.groupSearch]}>
+                          <HomeIcon name="search" />
+                          <TextInput key={state.kind} ref={field} accessibilityLabel="Search problems"
+                            placeholder="Search: fire, bleeding, flood" placeholderTextColor="#737373"
+                            value={query} onChangeText={selected ? onCategoryQuery : setSearchQuery} returnKeyType="search" autoCapitalize="none"
+                            style={styles.input} />
+                        </View>
+                        {!selected && (
+                          <Pressable accessibilityRole="button" onPress={() => go({ kind: 'idle' })} style={styles.cancel}>
+                            <Text style={styles.cancelText}>Cancel</Text>
+                          </Pressable>
+                        )}
+                      </View>
+                    </>
+                  )}
+                  <GestureDetector gesture={listGesture}>
+                    <Animated.ScrollView key={state.kind} onScroll={onScroll} scrollEventThrottle={16}
+                      keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+                      bounces={false} overScrollMode="never"
+                      contentContainerStyle={state.kind === 'idle' ? undefined : styles.problems}>
+                      {state.kind === 'idle' ? (
+                        <>
+                          <View style={styles.grid}>
+                            {tileRows.map(row => (
+                              <View key={row[0].key} style={styles.tileRow}>
+                                {row.map(category => (
+                                  <EmergencyTile key={category.key} category={category} artOpacity={tileEntrance.opacity}
+                                    onArtLoad={tileEntrance.onLoad} onPress={() => go({ kind: 'category', category })} />
+                                ))}
+                              </View>
+                            ))}
+                          </View>
+                          {children}
+                        </>
+                      ) : (
+                        <>
+                          {!problems.length && <Text style={styles.empty}>{selected ? 'No match. Try “Something else”.' : 'No match. Try “Other”.'}</Text>}
+                          {problems.map((problem, index) => {
+                            const category = findHomeCategory(problem.category)!;
+                            return (
+                              <AuthReveal key={problem.key} active reduced={reduced || query.length > 0} delay={Math.min(index, 5) * 50} duration={700}>
+                                <ProblemRow title={problem.title} category={category} problem={problem}
+                                  showCategory={!selected || selected.key !== category.key} onReport={onReport} />
+                              </AuthReveal>
+                            );
+                          })}
+                          {selected && <ProblemRow title="Something else" detail="Not in the list" category={selected} onReport={onReport} />}
+                        </>
+                      )}
+                    </Animated.ScrollView>
+                  </GestureDetector>
+                </HomeTabPane>
+                <HomeTabPane name="alerts-drawer" active={alertsSelected} keepLayout reduced={reduced}>
+                  {alerts}
+                </HomeTabPane>
               </Animated.View>
             </HomeGlass>
           </Animated.View>
