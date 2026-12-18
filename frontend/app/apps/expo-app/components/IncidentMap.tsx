@@ -1,9 +1,11 @@
 // A small map card: pins and, when given, a centre and zoom.
 // Web draws it in an iframe, a phone in a WebView. Pins and the view move in place; the page is not reloaded.
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { buildMapHtml, cleanPins, cleanRoute, cleanView, pinsUpdateScript, routeUpdateScript, viewUpdateScript } from '../app/services/mapHtml';
+import { mapUserPoseScript, type MapUserPose } from '../app/services/mapUserMarker';
+import { useMapUserPose } from './useMapUserPose';
 import type { MapPin, MapView } from '../app/services/mapHtml';
 
 interface IncidentMapProps {
@@ -14,9 +16,27 @@ interface IncidentMapProps {
   route?: [number, number][] | null; // road path to draw as a line
 }
 
+type IncidentMapWindow = Window & {
+  updateUserPose?: (pose: MapUserPose | null) => void;
+  __setPins?: (pins: MapPin[]) => void;
+  __setView?: (lat: number, lng: number, zoom: number) => void;
+  __setRoute?: (route: [number, number][]) => void;
+};
+
 export default function IncidentMap({ pins, height = 220, view = null, fill = false, route = null }: IncidentMapProps) {
   const webRef = useRef<WebView>(null);
-  const frameRef = useRef<any>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const latestPose = useRef<MapUserPose | null>(null);
+  const pushPose = useCallback((pose: MapUserPose | null) => {
+    latestPose.current = pose;
+    if (Platform.OS === 'web') {
+      const frame = frameRef.current?.contentWindow as IncidentMapWindow | undefined;
+      frame?.updateUserPose?.(pose);
+    } else {
+      webRef.current?.injectJavaScript(mapUserPoseScript(pose));
+    }
+  }, []);
+  useMapUserPose(pushPose, true, pins.some(pin => pin.kind === 'me'));
   const latest = useRef({ pins, view, route });
   latest.current = { pins, view, route };
   // Built once from the first pins and view; later changes are pushed into the running page.
@@ -32,7 +52,7 @@ export default function IncidentMap({ pins, height = 220, view = null, fill = fa
     const cv = cleanView(current.view);
     if (Platform.OS === 'web') {
       try {
-        const w = frameRef.current ? frameRef.current.contentWindow : null;
+        const w = frameRef.current?.contentWindow as IncidentMapWindow | undefined;
         if (w && typeof w.__setPins === 'function') w.__setPins(cleanPins(current.pins));
         if (w && cv && typeof w.__setView === 'function') w.__setView(cv.lat, cv.lng, cv.zoom);
         if (w && typeof w.__setRoute === 'function') w.__setRoute(cleanRoute(current.route));
@@ -42,12 +62,13 @@ export default function IncidentMap({ pins, height = 220, view = null, fill = fa
     } else if (webRef.current) {
       webRef.current.injectJavaScript(pinsUpdateScript(current.pins) + (cv ? viewUpdateScript(cv) : '') + routeUpdateScript(current.route));
     }
+    pushPose(latestPose.current);
   };
 
   useEffect(() => {
     if (Platform.OS === 'web') {
       try {
-        const w = frameRef.current ? frameRef.current.contentWindow : null;
+        const w = frameRef.current?.contentWindow as IncidentMapWindow | undefined;
         if (w && typeof w.__setPins === 'function') w.__setPins(cleanPins(pins));
       } catch {
         // the page is not ready yet; it already holds the first pins
@@ -63,7 +84,7 @@ export default function IncidentMap({ pins, height = 220, view = null, fill = fa
     if (!cv) return;
     if (Platform.OS === 'web') {
       try {
-        const w = frameRef.current ? frameRef.current.contentWindow : null;
+        const w = frameRef.current?.contentWindow as IncidentMapWindow | undefined;
         if (w && typeof w.__setView === 'function') w.__setView(cv.lat, cv.lng, cv.zoom);
       } catch {
         // the page is not ready yet; pushLatest runs when it loads
@@ -77,7 +98,7 @@ export default function IncidentMap({ pins, height = 220, view = null, fill = fa
   useEffect(() => {
     if (Platform.OS === 'web') {
       try {
-        const w = frameRef.current ? frameRef.current.contentWindow : null;
+        const w = frameRef.current?.contentWindow as IncidentMapWindow | undefined;
         if (w && typeof w.__setRoute === 'function') w.__setRoute(cleanRoute(route));
       } catch {
         // the page is not ready yet; pushLatest runs when it loads

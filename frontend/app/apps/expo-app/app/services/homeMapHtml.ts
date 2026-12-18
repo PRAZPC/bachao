@@ -1,3 +1,5 @@
+import { mapTheme } from './mapTheme';
+import { mapUserMarkerCss, mapUserMarkerRuntime } from './mapUserMarker';
 import { cleanRoute, cleanView } from './mapHtml';
 import { guardianMapMotion } from './guardianMapMotion';
 import { SOS_STATUS_POLL_INTERVAL_MS } from './sosStatusPoller';
@@ -59,7 +61,9 @@ body{background:#ECE9E2;overscroll-behavior:none}
 body.reduced-motion #map{transition:none}
 body.reduced-motion .location::before{animation:none;transform:scale(.8)}
 body.activity #map-scene{filter:blur(6px);transform:scale(1.08);pointer-events:none}
-body.activity .location{visibility:hidden}
+body.activity .location,body.activity .map-user{visibility:hidden}
+body.has-user-pose:not(.tracking) .location{visibility:hidden}
+${mapUserMarkerCss}
 body.activity .location::before{animation:none}
 .fallback svg{width:100%;height:100%}
 body.directions .fallback svg{display:none}
@@ -92,12 +96,16 @@ body.directions .fallback::after{content:'Map unavailable';position:absolute;ins
 ${guardianMapMotion}
 const element = document.getElementById('map');
 let updateCamera;
+${mapUserMarkerRuntime}
+let latestPose = null;
+window.updateUserPose = pose => { latestPose = pose; };
 let latestState;
 window.updateHomeMap = state => {
   latestState = state;
   document.body.classList.toggle('reduced-motion', state.reducedMotion);
   document.body.classList.toggle('activity', state.activity);
   document.body.classList.toggle('directions', !!state.directions);
+  document.body.classList.toggle('tracking', !!state.tracking);
   updateCamera?.(state);
 };
 if (window.ReactNativeWebView) {
@@ -122,6 +130,21 @@ function initializeHomeMap() {
     const markerElement = document.createElement('div');
     markerElement.className = 'location';
     const marker = new maplibregl.Marker({ element: markerElement });
+    let userMarker;
+    installMapUserMarker((point, node) => {
+      if (!userMarker) {
+        userMarker = new maplibregl.Marker({ element: node });
+        userMarker.setLngLat([point.lng, point.lat]);
+        userMarker.addTo(map);
+      } else {
+        userMarker.setLngLat([point.lng, point.lat]);
+      }
+    }, () => {
+      userMarker?.remove();
+      userMarker = undefined;
+    }, showFallback => document.body.classList.toggle('has-user-pose', !showFallback));
+    if (latestPose) window.updateUserPose(latestPose);
+
     const guardianElement = document.createElement('div');
     guardianElement.className = 'guardian-pin';
     const guardianImage = document.createElement('img');
@@ -148,6 +171,10 @@ function initializeHomeMap() {
     let previousPoint = null;
     map.on('movestart', event => { if (event.originalEvent) manual = true; });
     map.once('load', () => {
+      const theme = ${JSON.stringify(mapTheme)};
+      for (const [id, [property, color]] of Object.entries(theme)) {
+        if (map.getLayer?.(id)) map.setPaintProperty(id, property, color);
+      }
       const stylesheet = document.getElementById('map-style');
       const reveal = () => requestAnimationFrame(() => element.classList.add('ready'));
       if (stylesheet.media === 'all') reveal();

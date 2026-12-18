@@ -4,6 +4,8 @@ import { WebView } from 'react-native-webview';
 
 import { buildHomeMapHtml, homeMapShellReady, homeMapUpdate, type HomeMapState } from '../../app/services/homeMapHtml';
 
+import { mapUserPoseScript, type MapUserPose } from '../../app/services/mapUserMarker';
+import { useMapUserPose } from '../useMapUserPose';
 import { loadMapAmbulance } from '../../app/services/homeMapVehicles';
 
 const html = buildHomeMapHtml(Platform.OS === 'android');
@@ -15,6 +17,18 @@ export const HomeMap = memo(function HomeMap({ state }: { state: HomeMapState })
   const native = useRef<WebView>(null);
   const browser = useRef<HTMLIFrameElement>(null);
   const [ambulanceImage, setAmbulanceImage] = useState<string>();
+  const latestPose = useRef<MapUserPose | null>(null);
+  const pushPose = useCallback((pose: MapUserPose | null) => {
+    latestPose.current = pose;
+    if (Platform.OS === 'web') {
+      const frame = browser.current?.contentWindow as (Window & { updateUserPose?: (pose: MapUserPose | null) => void }) | null;
+      frame?.updateUserPose?.(pose);
+    } else {
+      native.current?.injectJavaScript(mapUserPoseScript(pose));
+    }
+  }, []);
+  useMapUserPose(pushPose, !state.activity, !!state.point);
+
   const wantsAmbulance = state.tracking?.vehicle === 'ambulance';
   const latest = useRef(state);
   latest.current = state.tracking && wantsAmbulance && ambulanceImage
@@ -39,28 +53,33 @@ export const HomeMap = memo(function HomeMap({ state }: { state: HomeMapState })
     }
   }, []);
 
+  const initialize = useCallback(() => {
+    update();
+    pushPose(latestPose.current);
+  }, [pushPose, update]);
+
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onShellReady = (event: MessageEvent) => {
-      if (event.source === browser.current?.contentWindow && event.data === homeMapShellReady) update();
+      if (event.source === browser.current?.contentWindow && event.data === homeMapShellReady) initialize();
     };
     window.addEventListener('message', onShellReady);
     return () => window.removeEventListener('message', onShellReady);
-  }, [update]);
+  }, [initialize]);
 
   useEffect(() => { update(); }, [state, ambulanceImage, update]);
   return (
     <View style={styles.map} pointerEvents={state.activity ? 'none' : 'auto'}>
       {Platform.OS === 'web' ? createElement('iframe', {
-        ref: browser, srcDoc: html, title: 'Emergency map', onLoad: update,
+        ref: browser, srcDoc: html, title: 'Emergency map', onLoad: initialize,
         style: { width: '100%', height: '100%', border: 0 },
       }) : (
         <WebView
           ref={native}
           source={source}
           originWhitelist={origins}
-          onLoadEnd={update}
-          onMessage={event => { if (event.nativeEvent.data === homeMapShellReady) update(); }}
+          onLoadEnd={initialize}
+          onMessage={event => { if (event.nativeEvent.data === homeMapShellReady) initialize(); }}
           onShouldStartLoadWithRequest={allowMapDocument}
           style={styles.browser}
           setSupportMultipleWindows={false}

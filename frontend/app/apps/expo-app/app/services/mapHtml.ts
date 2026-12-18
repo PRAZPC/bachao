@@ -1,3 +1,4 @@
+import { mapUserMarkerCss, mapUserMarkerRuntime } from './mapUserMarker';
 // Builds the page that draws the incident map (Leaflet) and the small helpers around it.
 // No React Native imports, so it can be tested on its own.
 
@@ -101,10 +102,11 @@ export function routeUpdateScript(points: unknown): string {
 const PAGE_SCRIPT = `// MAP-BEGIN
 var map = null;
 var markers = {};
+${mapUserMarkerRuntime}
 var COLORS = { incident: '#dc2626', me: '#2563eb', guardian: '#16a34a' };
 function pinIcon(kind) {
   var c = COLORS[kind] || '#dc2626';
-  return L.divIcon({ className: '', html: '<div style="width:18px;height:18px;border-radius:50%;background:' + c + ';border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,0.5)"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
+  return L.divIcon({ className: '', html: '<div class="pin-' + kind + '" style="width:18px;height:18px;border-radius:50%;background:' + c + ';border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,0.5)"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
 }
 window.__setPins = function (pins) {
   if (!map) { return; }
@@ -154,6 +156,20 @@ if (typeof L === 'undefined') {
     map = L.map('map', { zoomControl: !INITIAL_VIEW });
     map.setView(INITIAL.length ? [INITIAL[0].lat, INITIAL[0].lng] : [27.7172, 85.324], 13);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    var userMarker;
+    installMapUserMarker(function (point, node) {
+      if (!userMarker) {
+        userMarker = L.marker([point.lat, point.lng], {interactive: false, keyboard: false, zIndexOffset: 500,
+          icon: L.divIcon({ className: '', html: node, iconSize: [32, 32], iconAnchor: [16, 16] })}).addTo(map);
+      } else {
+        userMarker.setLatLng([point.lat, point.lng]);
+      }
+    }, function () {
+      if (userMarker) map.removeLayer(userMarker);
+      userMarker = null;
+    }, function (showFallback) {
+      document.body.classList.toggle('has-user-pose', !showFallback);
+    });
     window.__setPins(INITIAL);
     if (INITIAL_VIEW) { map.setView([INITIAL_VIEW.lat, INITIAL_VIEW.lng], INITIAL_VIEW.zoom); }
     setTimeout(function () { try { map.invalidateSize(); } catch (e) { } }, 50);
@@ -173,7 +189,7 @@ export function buildMapHtml(pins: readonly MapPin[] | null | undefined, view?: 
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
     '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="' + LEAFLET_CSS_HASH + '" crossorigin=""/>',
     '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="' + LEAFLET_JS_HASH + '" crossorigin=""></script>',
-    '<style>html,body,#map{margin:0;padding:0;width:100%;height:100%}body{font:13px sans-serif;color:#555}#map{background:#eef0f2}.leaflet-control-attribution{font-size:10px}</style>',
+    '<style>html,body,#map{margin:0;padding:0;width:100%;height:100%}body{font:13px sans-serif;color:#555}#map{background:#F6F2EB}.leaflet-tile-pane{filter:saturate(.8) sepia(.08)}.leaflet-control-attribution{font-size:10px}.has-user-pose .pin-me{visibility:hidden}' + mapUserMarkerCss + '</style>',
     '</head><body><div id="map"></div>',
     '<script>',
     'var INITIAL = ' + safeJson(cleanPins(pins)) + ';',
