@@ -14,7 +14,8 @@ import json
 from typing import Iterable, Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError
 
 from core.config import settings
 from core.database import get_db
@@ -41,7 +42,7 @@ def _allowed_user_id(token, allowed_roles: Iterable) -> Optional[int]:
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         user_id = int(payload.get("sub"))
-    except (JWTError, TypeError, ValueError):
+    except (InvalidTokenError, TypeError, ValueError):
         return None
     gen = get_db()
     db = next(gen)
