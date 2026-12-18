@@ -1,10 +1,8 @@
-import { useLocalSearchParams } from 'expo-router';
-import ActiveReporterSos from '../../components/ActiveReporterSos';
-import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 
 export default function ActiveReportScreen() {
   const { reference } = useLocalSearchParams<{ reference?: string }>();
-  const { canReachInternet } = useNetworkStatus();
-  return <ActiveReporterSos online={!!canReachInternet}
-    requested={typeof reference === 'string' ? reference : ''} />;
+  return <Redirect href={{ pathname: '/(online)/home', params: {
+    tab: 'home', reportLink: '1', reference: typeof reference === 'string' ? reference : undefined,
+  } }} />;
 }

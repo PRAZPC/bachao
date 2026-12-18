@@ -1,109 +1,80 @@
-import React, { useCallback, useState, useSyncExternalStore } from 'react';
-import { SafeAreaView, Text } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState, useSyncExternalStore } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import ApiClient from '../app/services/api/client';
 import { SOSService, type ActiveReporterReport } from '../app/services/api/sos.service';
 import type { SOSStatusResponse } from '../app/services/api/types';
-import { EMERGENCY_TYPES } from '../app/data/emergencyData';
-import { getIncidentType } from '../app/utils/smsEncoder';
-import ReporterTracking from './ReporterTracking';
-import { smsStyles } from './reportScreenStyles';
-import { AppBar, Button, Card } from './ui';
+import { authColors, authFonts } from '../app/config/authTheme';
+import { ReportSheet } from './reporting/ReportSheet';
+import { Button } from './ui';
 
-type Props = { online: boolean; requested?: string; onResume?: (report: ActiveReporterReport) => void };
-type Result =
-  | { kind: 'loading' | 'empty' | 'error' }
-  | { kind: 'active'; report: ActiveReporterReport; status?: SOSStatusResponse };
+type Props = {
+  bottom: number;
+  online: boolean;
+  requested: string;
+  onFound: (report: ActiveReporterReport, status: SOSStatusResponse) => void;
+  onClose: () => void;
+};
 
 export default function ActiveReporterSos(props: Props) {
   const session = useSyncExternalStore(ApiClient.subscribeSession, ApiClient.getSessionVersion,
     ApiClient.getSessionVersion);
-  return <ReportLookup key={JSON.stringify([session, props.requested])}
-    {...props} session={session} />;
+  return <ReportLookup key={JSON.stringify([session, props.requested])} {...props} session={session} />;
 }
 
-function ReportLookup({ online, requested, onResume, session }: Props & { session: number }) {
-  const router = useRouter();
-  const [result, setResult] = useState<Result>({ kind: 'loading' });
+function ReportLookup({ bottom, online, requested, onFound, onClose, session }: Props & { session: number }) {
+  const [result, setResult] = useState<'loading' | 'empty' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
-  const isHome = requested === undefined;
 
   useFocusEffect(useCallback(() => {
+    setResult('loading');
+    if (!requested) {
+      setResult('empty');
+      return;
+    }
+    if (!online) return;
+
     let focused = true;
-    let busy = false;
     const current = () => focused && session === ApiClient.getSessionVersion();
-    async function refresh() {
-      if (!online || busy || !current()) return;
-      busy = true;
+    async function lookup() {
       try {
         const report = await SOSService.getActiveReport();
         if (!current()) return;
-        if (!report || (!isHome && report.reference !== requested)) {
-          setResult({ kind: 'empty' });
+        if (!report || report.reference !== requested) {
+          setResult('empty');
           return;
         }
-        const status = isHome ? undefined : await SOSService.getStatus(report.reference);
-        if (current()) {
-          setResult(status && status.reference !== report.reference
-            ? { kind: 'error' } : { kind: 'active', report, status });
-        }
+        const status = await SOSService.getStatus(report.reference);
+        if (!current()) return;
+        if (status.reference === report.reference) onFound(report, status);
+        else setResult('error');
       } catch {
-        if (current()) setResult({ kind: 'error' });
-      } finally {
-        busy = false;
+        if (current()) setResult('error');
       }
     }
-    setResult({ kind: 'loading' });
-    void refresh();
-    const timer = isHome && online ? setInterval(refresh, 10000) : undefined;
-    return () => {
-      focused = false;
-      clearInterval(timer);
-      setResult({ kind: 'loading' });
-    };
-  }, [online, requested, isHome, session, attempt]));
-
-  function leave() {
-    if (router.canGoBack()) router.back();
-    else router.replace('/(online)/home');
-  }
-
-  if (isHome) {
-    if (!online || result.kind !== 'active') return null;
-    const { report } = result;
-    return (
-      <Card>
-        <Text accessibilityRole="header" style={smsStyles.value}>Active online SOS</Text>
-        <Text style={smsStyles.body}>{report.type}</Text>
-        <Button label="Resume tracking" fullWidth onPress={() => {
-          if (onResume) onResume(report);
-          else router.push({ pathname: '/(online)/active-report', params: { reference: report.reference } });
-        }} />
-      </Card>
-    );
-  }
-
-  if (online && result.kind === 'active' && result.status) {
-    const type = EMERGENCY_TYPES.find(item => getIncidentType(item.backendCode).apiType === result.report.type);
-    return <ReporterTracking key={result.report.reference} reference={result.report.reference}
-      initialStatus={result.status} kindText={result.report.type}
-      emergencyNumber={type?.emergencyNumber ?? '112'} onDone={leave} />;
-  }
+    void lookup();
+    return () => { focused = false; };
+  }, [online, requested, onFound, session, attempt]));
 
   return (
-    <SafeAreaView style={smsStyles.screen}>
-      <AppBar title="Track your report" onBack={leave} />
-      <Card>
-        <Text accessibilityLiveRegion="polite" style={smsStyles.body}>
-          {!online ? 'Reconnect to check your report.' :
-            result.kind === 'error' ? 'Could not load tracking.' :
-            result.kind === 'empty' ? 'This report is no longer available to resume.' :
-            'Checking your active report…'}
+    <ReportSheet bottom={bottom} onGripPress={onClose} gripLabel="Close report link">
+      <View style={styles.content}>
+        <Text accessibilityRole="header" style={styles.title}>Track your report</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.body}>
+          {result === 'empty' ? 'This report is no longer available to resume.' :
+            !online ? 'Reconnect to check your report.' :
+            result === 'error' ? 'Could not load tracking.' : 'Checking your active report…'}
         </Text>
-        {online && result.kind === 'error' &&
-          <Button label="Try again" onPress={() => setAttempt(value => value + 1)} />}
-        <Button label="Back to Home" variant="secondary" onPress={leave} />
-      </Card>
-    </SafeAreaView>
+        {online && result === 'error' &&
+          <Button label="Try again" onPress={() => setAttempt(value => value + 1)} fullWidth />}
+        <Button label="Back to Home" variant="secondary" onPress={onClose} fullWidth />
+      </View>
+    </ReportSheet>
   );
 }
+
+const styles = StyleSheet.create({
+  content: { gap: 10, paddingBottom: 6 },
+  title: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 22 },
+  body: { fontFamily: authFonts.body, color: authColors.muted, fontSize: 14 },
+});

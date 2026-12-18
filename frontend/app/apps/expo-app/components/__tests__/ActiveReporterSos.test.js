@@ -1,16 +1,20 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import ActiveReporterSos from '../ActiveReporterSos';
+import ActiveReportScreen from '../../app/(online)/active-report';
 import ApiClient from '../../app/services/api/client';
 import { SOSService } from '../../app/services/api/sos.service';
 
-const mockPush = jest.fn();
+const mockFound = jest.fn();
+const mockClose = jest.fn();
+let mockParams = {};
 jest.mock('expo-router', () => ({
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
-  useRouter: () => ({ push: mockPush }),
+  useLocalSearchParams: () => mockParams,
+  Redirect: 'Redirect',
 }));
-jest.mock('../ui', () => ({ Card: 'Card', Button: 'Button', AppBar: 'AppBar' }));
-jest.mock('../ReporterTracking', () => 'ReporterTracking');
+jest.mock('../ui', () => ({ Button: 'Button' }));
+jest.mock('../reporting/ReportSheet', () => ({ ReportSheet: 'ReportSheet' }));
 jest.mock('../../app/services/api/client', () => ({
   __esModule: true,
   default: { getSessionVersion: jest.fn(), subscribeSession: jest.fn() },
@@ -27,6 +31,7 @@ let tree;
 beforeEach(() => {
   jest.useFakeTimers();
   version = 1;
+  mockParams = {};
   ApiClient.getSessionVersion.mockImplementation(() => version);
   ApiClient.subscribeSession.mockImplementation(listener => {
     listeners.add(listener);
@@ -47,23 +52,20 @@ afterEach(async () => {
 });
 
 async function mount(props = {}) {
-  await act(async () => { tree = create(<ActiveReporterSos online {...props} />); });
+  await act(async () => { tree = create(<ActiveReporterSos online requested={report.reference} bottom={24} onFound={mockFound} onClose={mockClose} {...props} />); });
 }
 
 function buttons(label) {
   return tree.root.findAllByType('Button').filter(node => node.props.label === label);
 }
 
-test('Home opens the confirmed reference and removes its shortcut after closure', async () => {
-  SOSService.getActiveReport.mockResolvedValueOnce(report).mockResolvedValue(null);
-  await mount();
-  expect(buttons('Resume tracking')).toHaveLength(1);
-  act(() => { buttons('Resume tracking')[0].props.onPress(); });
-  expect(mockPush).toHaveBeenCalledWith({
-    pathname: '/(online)/active-report', params: { reference: report.reference },
+test('the legacy URL keeps the exact reference and opens the Home map', async () => {
+  mockParams = { reference: report.reference };
+  await act(async () => { tree = create(<ActiveReportScreen />); });
+  expect(tree.root.findByType('Redirect').props.href).toEqual({
+    pathname: '/(online)/home',
+    params: { tab: 'home', reportLink: '1', reference: report.reference },
   });
-  await act(async () => { jest.advanceTimersByTime(10000); });
-  expect(buttons('Resume tracking')).toHaveLength(0);
 });
 
 test('resume loads server status and gives it to the shared tracker', async () => {
@@ -73,9 +75,7 @@ test('resume loads server status and gives it to the shared tracker', async () =
   await mount({ requested: report.reference });
   expect(SOSService.getStatus).toHaveBeenCalledTimes(1);
   expect(SOSService.getStatus).toHaveBeenCalledWith(report.reference);
-  const tracker = tree.root.findByType('ReporterTracking');
-  expect(tracker.props.reference).toBe(report.reference);
-  expect(tracker.props.initialStatus).toEqual(status);
+  expect(mockFound).toHaveBeenCalledWith(report, status);
 });
 
 test.each([null, { ...report, reference: 'different-report' }])(
@@ -84,7 +84,7 @@ test.each([null, { ...report, reference: 'different-report' }])(
     SOSService.getActiveReport.mockResolvedValue(active);
     await mount({ requested: report.reference });
     expect(SOSService.getStatus).not.toHaveBeenCalled();
-    expect(tree.root.findAllByType('ReporterTracking')).toHaveLength(0);
+    expect(mockFound).not.toHaveBeenCalled();
     expect(JSON.stringify(tree.toJSON())).toContain('no longer available');
   },
 );
@@ -102,12 +102,24 @@ test('a status response arriving after an account change cannot reopen the old r
   });
   await act(async () => { finish({ reference: report.reference, status: 'active' }); });
 
-  expect(tree.root.findAllByType('ReporterTracking')).toHaveLength(0);
+  expect(mockFound).not.toHaveBeenCalled();
   expect(JSON.stringify(tree.toJSON())).toContain('no longer available');
 });
 
-test('offline Home makes no active report request and offers no online shortcut', async () => {
+test('offline report links are cancellable without requesting an active report', async () => {
   await mount({ online: false });
   expect(SOSService.getActiveReport).not.toHaveBeenCalled();
-  expect(buttons('Resume tracking')).toHaveLength(0);
+  expect(JSON.stringify(tree.toJSON())).toContain('Reconnect to check your report.');
+  act(() => buttons('Back to Home')[0].props.onPress());
+  expect(mockClose).toHaveBeenCalledTimes(1);
+});
+
+test('failed lookups retry the exact requested report', async () => {
+  SOSService.getActiveReport.mockRejectedValueOnce(new Error('Network unavailable')).mockResolvedValue(report);
+  const status = { reference: report.reference, status: 'in_progress', guardian: null };
+  SOSService.getStatus.mockResolvedValue(status);
+  await mount();
+  expect(mockFound).not.toHaveBeenCalled();
+  await act(async () => buttons('Try again')[0].props.onPress());
+  expect(mockFound).toHaveBeenCalledWith(report, status);
 });
