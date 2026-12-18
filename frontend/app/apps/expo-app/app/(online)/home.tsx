@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import ActiveReporterSos from '../../components/ActiveReporterSos';
 import ReporterTracking, { type ReporterTrack } from '../../components/ReporterTracking';
 import { CitizenAlerts } from '../../components/alerts/CitizenAlerts';
 import { EmergencySheet, emergencySheetHeight, type EmergencySheetState } from '../../components/home/EmergencySheet';
@@ -25,6 +26,7 @@ import { useReportViewport } from '../../components/home/useReportViewport';
 import { type HomeCategory, type HomeProblem } from '../data/homeEmergencies';
 import { EMERGENCY_TYPES } from '../data/emergencyData';
 import { getIncidentType } from '../utils/smsEncoder';
+import type { SOSStatusResponse } from '../services/api/types';
 import type { ActiveReporterReport } from '../services/api/sos.service';
 import type { HomeMapState, TrackingMapState } from '../services/homeMapHtml';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
@@ -71,7 +73,8 @@ function useHomeLocation() {
 export default function HomeScreen() {
   const router = useRouter();
   const focused = useIsFocused();
-  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const { tab, reportLink, reference } = useLocalSearchParams<{ tab?: string; reportLink?: string; reference?: string }>();
+  const hasReportLink = reportLink === '1';
   const servicesDemo = __DEV__ && tab === 'services-demo';
   const { height, keyboardShown, onLayout } = useReportViewport();
   const insets = useSafeAreaInsets();
@@ -113,12 +116,13 @@ export default function HomeScreen() {
   }, [showTab, tab]);
 
   const startTracking = useCallback((next: ReporterTrack) => {
+    closeDirections();
     setReview(null);
     showTab('home');
     setTrackingMap(null);
     setTrackingHeight(340);
     setTracking(next);
-  }, [showTab]);
+  }, [closeDirections, showTab]);
   const closeTracking = useCallback(() => {
     setTracking(null);
     setTrackingMap(null);
@@ -129,14 +133,25 @@ export default function HomeScreen() {
     closeTracking();
   }, [closeTracking]);
 
-  function resumeTracking(report: Pick<ActiveReporterReport, 'type' | 'reference'>) {
+  const resumeTracking = useCallback((report: Pick<ActiveReporterReport, 'type' | 'reference'>,
+    initialStatus?: SOSStatusResponse,
+  ) => {
     const emergency = EMERGENCY_TYPES.find(item => getIncidentType(item.backendCode).apiType === report.type);
     startTracking({
       reference: report.reference,
       kindText: report.type,
       emergencyNumber: emergency?.emergencyNumber ?? '112',
+      initialStatus,
     });
-  }
+  }, [startTracking]);
+
+  const closeReportLink = useCallback(() => {
+    router.setParams({ reportLink: undefined, reference: undefined });
+  }, [router]);
+  const openLinkedTracking = useCallback((report: ActiveReporterReport, status: SOSStatusResponse) => {
+    closeReportLink();
+    resumeTracking(report, status);
+  }, [closeReportLink, resumeTracking]);
   const closeReview = useCallback(() => {
     setReview(null);
     setState(current => current.kind === 'category' ? current : idle);
@@ -165,6 +180,7 @@ export default function HomeScreen() {
       if (alertsOpen && !tracking) return false;
       if (destination) { closeDirections(); return true; }
       if (tracking || review) return false;
+      if (hasReportLink) { closeReportLink(); return true; }
       if (showsMapOverlay) { showTab('home'); return true; }
       if (state.kind === 'idle') return false;
       Keyboard.dismiss();
@@ -172,7 +188,7 @@ export default function HomeScreen() {
       return true;
     });
     return () => subscription.remove();
-  }, [alertsOpen, closeDirections, destination, review, showTab, showsMapOverlay, state.kind, tracking]));
+  }, [alertsOpen, closeDirections, closeReportLink, destination, hasReportLink, review, showTab, showsMapOverlay, state.kind, tracking]));
 
   const offline = manualOffline || !canReachInternet;
   const top = Math.max(58, insets.top + 12);
@@ -226,10 +242,12 @@ export default function HomeScreen() {
         <HomeMap state={destination ? directionsMap ?? mapState : mapState} keepLocationActive={activeTab === 'services'} />
         <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
           <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
-            reduced={reduced} canAlert={!review && !tracking} onAlerts={() => setAlertsOpen(true)}
+            reduced={reduced} canAlert={!review && !tracking && !hasReportLink} onAlerts={() => setAlertsOpen(true)}
             showMapButtons={!editingHome} showRecenter={!!review || state.kind !== 'search'}
             onRecenter={() => { setRecenter(value => value + 1); void load(canReachInternet); }} />
-          {!tracking && (review ? (
+          {!tracking && hasReportLink && <ActiveReporterSos bottom={navBottom} online={!offline}
+            requested={typeof reference === 'string' ? reference : ''} onFound={openLinkedTracking} onClose={closeReportLink} />}
+          {!tracking && !hasReportLink && (review ? (
             <SOSReview
               key={review.category.key + ':' + (review.problem?.key ?? '')}
               params={{ homeCategory: review.category.key, homeProblem: review.problem?.key }}
@@ -269,7 +287,7 @@ export default function HomeScreen() {
           onBack={closeDirections} onMapChange={setDirectionsMap} toolbarTop={top} />}
         {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
           onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
-          !editingHome && !destination && <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
+          !editingHome && !destination && !hasReportLink && <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
       </View>
       <CitizenAlerts open={alertsOpen} visible={alertsVisible} online={!offline}
         bottom={sheetBottom} reduced={reduced} onClose={() => setAlertsOpen(false)} onTrack={resumeTracking}
