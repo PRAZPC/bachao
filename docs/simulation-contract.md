@@ -5,7 +5,7 @@ Bachao simulation runs use synthetic inputs, a run manifest, and a simulated eve
 | Path | Ownership |
 |---|---|
 | [`simulation/contracts/`](../simulation/contracts/) | Versioned scenario, event, and manifest validation. `events.py` also reads and writes the shared event log. |
-| [`simulation/scenarios/`](../simulation/scenarios/) | Scenario definitions and fixtures. Seeded scenario generation belongs here in #141. |
+| [`simulation/scenarios/`](../simulation/scenarios/) | Scenario definitions, fixtures, and seeded input generation. See the [generation guide](simulation-scenarios.md). |
 | `simulation/agents.py`, `simulation/dispatch.py`, `simulation/runner.py`, `simulation/scheduler.py` | #142 engine and policy interface. |
 | [`simulation/experiments/`](../simulation/experiments/) and [`simulation/analytics/`](../simulation/analytics/) | Matched policy runs in #143 and event-log analysis in #144. |
 | [`simulation/integration/`](../simulation/integration/) | In-memory engine bridge and pure Bachao request projections. Authenticated disposable replay belongs here in #145. |
