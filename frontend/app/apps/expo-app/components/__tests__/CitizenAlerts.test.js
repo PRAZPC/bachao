@@ -224,8 +224,11 @@ test('the citizen feed stays mounted under report details and only shows role ch
   await act(async () => { tree = create(<CitizenAlerts {...props} />); });
   expect(rendered()).not.toContain('Citizen');
   expect(rendered()).not.toContain('Your report');
+  expect(tree.root.findAll(node => node.props.accessibilityRole === 'header' && node.props.children === 'Alerts'))
+    .toHaveLength(0);
   const feed = tree.root.findAllByProps({ testID: 'home-pane-alerts-feed' }).at(-1);
   const row = findButton('Report closed');
+  expect(row.props.accessibilityRole).toBe('button');
 
   await act(async () => row.props.onPress());
   expect(feed.props.accessibilityElementsHidden).toBe(true);

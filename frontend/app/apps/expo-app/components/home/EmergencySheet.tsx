@@ -25,11 +25,11 @@ export type EmergencySheetState = { kind: 'idle' } | { kind: 'category'; categor
 
 const sheetEase = Easing.bezier(0.22, 1, 0.36, 1);
 const handleHeight = 28;
-const headingHeight = 46;
+const headingHeight = 48;
 const categoryHeaderHeight = 60;
 const gridGap = 12;
 const gridPaddingBottom = 8;
-const headingMarginBottom = 12;
+const headingMarginBottom = 10;
 const sheetPaddingBottom = 14;
 const tileRows = [homeCategories.slice(0, 2), homeCategories.slice(2, 4), homeCategories.slice(4, 6)];
 
@@ -241,9 +241,10 @@ const styles = StyleSheet.create({
   handleArea: { height: handleHeight, paddingTop: 9, alignItems: 'center' },
   handle: { width: 36, height: 4, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.15)' },
   body: { flex: 1, minHeight: 0 },
-  headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: headingHeight, marginBottom: headingMarginBottom, gap: 4 },
+  headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: headingHeight, marginBottom: headingMarginBottom, paddingHorizontal: 4, gap: 6 },
   heading: { fontFamily: authFonts.heading, fontSize: 22, letterSpacing: -0.44, color: authColors.ink, flexShrink: 1 },
-  searchButton: { height: 46, width: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
+  searchButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  searchCircle: { height: 40, width: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
   grid: { gap: gridGap, paddingBottom: gridPaddingBottom },
   tileRow: { flexDirection: 'row', gap: gridGap },
   categoryHeader: { height: categoryHeaderHeight, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },

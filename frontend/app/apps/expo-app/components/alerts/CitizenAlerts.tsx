@@ -52,11 +52,10 @@ function Badge({ label, tone }: { label: string; tone?: 'green' | 'amber' }) {
   return <Text style={[styles.badge, tone === 'green' && styles.green, tone === 'amber' && styles.amber]}>{label}</Text>;
 }
 
-function AlertRow({ title, subtitle, badge, tone, type, onPress, disabled, divided }: {
+function AlertRow({ title, subtitle, badge, tone, type, onPress, disabled }: {
   title: string;
   subtitle: string;
   badge?: string;
-  divided?: boolean;
   tone?: 'green' | 'amber';
   type?: string;
   onPress: () => void;
@@ -64,19 +63,21 @@ function AlertRow({ title, subtitle, badge, tone, type, onPress, disabled, divid
 }) {
   const art = category(type)?.image;
   return (
-    <Pressable style={divided && styles.divider} android_ripple={{ color: '#EFEDE8' }}
+    <Pressable style={[styles.feedCard, disabled && styles.dim]} android_ripple={{ color: '#EFEDE8' }}
       accessibilityRole="button" accessibilityState={{ disabled }} onPress={onPress} disabled={disabled}>
-      <View style={styles.feedRow}>
-        <View style={styles.photo}>
-          {art ? <Image source={art} style={styles.art} resizeMode="contain" /> :
-            <Feather name="message-square" size={23} color={authColors.ink} />}
+      {({ pressed }) => (
+        <View style={[styles.feedRow, pressed && styles.feedRowPressed]}>
+          <View style={styles.photo}>
+            {art ? <Image source={art} style={styles.art} resizeMode="contain" /> :
+              <Feather name="message-square" size={23} color={authColors.ink} />}
+          </View>
+          <View style={styles.copy}>
+            <Text style={styles.label}>{title}</Text>
+            <Text style={styles.muted}>{subtitle}</Text>
+          </View>
+          {badge && <Badge label={badge} tone={tone} />}
         </View>
-        <View style={styles.copy}>
-          <Text style={styles.label}>{title}</Text>
-          <Text style={styles.muted}>{subtitle}</Text>
-        </View>
-        {badge && <Badge label={badge} tone={tone} />}
-      </View>
+      )}
     </Pressable>
   );
 }
@@ -187,60 +188,57 @@ function AlertsSheet({
         ) : null}
       </HomeTabPane>
       <HomeTabPane name="alerts-feed" active={!selection} reduced={reduced} keepLayout>
-        <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.title}>Alerts</Text>
-        </View>
-        {showRoles && (
-          <ScrollView horizontal style={styles.roles} contentContainerStyle={styles.roleContent} showsHorizontalScrollIndicator={false}>
-            <View style={[styles.chip, styles.selectedChip]}><Text style={[styles.label, styles.selectedLabel]}>Citizen</Text></View>
-            {onGuardian && <Pressable accessibilityRole="button" onPress={onGuardian} style={styles.chip}>
-              <Text style={styles.label}>Guardian</Text>
+        <View style={styles.feedBody}>
+          {showRoles && (
+            <ScrollView horizontal style={styles.roles} contentContainerStyle={styles.roleContent} showsHorizontalScrollIndicator={false}>
+              <View style={[styles.chip, styles.selectedChip]}><Text style={[styles.label, styles.selectedLabel]}>Citizen</Text></View>
+              {onGuardian && <Pressable accessibilityRole="button" onPress={onGuardian} style={styles.chip}>
+                <Text style={styles.label}>Guardian</Text>
+              </Pressable>}
+              {onOrganization && <Pressable accessibilityRole="button" onPress={onOrganization} style={styles.chip}>
+                <Text style={styles.label}>Organization</Text>
+              </Pressable>}
+            </ScrollView>
+          )}
+          {(!online || reconnecting || state === 'failed') && <View style={[styles.notice, online && state === 'failed' && styles.error]}>
+            {reconnecting ? <ActivityIndicator size="small" color="#6B4700" /> :
+              <Feather name={online ? 'alert-triangle' : 'wifi-off'} size={18} color="#6B4700" />}
+            <Text accessibilityLiveRegion="polite" style={[styles.copy, styles.noticeText, styles.noticeCopy]}>
+              {!online ? saved ? 'You’re offline. Showing saved alerts.' : 'You’re offline. Reconnect to see your alerts.' :
+                reconnecting ? 'Reconnecting…' : 'Couldn’t refresh.'}
+            </Text>
+            {online && state === 'failed' && <Pressable accessibilityRole="button" onPress={retry} style={styles.retryAction}>
+              <Text style={[styles.noticeText, styles.retry]}>Retry</Text>
             </Pressable>}
-            {onOrganization && <Pressable accessibilityRole="button" onPress={onOrganization} style={styles.chip}>
-              <Text style={styles.label}>Organization</Text>
-            </Pressable>}
-          </ScrollView>
-        )}
-        {(!online || reconnecting || state === 'failed') && <View style={[styles.notice, online && state === 'failed' && styles.error]}>
-          {reconnecting ? <ActivityIndicator size="small" color="#6B4700" /> :
-            <Feather name={online ? 'alert-triangle' : 'wifi-off'} size={18} color="#6B4700" />}
-          <Text accessibilityLiveRegion="polite" style={[styles.copy, styles.noticeText, styles.noticeCopy]}>
-            {!online ? saved ? 'You’re offline. Showing saved alerts.' : 'You’re offline. Reconnect to see your alerts.' :
-              reconnecting ? 'Reconnecting…' : 'Couldn’t refresh.'}
-          </Text>
-          {online && state === 'failed' && <Pressable accessibilityRole="button" onPress={retry} style={styles.retryAction}>
-            <Text style={[styles.noticeText, styles.retry]}>Retry</Text>
-          </Pressable>}
-        </View>}
-        {online && state === 'loading' && !saved ? (
-          <View accessibilityLabel="Loading alerts" accessible style={styles.list}>
-            {[0, 1, 2, 3].map(item => <View key={item} style={styles.skeleton} />)}
-          </View>
-        ) : hasRows ? (
-          <ScrollView style={[styles.feed, reconnecting && styles.dim]} showsVerticalScrollIndicator={false}>
-            <View style={styles.feedGroup}>
+          </View>}
+          {online && state === 'loading' && !saved ? (
+            <View accessibilityLabel="Loading alerts" accessible style={styles.list}>
+              {[0, 1, 2, 3].map(item => <View key={item} style={styles.skeleton} />)}
+            </View>
+          ) : hasRows ? (
+            <ScrollView style={[styles.feed, reconnecting && styles.dim]} contentContainerStyle={styles.feedItems}
+              showsVerticalScrollIndicator={false}>
               {showActive && <AlertRow title="Resume tracking"
                 subtitle={`${category(active.type)?.title ?? active.type} · ${shortReference(active.reference)} · ${active.status === 'active' ? 'Waiting for a responder' : 'Response in progress'}`}
                 badge={online && activeFresh ? 'Live' : 'Saved'} tone={online && activeFresh ? 'green' : undefined}
                 type={active.type} disabled={!online || !activeFresh} onPress={() => onTrack(active)} />}
-              {packet && <AlertRow title="Check SMS report" divided={showActive}
+              {packet && <AlertRow title="Check SMS report"
                 subtitle={[smsReference && shortReference(smsReference), receipt.reference ? 'Received by Bachao' : 'Delivery unconfirmed'].filter(Boolean).join(' · ')}
                 badge={receipt.reference ? 'Delivered' : 'Unconfirmed'} tone={receipt.reference ? 'green' : 'amber'}
                 type={smsType || undefined} onPress={() => setSelection({ kind: 'sms' })} />}
-              {alerts?.map((alert, index) => <AlertRow key={alert.id} title={titles[alert.kind]}
-                divided={index > 0 || showActive || !!packet}
+              {alerts?.map(alert => <AlertRow key={alert.id} title={titles[alert.kind]}
                 subtitle={`${category(alert.type)?.title ?? alert.type} · ${eventDate(alert.occurred_at)}`}
                 type={alert.type} onPress={() => setSelection({ kind: 'event', alert })} />)}
+            </ScrollView>
+          ) : alerts !== null && (
+            <View style={styles.row}>
+              <View style={styles.copy}>
+                <Text style={styles.label}>No alerts yet</Text>
+                <Text style={styles.muted}>Updates on your reports appear here.</Text>
+              </View>
             </View>
-          </ScrollView>
-        ) : alerts !== null && (
-          <View style={styles.row}>
-            <View style={styles.copy}>
-              <Text style={styles.label}>No alerts yet</Text>
-              <Text style={styles.muted}>Updates on your reports appear here.</Text>
-            </View>
-          </View>
-        )}
+          )}
+        </View>
       </HomeTabPane>
     </View>
   );
@@ -283,11 +281,13 @@ const styles = StyleSheet.create({
   selectedLabel: { color: '#943921' },
   feed: { flexGrow: 0, flexShrink: 1 },
   list: { gap: 10 },
+  feedBody: { flex: 1, minHeight: 0, paddingTop: 10 },
+  feedItems: { gap: 7, paddingBottom: 4 },
   row: { flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: '#FFFFFFBF', borderRadius: 22,
     borderWidth: 1, borderColor: '#11111314', padding: 12 },
-  feedGroup: { backgroundColor: '#FFFFFFBF', borderRadius: 22, borderWidth: 1, borderColor: authColors.line, overflow: 'hidden' },
+  feedCard: { backgroundColor: '#FFFFFFDB', borderRadius: 18, borderWidth: 1, borderColor: authColors.line, overflow: 'hidden' },
   feedRow: { flexDirection: 'row', gap: 10, alignItems: 'center', minHeight: 64, padding: 10 },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: authColors.line },
+  feedRowPressed: { backgroundColor: '#EFEDE8' },
   summaryCard: { backgroundColor: '#FFFFFFBF', borderRadius: 22, borderWidth: 1, borderColor: authColors.line, padding: 12, gap: 8 },
   summaryHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   summaryMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: authColors.line },
