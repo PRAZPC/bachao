@@ -134,13 +134,15 @@ def start_services(layout, runtime, lock_fd, args, restart=False):
     pending = {service for service in SERVICES if runtime.needs_start(service)}
     if args.clear and METRO not in pending:
         raise DevError("Metro is already running. Run python3 scripts/dev.py restart --clear.")
+    if args.smoke and METRO not in pending:
+        print("Metro is already running. To start it in smoke mode, use python3 scripts/dev.py restart --smoke.")
     keys = validate_data(layout)
     expo = [*pnpm, "run", "web", "--go", "--localhost", "--port", str(METRO.port)]
     if args.clear:
         expo.append("--clear")
     commands = {
         BACKEND: ([str(layout.python), str(layout.root / "scripts/dev_backend.py")], layout.data, backend_environment(keys)),
-        METRO: (expo, layout.expo, expo_environment()),
+        METRO: (expo, layout.expo, expo_environment(smoke=args.smoke)),
     }
     launched = []
     try:
@@ -191,6 +193,8 @@ def parse_args(argv=None):
         if command in ("start", "doctor", "restart", "reconnect"):
             subcommand.add_argument("--serial", metavar="SERIAL", help="select one device from Windows adb devices -l")
         if command in ("start", "restart"):
+            subcommand.add_argument("--smoke", action="store_true",
+                                    help="use a synthetic SOS location and allow recipient-free SMS test drafts")
             subcommand.add_argument("--clear", action="store_true", help="clear the Metro cache on launch")
         if command in ("start", "restart", "reconnect"):
             subcommand.add_argument("--connect", metavar="IP:PORT", help="current address on the main Wireless debugging screen")

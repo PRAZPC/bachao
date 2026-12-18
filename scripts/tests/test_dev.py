@@ -150,11 +150,15 @@ class ConfigurationTests(Fixture):
         os.environ["EXPO_PUBLIC_SMS_FORWARDING_RECEIVER"] = "5550100000"
         os.environ["EXPO_PUBLIC_SUPABASE_ANON_KEY"] = "inherited"
         os.environ["EXPO_NO_CLIENT_ENV_VARS"] = "1"
+        os.environ["EXPO_PUBLIC_BACHAO_LOCAL_SMOKE"] = "1"
         env = config.expo_environment()
         self.assertEqual({key: env[key] for key in config.APP_ENV}, config.APP_ENV)
         self.assertNotIn("EXPO_PUBLIC_SUPABASE_ANON_KEY", env)
         self.assertNotIn("EXPO_NO_CLIENT_ENV_VARS", env)
         self.assertEqual(env["EXPO_NO_DOTENV"], "1")
+        self.assertEqual(env["EXPO_PUBLIC_BACHAO_LOCAL_SMOKE"], "0")
+        self.assertEqual(config.expo_environment(smoke=True)["EXPO_PUBLIC_BACHAO_LOCAL_SMOKE"], "1")
+        self.assertTrue(dev.parse_args(["restart", "--smoke"]).smoke)
 
     def test_backend_secrets_and_database_are_independent_of_shell(self):
         os.environ.update(database_url="postgres://secret@prod.example", SECRET_KEY="manual-secret",

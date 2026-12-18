@@ -176,7 +176,7 @@ Closing the log terminals or pressing Ctrl+C in either one stops the log view. T
 
 ### Local smoke test
 
-Use the managed session and synthetic account details and images. Inspect only local reports and recipient-free drafts.
+The default preview uses the device’s location. For this smoke test, use synthetic account details and images and run `python3 scripts/dev.py restart --smoke`. Add `--android` if you want to reopen Expo Go. Smoke mode uses a synthetic SOS position and permits recipient-free drafts. Run `python3 scripts/dev.py restart` afterward to use the device’s location again.
 
 1. Run setup and start, then run doctor for the chosen target. From WSL, check that `curl -fsS http://127.0.0.1:8000/api/health` returns `{"status":"ok"}` and `curl -fsS http://127.0.0.1:8081/status` returns `packager-status:running`. Open the printed web or Android URL.
 2. Start phone sign-in with `9800000000`, used here only as a fixture against the isolated backend. Enter `VERIFY_PHONE_OTP` from [the backend development OTP module](backend/core/dev_otp.py). Reaching **Add your identity photos** verifies the new-account branch. Complete the identity-photo and profile steps with a synthetic name, age `30`, `bachao-smoke@example.com`, and copies of a non-personal PNG such as `frontend/app/apps/expo-app/assets/images/icon.png`. For device camera capture, photograph a blank card. Confirm you reach Home, then sign out and sign in again with the same fixture to exercise the registered-account branch. No OTP SMS is delivered.
