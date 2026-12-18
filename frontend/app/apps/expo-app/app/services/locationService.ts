@@ -3,6 +3,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
 import { coordinatesText, fetchPlaceNameWeb } from './placeName';
+import {
+  checkDeviceLocationPermission, clearDevicePosition, recentDevicePosition, recentPositionAge,
+  refreshDevicePosition, type DevicePosition,
+} from './devicePosition';
 
 export interface CachedLocation {
   latitude: number;
@@ -18,19 +22,18 @@ const LOCATION_CACHE_KEY = 'bachau_location_cache';
 const MAX_CACHE_AGE = 30 * 60 * 1000; // 30 minutes
 const CACHE_EXPIRY_KEY = 'bachau_location_cache_expiry';
 const LAST_GPS_FIX_KEY = 'bachao_last_gps_fix';
-const SOS_GPS_TIMEOUT_MS = 8000;
-const FRESH_MAX_AGE_MS = 60 * 1000;
+export const FRESH_MAX_AGE_MS = 60 * 1000;
 
 // A real position for an SOS. accuracyM is null when the phone did not say.
 // timestamp is when the position was taken, so the age is always Date.now() - timestamp.
-export type SOSFix = {
-  kind: 'fresh' | 'last_known';
-  latitude: number;
-  longitude: number;
-  accuracyM: number | null;
-  timestamp: number;
-};
+export type SOSFix = DevicePosition & { kind: 'fresh' | 'last_known' };
+export function asSOSFix(position: DevicePosition): SOSFix {
+  return { ...position, kind: Date.now() - position.timestamp <= FRESH_MAX_AGE_MS ? 'fresh' : 'last_known' };
+}
 export type SOSLocation = SOSFix | { kind: 'unavailable' };
+
+type PlaceDetails = { address: string; city: string; area: string };
+const placeLookups = new Map<string, { until: number; result: Promise<PlaceDetails> }>();
 
 export class LocationService {
   /**
@@ -48,47 +51,35 @@ export class LocationService {
   /**
    * Get fresh location from GPS
    */
-  private static async getFreshLocation(): Promise<CachedLocation | null> {
-    try {
-      // Request permissions
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        console.log('Location permission denied');
-        return null;
-      }
-
-      // Get current position
-      const location = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-        timeInterval: 10000,
-      });
-
-      // The place name is separate from the position: a failed lookup never loses the position.
-      const place = await this.lookupPlace(location.coords.latitude, location.coords.longitude);
-
-      return {
-        latitude: location.coords.latitude,
-        longitude: location.coords.longitude,
-        address: place.address,
-        city: place.city,
-        area: place.area,
-        timestamp: location.timestamp,
-        accuracy: location.coords.accuracy ?? 5000,
-      };
-    } catch (error) {
-      console.error('Error getting fresh location:', error);
-      return null;
-    }
+  private static async getFreshLocation(force = false): Promise<CachedLocation | null> {
+    if (!await checkDeviceLocationPermission()) return null;
+    const position = (!force && recentDevicePosition(recentPositionAge)) || await refreshDevicePosition();
+    if (!position) return null;
+    const place = await this.lookupPlace(position.latitude, position.longitude);
+    return {
+      ...place, latitude: position.latitude, longitude: position.longitude,
+      timestamp: position.timestamp, accuracy: position.accuracyM ?? 5000,
+    };
   }
 
   /**
    * A readable place name for a position. Never throws. Web: Nominatim. Phone: the device geocoder.
    * With no name the address is the coordinates.
    */
-  static async lookupPlace(
-    lat: number,
-    lng: number,
-  ): Promise<{ address: string; city: string; area: string }> {
+  static lookupPlace(lat: number, lng: number): Promise<PlaceDetails> {
+    const key = coordinatesText(lat, lng);
+    const cached = placeLookups.get(key);
+    if (cached && cached.until > Date.now()) return cached.result;
+    const result = this.resolvePlace(lat, lng);
+    placeLookups.set(key, { until: Date.now() + 60_000, result });
+    if (placeLookups.size > 32) {
+      const oldest = placeLookups.keys().next().value;
+      if (oldest) placeLookups.delete(oldest);
+    }
+    return result;
+  }
+
+  private static async resolvePlace(lat: number, lng: number): Promise<PlaceDetails> {
     try {
       if (Platform.OS === 'web') {
         const web = await fetchPlaceNameWeb(lat, lng);
@@ -159,7 +150,7 @@ export class LocationService {
    */
   static async forceUpdateLocation(): Promise<CachedLocation> {
     try {
-      const freshLocation = await this.getFreshLocation();
+      const freshLocation = await this.getFreshLocation(true);
       if (freshLocation) {
         await this.cacheLocation(freshLocation);
         return freshLocation;
@@ -177,6 +168,7 @@ export class LocationService {
    * Clear location cache
    */
   static async clearCache(): Promise<void> {
+    clearDevicePosition();
     try {
       await AsyncStorage.removeItem(LOCATION_CACHE_KEY);
       await AsyncStorage.removeItem(CACHE_EXPIRY_KEY);
@@ -189,7 +181,7 @@ export class LocationService {
   /**
    * Calculate distance between two coordinates in meters
    */
-  private static calculateDistance(
+  static calculateDistance(
     lat1: number,
     lon1: number,
     lat2: number,
@@ -288,8 +280,10 @@ export class LocationService {
    * then the newest of: the OS last-known position, our own saved fix, the old cache.
    * Returns kind 'unavailable' when no real position exists.
    */
-  static async getLocationForSOS(): Promise<SOSLocation> {
-    const gps = await this.getGpsFixForSOS(SOS_GPS_TIMEOUT_MS);
+  static async getLocationForSOS(force = false): Promise<SOSLocation> {
+    if (!await checkDeviceLocationPermission()) return { kind: 'unavailable' };
+    const reading = (!force && recentDevicePosition(recentPositionAge)) || await refreshDevicePosition();
+    const gps = reading ? asSOSFix(reading) : null;
     if (gps) {
       await this.saveLastGpsFix(gps);
       if (gps.kind === 'fresh') return gps;
@@ -314,41 +308,6 @@ export class LocationService {
     return true;
   }
 
-  private static async getGpsFixForSOS(timeoutMs: number): Promise<SOSFix | null> {
-    try {
-      let perm = await Location.getForegroundPermissionsAsync();
-      if (perm.status !== 'granted' && perm.canAskAgain) {
-        perm = await Location.requestForegroundPermissionsAsync();
-      }
-      if (perm.status !== 'granted') return null;
-
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timeout = new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), timeoutMs);
-      });
-      const gps = Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      }).catch(() => null);
-      const pos = await Promise.race([gps, timeout]);
-      if (timer) clearTimeout(timer);
-
-      if (!pos || !this.isRealPoint(pos.coords.latitude, pos.coords.longitude)) {
-        return null;
-      }
-      const timestamp = pos.timestamp || Date.now();
-      return {
-        kind: Date.now() - timestamp <= FRESH_MAX_AGE_MS ? 'fresh' : 'last_known',
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-        accuracyM: pos.coords.accuracy ?? null,
-        timestamp,
-      };
-    } catch (error) {
-      console.error('Error getting GPS fix for SOS:', error);
-      return null;
-    }
-  }
-
   private static async saveLastGpsFix(fix: SOSFix): Promise<void> {
     try {
       await AsyncStorage.setItem(
@@ -369,12 +328,12 @@ export class LocationService {
     const out: SOSFix[] = [];
     const add = (lat: unknown, lng: unknown, acc: unknown, ts: unknown) => {
       if (!this.isRealPoint(lat, lng)) return;
-      if (typeof ts !== 'number' || !isFinite(ts) || ts <= 0) return;
+      if (typeof ts !== 'number' || !isFinite(ts) || ts <= 0 || ts > Date.now() + 5000) return;
       out.push({
         kind: 'last_known',
         latitude: lat as number,
         longitude: lng as number,
-        accuracyM: typeof acc === 'number' && isFinite(acc) ? acc : null,
+        accuracyM: typeof acc === 'number' && isFinite(acc) && acc >= 0 ? acc : null,
         timestamp: ts,
       });
     };

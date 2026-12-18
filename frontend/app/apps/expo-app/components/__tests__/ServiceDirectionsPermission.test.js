@@ -2,17 +2,33 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { AppState, Linking, Pressable } from 'react-native';
 import * as Location from 'expo-location';
+import { clearDevicePosition, rememberDevicePosition } from '../../app/services/devicePosition';
 import { LocationService } from '../../app/services/locationService';
 import { ServiceDirections } from '../services/ServiceDirections';
 import { getServiceRoute } from '../services/serviceDirections';
 
 jest.mock('expo-location', () => ({
+  Accuracy: { Balanced: 3 },
+  getLastKnownPositionAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
   getForegroundPermissionsAsync: jest.fn(),
   requestForegroundPermissionsAsync: jest.fn(),
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 jest.mock('../../app/hooks/useNetworkStatus', () => ({ useNetworkStatus: () => ({ canReachInternet: true, isChecking: false }) }));
-jest.mock('../../app/services/locationService', () => ({ LocationService: { getLocationForSOS: jest.fn(), lookupPlace: jest.fn() } }));
+jest.mock('@react-native-async-storage/async-storage', () => ({}));
+jest.mock('expo-router', () => ({ useFocusEffect: effect => require('react').useEffect(effect, [effect]) }));
+jest.mock('../../app/services/locationService', () => {
+  const actual = jest.requireActual('../../app/services/locationService');
+  return { ...actual, LocationService: {
+    calculateDistance: actual.LocationService.calculateDistance,
+    lookupPlace: jest.fn(),
+  } };
+});
+beforeEach(() => {
+  jest.resetAllMocks();
+  clearDevicePosition();
+});
 jest.mock('../services/serviceDirections', () => ({ getServiceRoute: jest.fn() }));
 jest.mock('../home/HomeIcon', () => ({ HomeIcon: 'HomeIcon' }));
 jest.mock('../home/HomeControls', () => ({ HomeToolbar: 'HomeToolbar' }));
@@ -25,7 +41,10 @@ test('denying location keeps the destination and returning from Settings retries
   const pins = [[fix.latitude, fix.longitude], [place.latitude, place.longitude]];
   Location.getForegroundPermissionsAsync.mockResolvedValueOnce({ granted: false, canAskAgain: false })
     .mockResolvedValue({ granted: true, canAskAgain: true });
-  LocationService.getLocationForSOS.mockResolvedValue(fix);
+  Location.getCurrentPositionAsync.mockResolvedValue({
+    coords: { latitude: fix.latitude, longitude: fix.longitude, accuracy: fix.accuracyM },
+    timestamp: fix.timestamp,
+  });
   LocationService.lookupPlace.mockResolvedValue({ address: "Balkot test origin" });
   getServiceRoute.mockResolvedValue({ points: pins, distance_m: 1200, minutes: 3 });
   let resume;
@@ -85,6 +104,42 @@ test('Home Directions updates the shared map and uses the draggable drawer', asy
     expect(onMapChange.mock.lastCall[0].directions.destination).toEqual({ lat: place.latitude, lng: place.longitude });
     act(() => drawer.props.onHeightChange(40));
     expect(onMapChange.mock.lastCall[0].bottom).toBe(drawer.props.bottom + 40);
+  } finally {
+    if (tree) await act(async () => tree.unmount());
+  }
+});
+
+test('Directions uses the shared position while the address is pending', async () => {
+  const place = { name: 'Test clinic', category: 'Hospitals', latitude: 27.72, longitude: 85.32 };
+  const position = {
+    coords: { latitude: 27.71, longitude: 85.31, accuracy: 18 },
+    timestamp: Date.now(),
+  };
+  rememberDevicePosition(position);
+  Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: true });
+  LocationService.lookupPlace.mockReturnValue(new Promise(() => {}));
+  getServiceRoute.mockResolvedValue({ points: [[27.71, 85.31], [27.72, 85.32]], distance_m: 1200, minutes: 3 });
+
+  let tree;
+  try {
+    await act(async () => {
+      tree = create(<ServiceDirections place={place} reduced onBack={() => {}} />);
+    });
+    expect(getServiceRoute).toHaveBeenCalledWith(expect.objectContaining({
+      latitude: 27.71, longitude: 85.31, timestamp: position.timestamp,
+    }), place);
+    expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled();
+    expect(tree.root.findByType('HomeMap').props.state.directions.route).toHaveLength(2);
+    await act(async () => {
+      rememberDevicePosition({ ...position, timestamp: position.timestamp + 1,
+        coords: { ...position.coords, latitude: 27.7101 } });
+    });
+    expect(getServiceRoute).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      rememberDevicePosition({ ...position, timestamp: position.timestamp + 2,
+        coords: { ...position.coords, latitude: 27.711 } });
+    });
+    expect(getServiceRoute).toHaveBeenCalledTimes(2);
   } finally {
     if (tree) await act(async () => tree.unmount());
   }

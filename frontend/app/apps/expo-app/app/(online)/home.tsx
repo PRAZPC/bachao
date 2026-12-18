@@ -1,5 +1,5 @@
 import { coordinatesText } from '../services/placeName';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
@@ -19,7 +19,6 @@ import { HomeActivity } from '../../components/home/HomeActivity';
 import { ServiceDirections } from '../../components/services/ServiceDirections';
 import type { DirectoryPlace } from '../../components/services/serviceDirectory';
 import { ServiceDirectory } from '../../components/services/ServiceDirectoryPanel';
-import { useServiceLocation } from '../../components/services/useServiceLocation';
 import { SOSReview } from '../../components/reporting/SOSReview';
 import { useHomeTileEntrance } from '../../components/home/useHomeTileEntrance';
 import { useReportViewport } from '../../components/home/useReportViewport';
@@ -32,7 +31,8 @@ import type { HomeMapState, TrackingMapState } from '../services/homeMapHtml';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { GuardiansService } from '../services/api/guardians.service';
 import { OrganizationsService } from '../services/api/organization.service';
-import { LocationService, type CachedLocation } from '../services/locationService';
+import { useForegroundLocation } from '../hooks/useForegroundLocation';
+import { usePositionPlace } from '../hooks/usePositionLabel';
 
 const idle: EmergencySheetState = { kind: 'idle' };
 
@@ -41,33 +41,6 @@ function linkedTab(tab?: string): HomeTab {
   if (__DEV__ && tab === 'services-demo') return 'services';
   if (__DEV__ && tab === 'profile-demo') return 'profile';
   return 'home';
-}
-
-function useHomeLocation() {
-  const [where, setWhere] = useState<CachedLocation | null>(null);
-  const [refreshing, setRefreshing] = useState(true);
-  const generation = useRef(0);
-
-  const load = useCallback(async (refresh = false) => {
-    const request = ++generation.current;
-    setRefreshing(true);
-    try {
-      const next = await (refresh ? LocationService.forceUpdateLocation() : LocationService.getCurrentLocation());
-      if (request === generation.current) {
-        const fallback = LocationService.getDefaultLocation();
-        const isDefault = next.latitude === fallback.latitude && next.longitude === fallback.longitude;
-        setWhere(current => isDefault ? current : next);
-      }
-    } finally {
-      if (request === generation.current) setRefreshing(false);
-    }
-  }, []);
-
-  useFocusEffect(useCallback(() => {
-    void load();
-    return () => { generation.current++; };
-  }, [load]));
-  return { where, refreshing, load };
 }
 
 export default function HomeScreen() {
@@ -81,7 +54,11 @@ export default function HomeScreen() {
   const reduced = useReducedMotion();
   const tileEntrance = useHomeTileEntrance(reduced);
   const { canReachInternet } = useNetworkStatus();
-  const { where, refreshing, load } = useHomeLocation();
+  const { location, locating, denied: locationDenied, refreshLocation } = useForegroundLocation(focused);
+  const placeName = usePositionPlace(location);
+  const where = useMemo(() => location && placeName ? {
+    ...location, ...placeName, accuracy: location.accuracyM ?? 5000,
+  } : null, [location, placeName]);
   const [manualOffline, setManualOffline] = useState(false);
   const [state, setState] = useState<EmergencySheetState>(idle);
   const [categoryQuery, setCategoryQuery] = useState('');
@@ -97,7 +74,6 @@ export default function HomeScreen() {
     setDestination(null);
     setDirectionsMap(null);
   }, []);
-  const directory = useServiceLocation(activeTab === 'services' && !servicesDemo);
   const [review, setReview] = useState<{ category: HomeCategory; problem?: HomeProblem } | null>(null);
   const [reviewHeight, setReviewHeight] = useState(487);
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -208,7 +184,7 @@ export default function HomeScreen() {
     activity: showsMapOverlay,
     reducedMotion: reduced,
   }), [collapsed, latitude, longitude, recenter, reduced, review, reviewHeight, sheetBottom, sheetHeight, showsMapOverlay, tracking, trackingHeight, trackingMap]);
-  const place = where ? where.address || coordinatesText(where.latitude, where.longitude) : refreshing ? 'Finding your location' : 'Location unavailable';
+  const place = where ? where.address || coordinatesText(where.latitude, where.longitude) : locating ? 'Finding your location' : 'Location unavailable';
   const positionStatus = where && Date.now() - where.timestamp > 60_000 ? 'Last known'
     : where && where.accuracy > 50 ? 'Approximate' : 'Current position';
   const accuracy = where && Number.isFinite(where.accuracy) && where.accuracy > 0
@@ -244,7 +220,7 @@ export default function HomeScreen() {
           <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
             reduced={reduced} canAlert={!review && !tracking && !hasReportLink} onAlerts={() => setAlertsOpen(true)}
             showMapButtons={!editingHome} showRecenter={!!review || state.kind !== 'search'}
-            onRecenter={() => { setRecenter(value => value + 1); void load(canReachInternet); }} />
+            onRecenter={() => { setRecenter(value => value + 1); refreshLocation(); }} />
           {!tracking && hasReportLink && <ActiveReporterSos bottom={navBottom} online={!offline}
             requested={typeof reference === 'string' ? reference : ''} onFound={openLinkedTracking} onClose={closeReportLink} />}
           {!tracking && !hasReportLink && (review ? (
@@ -268,8 +244,8 @@ export default function HomeScreen() {
         </HomeTabPane>}
         {visited.has('services') && <HomeTabPane name="services" active={activeTab === 'services' && !destination} reduced={reduced}>
           <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-            reduced={reduced} animateEntrance={false} location={directory.location} locating={directory.locating}
-            locationDenied={directory.denied} onRefreshLocation={directory.refreshLocation}
+            reduced={reduced} animateEntrance={false} location={servicesDemo ? null : location} locating={!servicesDemo && locating}
+            locationDenied={!servicesDemo && locationDenied} onRefreshLocation={refreshLocation}
             demo={servicesDemo} offline={manualOffline} onDirections={setDestination} onEmergency={() => {
               setState(idle);
               setCollapsed(false);
@@ -279,7 +255,7 @@ export default function HomeScreen() {
         {visited.has('profile') && <HomeTabPane name="profile" active={activeTab === 'profile'} reduced={reduced}>
           <ProfileTab top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
             active={activeTab === 'profile'} animateEntrance={false} reduced={reduced} location={where} offline={offline} demo={profileDemo}
-            onRefreshLocation={() => { void load(true); }}
+            onRefreshLocation={refreshLocation}
             onOpenAccount={() => router.push('/(online)/account-details')}
             onSignOut={() => router.push({ pathname: '/(online)/account-details', params: { action: 'sign-out' } })} />
         </HomeTabPane>}

@@ -1,9 +1,9 @@
-import * as Location from 'expo-location';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
+import { useForegroundLocation } from '../../app/hooks/useForegroundLocation';
 import { usePositionLabel } from '../../app/hooks/usePositionLabel';
 import { useNetworkStatus } from '../../app/hooks/useNetworkStatus';
 import { LocationService, type SOSFix } from '../../app/services/locationService';
@@ -15,10 +15,6 @@ import type { HomeMapState } from '../../app/services/homeMapHtml';
 import { ReportSheet, TrackingDrawer } from '../reporting/ReportSheet';
 import type { DirectoryPlace } from './serviceDirectory';
 import { getServiceRoute, type ServiceRoute } from './serviceDirections';
-
-type OriginResult =
-  | { kind: 'finding' | 'denied' | 'no-position' }
-  | { kind: 'located'; fix: SOSFix };
 
 const emptyRoute: ServiceRoute['points'] = [];
 const notices = {
@@ -45,80 +41,37 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
   const [manualOffline, setManualOffline] = useState(offline);
   const [recenter, setRecenter] = useState(0);
   const connected = canReachInternet && !manualOffline;
-  const [attempt, setAttempt] = useState(0);
   const [routeAttempt, setRouteAttempt] = useState(0);
-  const [position, setPosition] = useState<OriginResult>({ kind: 'finding' });
+  const { fix: origin, locating, denied, refreshLocation } = useForegroundLocation(true);
+  const [routeOrigin, setRouteOrigin] = useState<SOSFix | null>(null);
   const [resolvedRoute, setResolvedRoute] = useState<{ origin: SOSFix; route: ServiceRoute | null } | null>(null);
   const [sheetHeight, setSheetHeight] = useState(300);
   const [linkError, setLinkError] = useState('');
-  const retry = () => setAttempt(value => value + 1);
-
   useEffect(() => {
-    let active = true;
-    const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active' || position.kind === 'finding') return;
-      void Location.getForegroundPermissionsAsync().then(permission => {
-        if (!active) return;
-        if (!permission.granted) setPosition({ kind: 'denied' });
-        else if (position.kind === 'denied' || position.kind === 'no-position') {
-          setAttempt(value => value + 1);
-        }
-      }).catch(() => {
-        if (active) setPosition({ kind: 'no-position' });
-      });
+    setRouteOrigin(previous => {
+      if (!origin || !previous) return origin;
+      const moved = LocationService.calculateDistance(
+        previous.latitude, previous.longitude, origin.latitude, origin.longitude,
+      );
+      return moved >= 40 ? origin : previous;
     });
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, [position.kind]);
+  }, [origin]);
 
-  useEffect(() => {
-    let active = true;
-    setPosition({ kind: 'finding' });
-    setLinkError('');
-    async function load() {
-      try {
-        let permission = await Location.getForegroundPermissionsAsync();
-        if (!permission.granted && permission.canAskAgain && active) {
-          permission = await Location.requestForegroundPermissionsAsync();
-        }
-        if (!active) return;
-        if (!permission.granted) {
-          setPosition({ kind: 'denied' });
-          return;
-        }
-        const fix = await LocationService.getLocationForSOS();
-        if (!active) return;
-        if (fix.kind === 'unavailable' || Date.now() - fix.timestamp > 15 * 60 * 1000) {
-          setPosition({ kind: 'no-position' });
-          return;
-        }
-        setPosition({ kind: 'located', fix });
-      } catch {
-        if (active) setPosition({ kind: 'no-position' });
-      }
-    }
-    void load();
-    return () => { active = false; };
-  }, [attempt]);
-
-  const origin = position.kind === 'located' ? position.fix : null;
   const originPlace = usePositionLabel(origin);
   useEffect(() => {
     setResolvedRoute(null);
-    if (!origin || !connected || isChecking) return;
+    if (!routeOrigin || !connected || isChecking) return;
     let active = true;
-    void getServiceRoute(origin, place).catch(() => null).then(route => {
-      if (active) setResolvedRoute({ origin, route });
+    void getServiceRoute(routeOrigin, place).catch(() => null).then(route => {
+      if (active) setResolvedRoute({ origin: routeOrigin, route });
     });
     return () => { active = false; };
-  }, [connected, isChecking, origin, place, routeAttempt]);
+  }, [connected, isChecking, routeOrigin, place, routeAttempt]);
 
-  const route = connected && resolvedRoute?.origin === origin ? resolvedRoute?.route ?? null : null;
+  const route = connected && origin && resolvedRoute?.origin === routeOrigin ? resolvedRoute?.route ?? null : null;
   const phone = place.phone;
-  const state = !connected ? 'offline' : position.kind !== 'located' ? position.kind :
-    route ? 'ready' : resolvedRoute?.origin === origin ? 'unavailable' : 'routing';
+  const state = !connected ? 'offline' : denied ? 'denied' : !origin ? (locating ? 'finding' : 'no-position') :
+    route ? 'ready' : resolvedRoute && resolvedRoute.origin === routeOrigin ? 'unavailable' : 'routing';
   const bottom = Math.max(14, insets.bottom + 8);
   const mapState = useMemo(() => ({
     point: origin ? { lat: origin.latitude, lng: origin.longitude } : null,
@@ -149,7 +102,7 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
     });
   }
 
-  const originLabel = position.kind === 'finding' && state !== 'offline' ? 'Finding…' :
+  const originLabel = locating && state !== 'offline' ? 'Finding…' :
     originPlace ?? 'Location unavailable';
   const originAccuracy = origin?.accuracyM == null ? null : '±' + Math.round(origin.accuracyM) + ' m';
   const originContext = [origin?.kind === 'last_known' ? 'Last known' : originAccuracy && 'Approximate', originAccuracy]
@@ -206,7 +159,7 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
           <RouteButton primary label={state === 'denied' ? 'Open settings' : 'Try again'}
             onPress={state === 'denied' ? openSettings :
               state === 'offline' ? () => setManualOffline(false) :
-                state === 'unavailable' ? () => setRouteAttempt(value => value + 1) : retry} />
+                state === 'unavailable' ? () => setRouteAttempt(value => value + 1) : refreshLocation} />
           {state !== 'offline' && <RouteButton label="Open in Maps" onPress={openMaps} />}
         </>}
     </View>
