@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from simulation.contracts.events import read_run
 from simulation.contracts.scenario import CATEGORIES
 from simulation.integration.bachao import GUARDIAN_RESPONSES, sos_payload
+from simulation.scenarios.generate import SUBTYPES
 
 with patch.dict(os.environ, {"DATABASE_URL": "sqlite://"}):
     from core.database import Base
@@ -47,6 +48,13 @@ EXAMPLE = (
 
 
 class BachaoContractTests(unittest.TestCase):
+    def test_generator_subtype_samples_match_the_live_bachao_taxonomy(self):
+        self.assertEqual(set(SUBTYPES), {category.value for category in IncidentType})
+        for category, kinds in SUBTYPES.items():
+            for kind in kinds:
+                with self.subTest(category=category, kind=kind):
+                    self.assertEqual(normalize_sub_type(kind), kind)
+
     def test_example_payloads_validate_with_actual_sos_request_and_taxonomy(self):
         _, _, events = read_run(EXAMPLE)
         self.assertEqual(set(CATEGORIES), {kind.value for kind in IncidentType})
