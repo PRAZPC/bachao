@@ -12,6 +12,7 @@ import ReporterTracking, { type ReporterTrack } from '../../components/ReporterT
 import { CitizenAlerts } from '../../components/alerts/CitizenAlerts';
 import { EmergencySheet, emergencySheetHeight, type EmergencySheetState } from '../../components/home/EmergencySheet';
 import { HomeNavigation, HomeToolbar, type HomeTab } from '../../components/home/HomeControls';
+import { HomePanelTabs, homePanelTabSpace, type HomePanel } from '../../components/home/HomePanelTabs';
 import { HomeTabPane } from '../../components/home/HomeTabPane';
 import { ProfileTab } from '../../components/profile/ProfileTab';
 import { HomeMap } from '../../components/home/HomeMap';
@@ -81,7 +82,15 @@ export default function HomeScreen() {
   const [tracking, setTracking] = useState<ReporterTrack | null>(null);
   const [trackingMap, setTrackingMap] = useState<TrackingMapState | null>(null);
   const [trackingHeight, setTrackingHeight] = useState(340);
-  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [homePanel, setHomePanel] = useState<HomePanel | null>(null);
+  const panelTabsOpen = activeTab === 'home' && homePanel !== null && !tracking && !review && !hasReportLink;
+  const alertsVisible = panelTabsOpen && homePanel === 'alerts' && focused;
+  const closePanelTabs = useCallback(() => setHomePanel(null), []);
+
+  function selectPanel(panel: HomePanel) {
+    if (panel === 'alerts') Keyboard.dismiss();
+    setHomePanel(panel);
+  }
 
   const showTab = useCallback((next: HomeTab) => {
     setVisited(previous => previous.has(next) ? previous : new Set([...previous, next]));
@@ -106,9 +115,9 @@ export default function HomeScreen() {
     showTab('home');
   }, [showTab]);
   const returnHomeAfterTracking = useCallback(() => {
-    setAlertsOpen(false);
+    closePanelTabs();
     closeTracking();
-  }, [closeTracking]);
+  }, [closePanelTabs, closeTracking]);
 
   const resumeTracking = useCallback((report: Pick<ActiveReporterReport, 'type' | 'reference'>,
     initialStatus?: SOSStatusResponse,
@@ -154,24 +163,27 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (alertsOpen && !tracking) return false;
+      if (alertsVisible) return false;
       if (destination) { closeDirections(); return true; }
       if (tracking || review) return false;
       if (hasReportLink) { closeReportLink(); return true; }
       if (showsMapOverlay) { showTab('home'); return true; }
+      if (panelTabsOpen && state.kind === 'idle') { closePanelTabs(); return true; }
       if (state.kind === 'idle') return false;
       Keyboard.dismiss();
       setState(idle);
       return true;
     });
     return () => subscription.remove();
-  }, [alertsOpen, closeDirections, closeReportLink, destination, hasReportLink, review, showTab, showsMapOverlay, state.kind, tracking]));
+  }, [alertsVisible, closeDirections, closePanelTabs, closeReportLink, destination, hasReportLink,
+    panelTabsOpen, review, showTab, showsMapOverlay, state.kind, tracking]));
 
   const offline = manualOffline || !canReachInternet;
   const top = Math.max(58, insets.top + 12);
   const navBottom = Math.max(22, insets.bottom + 8);
   const editingHome = keyboardShown && activeTab === 'home' && !tracking;
-  const sheetBottom = editingHome ? 10 : navBottom + 74;
+  const panelTabsBottom = editingHome ? 10 : navBottom + 74;
+  const sheetBottom = panelTabsBottom + (panelTabsOpen ? homePanelTabSpace : 0);
   const availableHeight = height - sheetBottom - top - (editingHome ? 76 : 50);
   const sheetHeight = Math.min(emergencySheetHeight(state), Math.max(0, availableHeight));
   const latitude = where?.latitude;
@@ -191,6 +203,7 @@ export default function HomeScreen() {
   function selectTab(tab: HomeTab) {
     if (reviewBusy) return;
     setReview(null);
+    closePanelTabs();
     if (tab === 'home' && activeTab === 'home') {
       setState(idle);
       setCollapsed(false);
@@ -200,22 +213,20 @@ export default function HomeScreen() {
 
   function report(category: HomeCategory, problem?: HomeProblem) {
     Keyboard.dismiss();
+    closePanelTabs();
     setCollapsed(false);
     setReviewHeight(487);
     setReview({ category, problem });
   }
 
-  const alertsVisible = alertsOpen && !tracking && focused;
-
   return (
     <View style={styles.screen} onLayout={onLayout}>
       <StatusBar style="dark" />
-      <View style={styles.main} pointerEvents={alertsVisible ? 'none' : 'auto'} accessibilityElementsHidden={alertsVisible}
-        importantForAccessibility={alertsVisible ? 'no-hide-descendants' : 'auto'}>
+      <View style={styles.main}>
         <HomeMap state={destination ? directionsMap ?? mapState : mapState} keepLocationActive={activeTab === 'services'} />
         <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
           <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
-            reduced={reduced} canAlert={!review && !tracking && !hasReportLink} onAlerts={() => setAlertsOpen(true)}
+            reduced={reduced} canAlert={!review && !tracking && !hasReportLink} onAlerts={() => selectPanel('alerts')}
             showMapButtons={!editingHome} showRecenter={!!review || state.kind !== 'search'}
             onRecenter={() => { setRecenter(value => value + 1); refreshLocation(); }} />
           {!tracking && hasReportLink && <ActiveReporterSos bottom={navBottom} online={!offline}
@@ -227,13 +238,15 @@ export default function HomeScreen() {
               home={{ bottom: sheetBottom, offline, onHeightChange: setReviewHeight, onBack: closeReview, onChange: changeReview, onBusyChange: setReviewBusy, onTrack: startTracking }}
             />
           ) : (
-            <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
-              reduced={reduced} tileEntrance={tileEntrance} categoryQuery={categoryQuery}
-              onCategoryQuery={setCategoryQuery} onCollapse={setCollapsed}
-              onState={next => {
-                if (next.kind === 'category') setCategoryQuery('');
-                setState(next);
-              }} onReport={report} />
+            <HomeTabPane name="emergency" active={homePanel !== 'alerts' || !panelTabsOpen} reduced={reduced}>
+              <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
+                reduced={reduced} tileEntrance={tileEntrance} categoryQuery={categoryQuery}
+                onCategoryQuery={setCategoryQuery} onCollapse={setCollapsed}
+                onState={next => {
+                  if (next.kind === 'category') setCategoryQuery('');
+                  setState(next);
+                }} onReport={report} />
+            </HomeTabPane>
           ))}
         </HomeTabPane>
         {visited.has('activity') && <HomeTabPane name="activity" active={activeTab === 'activity'} reduced={reduced}>
@@ -261,11 +274,12 @@ export default function HomeScreen() {
         {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
           onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
           !editingHome && !destination && !hasReportLink && <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
+        <CitizenAlerts open={panelTabsOpen} visible={alertsVisible} online={!offline}
+          bottom={sheetBottom} reduced={reduced} onClose={closePanelTabs} onTrack={resumeTracking}
+          onGuardian={guardian ? () => router.push('/(online)/guardian-incidents') : undefined}
+          onOrganization={organization ? () => router.push('/(online)/organization-alerts') : undefined} />
+        {panelTabsOpen && homePanel && <HomePanelTabs selected={homePanel} bottom={panelTabsBottom} onSelect={selectPanel} />}
       </View>
-      <CitizenAlerts open={alertsOpen} visible={alertsVisible} online={!offline}
-        bottom={sheetBottom} reduced={reduced} onClose={() => setAlertsOpen(false)} onTrack={resumeTracking}
-        onGuardian={guardian ? () => router.push('/(online)/guardian-incidents') : undefined}
-        onOrganization={organization ? () => router.push('/(online)/organization-alerts') : undefined} />
     </View>
   );
 }

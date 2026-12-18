@@ -1,7 +1,8 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { BackHandler, Modal, Platform, Pressable } from 'react-native';
+import { BackHandler, Modal, Platform, Pressable, StyleSheet } from 'react-native';
 import { CitizenAlerts } from '../alerts/CitizenAlerts';
+import { HomePanelTabs } from '../home/HomePanelTabs';
 import ApiClient from '../../app/services/api/client';
 import { SOSService } from '../../app/services/api/sos.service';
 
@@ -15,6 +16,7 @@ jest.mock('expo-router', () => ({
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
 jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
+jest.mock('../home/HomeIcon', () => ({ HomeIcon: 'HomeIcon' }));
 jest.mock('../home/HomeGlass', () => ({ HomeGlass: 'HomeGlass' }));
 jest.mock('../../app/services/smsHandoffStorage', () => ({ readSmsHandoffDetails: async () => null }));
 jest.mock('../../app/services/api/client', () => ({
@@ -154,6 +156,8 @@ test('Android shows Alerts without a native dialog and Back returns from details
     act(() => { expect(goBack()).toBe(true); });
     expect(props.onClose).toHaveBeenCalledTimes(1);
     await act(async () => { tree.update(<CitizenAlerts {...props} visible={false} />); });
+    expect(tree.root.findAllByProps({ accessibilityElementsHidden: true }).length).toBeGreaterThan(0);
+    await act(async () => { tree.update(<CitizenAlerts {...props} open={false} visible={false} />); });
     expect(rendered()).toBe('null');
   } finally {
     if (tree) await act(async () => { tree.unmount(); });
@@ -161,4 +165,27 @@ test('Android shows Alerts without a native dialog and Back returns from details
     subscription.mockRestore();
     platform.restore();
   }
+});
+
+
+test('a tab switch preserves the open alert detail and hides its controls from accessibility', async () => {
+  await act(async () => { tree = create(<CitizenAlerts {...props} />); });
+  await act(async () => findButton('Report closed').props.onPress());
+  await act(async () => { tree.update(<CitizenAlerts {...props} visible={false} />); });
+  expect(tree.root.findAllByProps({ accessibilityElementsHidden: true }).length).toBeGreaterThan(0);
+  await act(async () => { tree.update(<CitizenAlerts {...props} />); });
+  expect(rendered()).toContain('Closed reports are read-only.');
+});
+
+test('the Home panel tabs expose separate, full-size actions and selection to Android', async () => {
+  const onSelect = jest.fn();
+  await act(async () => {
+    tree = create(<HomePanelTabs selected="alerts" bottom={96} onSelect={onSelect} />);
+  });
+  const tabs = tree.root.findAllByType(Pressable);
+  expect(tabs.map(tab => tab.props.accessibilityState.selected)).toEqual([false, true]);
+  expect(tabs.map(tab => tab.props.accessibilityRole)).toEqual(['tab', 'tab']);
+  for (const tab of tabs) expect(StyleSheet.flatten(tab.props.style).minHeight).toBeGreaterThanOrEqual(48);
+  act(() => tabs[0].props.onPress());
+  expect(onSelect).toHaveBeenCalledWith('emergency');
 });
