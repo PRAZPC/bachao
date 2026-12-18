@@ -2,10 +2,11 @@
 import { useCallback } from 'react';
 import { View, Text } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { RoleApplicationStatusNotice, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
+import { RoleApplicationStatusNotice, RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
 import { VolunteersService } from '../services/api/volunteer.service';
 import { formatDateTime } from '../services/organizationStatus';
 import { stageMessage, stageSteps } from '../services/volunteerStatus';
+import { RoleApplicationDraft } from '../services/roleApplicationDraft';
 import { volunteerProfileKey, useRoleApplicationStatus } from '../../components/profile/useRoleApplicationStatus';
 
 export default function VolunteerStatusScreen() {
@@ -14,6 +15,7 @@ export default function VolunteerStatusScreen() {
   const status = useRoleApplicationStatus(volunteerProfileKey, VolunteersService.getMine);
   const application = status.data?.volunteer;
   const steps = application ? stageSteps(application.stage) : [];
+  const canReapply = application?.stage === 'rejected';
 
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back();
@@ -38,6 +40,13 @@ export default function VolunteerStatusScreen() {
                 {application.specialization || 'Volunteer application'}
               </Text>
               <Text style={styles.body}>{stageMessage(application.stage)}</Text>
+              {canReapply && (
+                <RoleStatusAction
+                  label={RoleApplicationDraft.has('volunteer-kyc') ? 'Continue new application' : 'Apply again'}
+                  disabled={!!status.notice.state || status.notice.fetching}
+                  onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params: { from: 'profile' } })}
+                />
+              )}
             </View>
           </RoleStatusCard>
 

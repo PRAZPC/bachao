@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { RoleApplicationStatusNotice, RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
 import { OrganizationsService } from '../services/api/organization.service';
 import { formatDateTime, stageMessage, stageSteps } from '../services/organizationStatus';
+import { RoleApplicationDraft } from '../services/roleApplicationDraft';
 import { organizationProfileKey, useRoleApplicationStatus } from '../../components/profile/useRoleApplicationStatus';
 
 export default function OrganizationStatusScreen() {
@@ -13,6 +14,7 @@ export default function OrganizationStatusScreen() {
   const status = useRoleApplicationStatus(organizationProfileKey, OrganizationsService.getMine);
   const org = status.data?.organization;
   const steps = org ? stageSteps(org.stage) : [];
+  const canReapply = org?.stage === 'rejected' && org.is_owner;
 
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back();
@@ -50,6 +52,13 @@ export default function OrganizationStatusScreen() {
                 <Text style={styles.body}>Applied on {formatDateTime(org.created_at).slice(0, 10)}</Text>
               )}
               <Text style={styles.body}>{stageMessage(org.stage)}</Text>
+              {canReapply && (
+                <RoleStatusAction
+                  label={RoleApplicationDraft.has('organization') ? 'Continue new application' : 'Apply again'}
+                  disabled={!!status.notice.state || status.notice.fetching}
+                  onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } })}
+                />
+              )}
               {approved && org.can_manage_members === true && (
                 <RoleStatusAction
                   label="Manage members"
