@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@9.12.0",
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "scripts": {
     "postinstall": "manypkg fix",
@@ -38,5 +38,11 @@
     "schema-utils": "^4.3.3",
     "turbo": "catalog:",
     "typescript": "catalog:"
+  },
+  "pnpm": {
+    "overrides": {
+      "react-native-svg@15.8.0>css-select": "7.0.0",
+      "css-what@8": "8.1.0"
+    }
   }
 }
