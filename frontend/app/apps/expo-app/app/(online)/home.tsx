@@ -202,7 +202,7 @@ export default function HomeScreen() {
   }
   const latitude = where?.latitude;
   const longitude = where?.longitude;
-  const collapsedHeight = drawerTabsOpen ? homeDrawerTabHeight + 1 : 40;
+  const collapsedHeight = drawerTabsOpen ? homeDrawerTabHeight : 40;
   const mapState = useMemo(() => ({
     point: tracking ? trackingMap?.point ?? null :
       latitude === undefined || longitude === undefined ? null : { lat: latitude, lng: longitude },

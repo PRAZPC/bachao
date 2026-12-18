@@ -55,7 +55,7 @@ export function EmergencySheet({ bottom, height, state, collapsed, reduced, tile
   const selected = state.kind === 'category' ? state.category : undefined;
   const query = selected ? categoryQuery : searchQuery;
   const field = useRef<TextInput>(null);
-  const travel = Math.max(0, height - (tabs ? homeDrawerTabHeight + 1 : 40));
+  const travel = Math.max(0, height - (tabs ? homeDrawerTabHeight : 40));
   const previousHeight = useRef(height);
   const resizeOffset = useSharedValue(0);
   const scrollTop = useSharedValue(0);
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
   sheet: { flex: 1, borderRadius: 32, paddingHorizontal: 14, paddingBottom: sheetPaddingBottom },
   tabbedSheet: { paddingBottom: 6 },
   tabbedHeading: { marginBottom: 0 },
-  handleArea: { height: handleHeight, paddingTop: 12, alignItems: 'center' },
+  handleArea: { height: handleHeight, paddingTop: 9, alignItems: 'center' },
   handle: { width: 36, height: 4, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.15)' },
   body: { flex: 1, minHeight: 0 },
   headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: headingHeight, marginBottom: headingMarginBottom, gap: 4 },

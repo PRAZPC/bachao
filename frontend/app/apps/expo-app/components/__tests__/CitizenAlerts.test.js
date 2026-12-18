@@ -218,3 +218,25 @@ test('switching drawer tabs keeps one glass frame, tab strip and content instanc
   expect(emergency.props.accessibilityElementsHidden).toBe(true);
   expect(alerts.props.accessibilityElementsHidden).toBe(false);
 });
+
+
+test('the citizen feed stays mounted under report details and only shows role choices when available', async () => {
+  await act(async () => { tree = create(<CitizenAlerts {...props} />); });
+  expect(rendered()).not.toContain('Citizen');
+  expect(rendered()).not.toContain('Your report');
+  const feed = tree.root.findAllByProps({ testID: 'home-pane-alerts-feed' }).at(-1);
+  const row = findButton('Report closed');
+
+  await act(async () => row.props.onPress());
+  expect(feed.props.accessibilityElementsHidden).toBe(true);
+  expect(rendered()).toContain('Report CLOSED-R');
+  expect(rendered()).toContain('Medical');
+  const back = tree.root.findAllByType(Pressable).find(button => button.props.accessibilityLabel === 'Back to Alerts');
+  await act(async () => back.props.onPress());
+  expect(feed.props.accessibilityElementsHidden).toBe(false);
+  expect(findButton('Report closed')).toBe(row);
+
+  await act(async () => { tree.update(<CitizenAlerts {...props} onGuardian={jest.fn()} />); });
+  expect(rendered()).toContain('Citizen');
+  expect(findButton('Guardian')).toBeDefined();
+});
