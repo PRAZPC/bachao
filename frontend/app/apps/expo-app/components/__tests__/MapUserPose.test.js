@@ -45,7 +45,7 @@ test('the compass follows the live fix and releases both watches when the map lo
     expect(Location.watchPositionAsync).not.toHaveBeenCalled();
     await act(async () => tree.update(<Map onPose={onPose} positioned />));
 
-    const fix = { coords: { latitude: 27.68, longitude: 85.37 } };
+    const fix = { timestamp: Date.now(), coords: { latitude: 27.68, longitude: 85.37 } };
     act(() => position(fix));
     expect(onPose).toHaveBeenLastCalledWith({ point: { lat: 27.68, lng: 85.37 }, heading: null });
     act(() => heading({ trueHeading: -1, magHeading: 270, accuracy: 2 }));

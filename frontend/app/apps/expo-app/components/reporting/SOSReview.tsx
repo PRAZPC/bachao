@@ -169,14 +169,14 @@ export function SOSReview({ params, home, allowOnline = false }: {
     }
   }, [currentLocation, reportCode, reportSubType]);
 
-  const loadLocation = async () => {
+  const loadLocation = async (force = false) => {
     try {
       setIsLoading(true);
 
       // A real position only: GPS, or the last known one. Never a made-up default.
       const result = localSmoke
         ? { kind: 'fresh' as const, latitude: 27.7, longitude: 85.3, accuracyM: 25, timestamp: Date.now() }
-        : await LocationService.getLocationForSOS();
+        : await LocationService.getLocationForSOS(force);
       setSosLocation(result);
 
       if (result.kind === 'unavailable') {
@@ -431,7 +431,7 @@ export function SOSReview({ params, home, allowOnline = false }: {
 
   const handleRefreshLocation = async () => {
     // GPS does not need internet, so refreshing works offline too.
-    await loadLocation();
+    await loadLocation(true);
   };
 
   if (smsHandoff && home) {

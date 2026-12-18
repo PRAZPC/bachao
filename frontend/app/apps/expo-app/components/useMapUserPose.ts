@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useIsFocused } from '@react-navigation/native';
 import { AppState, Platform } from 'react-native';
 import * as Location from 'expo-location';
+import { rememberDevicePosition } from '../app/services/devicePosition';
 import type { MapUserPose } from '../app/services/mapUserMarker';
 
 export function useMapUserPose(onPose: (pose: MapUserPose | null) => void, enabled: boolean, retryWhenLocated: boolean) {
@@ -31,10 +32,11 @@ export function useMapUserPose(onPose: (pose: MapUserPose | null) => void, enabl
       }).catch(() => {});
     };
     const publish = () => { if (active && point) onPose({ point, heading }); };
-    const updatePoint = (coords: { latitude: number; longitude: number }) => {
-      if (!active || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude) ||
-        Math.abs(coords.latitude) > 90 || Math.abs(coords.longitude) > 180) return;
-      point = { lat: coords.latitude, lng: coords.longitude };
+    const updatePoint = (position: Parameters<typeof rememberDevicePosition>[0]) => {
+      if (!active) return;
+      const fix = rememberDevicePosition(position);
+      if (!fix) return;
+      point = { lat: fix.latitude, lng: fix.longitude };
       publish();
     };
     const updateHeading = (next: number | null) => {
@@ -63,7 +65,7 @@ export function useMapUserPose(onPose: (pose: MapUserPose | null) => void, enabl
         if (Platform.OS === 'web') {
           const geolocation = navigator.geolocation;
           if (!geolocation) return;
-          const watch = geolocation.watchPosition(position => updatePoint(position.coords), () => {}, { maximumAge: 5000 });
+          const watch = geolocation.watchPosition(updatePoint, () => {}, { maximumAge: 5000 });
           cleanup.push(() => geolocation.clearWatch(watch));
           window.addEventListener('deviceorientationabsolute', browserHeading);
           window.addEventListener('deviceorientation', browserHeading);
@@ -74,7 +76,7 @@ export function useMapUserPose(onPose: (pose: MapUserPose | null) => void, enabl
         } else {
           track(Location.watchPositionAsync({
             accuracy: Location.Accuracy.Balanced, timeInterval: 1000, distanceInterval: 2,
-          }, position => updatePoint(position.coords)));
+          }, updatePoint));
           track(Location.watchHeadingAsync(nativeHeading));
         }
       }).catch(() => {}).finally(() => { checking = false; });
