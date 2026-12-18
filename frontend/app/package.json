@@ -38,5 +38,12 @@
     "schema-utils": "^4.3.3",
     "turbo": "catalog:",
     "typescript": "catalog:"
+  },
+  "pnpm": {
+    "overrides": {
+      "ws@6": "6.2.7",
+      "ws@7": "7.5.14",
+      "ws@8": "8.23.0"
+    }
   }
 }
