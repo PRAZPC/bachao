@@ -39,6 +39,7 @@ function mapHarness() {
     addLayer: layer => layers.push(layer),
     // Even after the style's load event, individual map tiles can be busy.
     isStyleLoaded: () => false,
+    resize: jest.fn(),
     easeTo: jest.fn(),
     fitBounds: jest.fn(),
     project: jest.fn(() => ({ x: 195, y: 195 })),
@@ -74,7 +75,12 @@ function mapHarness() {
   const scripts = [...buildHomeMapHtml(true).matchAll(/<script>([\s\S]*?)<\/script>/g)];
   runInNewContext(scripts[0][1] + '\ninitializeHomeMap();', context);
   return {
-    map, layers, markers,
+    map, layers, markers, body: document.body,
+    resize: (width, height) => {
+      element.clientWidth = width;
+      element.clientHeight = height;
+      window.resizeHomeMap();
+    },
     frame(now) {
       for (const [id, callback] of [...frames]) {
         if (frames.delete(id)) callback(now);
@@ -302,4 +308,22 @@ test('tracking frames the device with the report and responder and respects manu
   harness.update({ ...state, bottom: 460, recenter: 1 });
   expect(harness.map.fitBounds.mock.calls.at(-1)[0].points)
     .toContainEqual([later.lng, later.lat]);
+});
+
+
+test('the live map hides its fallback and resizes without moving the camera', () => {
+  const harness = mapHarness();
+  harness.update(state);
+  harness.load();
+  harness.frame(0);
+  expect(harness.body.classList.toggle).toHaveBeenCalledWith('map-ready', true);
+  const before = harness.map.fitBounds.mock.calls.length;
+  harness.resize(390, 500);
+  harness.frame(16);
+  harness.resize(390, 844);
+  harness.frame(32);
+  harness.resize(390, 844);
+  harness.frame(48);
+  expect(harness.map.resize).toHaveBeenCalledTimes(3);
+  expect(harness.map.fitBounds).toHaveBeenCalledTimes(before);
 });
