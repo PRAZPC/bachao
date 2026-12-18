@@ -1,4 +1,4 @@
-import { Pressable } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import AccountDetails from '../../app/(online)/account-details';
@@ -19,9 +19,6 @@ jest.mock('expo-router', () => ({
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => mockClient,
   useQuery: ({ queryKey }) => mockQueries[queryKey[1]],
-}));
-jest.mock('../ui', () => ({
-  AppBar: 'AppBar', Button: 'Button', Card: 'Card', Row: 'Row', StatusChip: 'StatusChip',
 }));
 jest.mock('../../app/services/session', () => ({ __esModule: true, default: {} }));
 jest.mock('../../app/services/profile-photo', () => ({
@@ -65,8 +62,9 @@ async function mount(Screen = AccountDetails) {
   }
 }
 
-function row(title) {
-  return tree.root.findAllByType('Row').find(node => node.props.title === title);
+function action(label) {
+  return tree.root.findAllByType(Pressable).find(button =>
+    button.findAllByType(Text).some(text => text.props.children === label));
 }
 
 test.each([
@@ -75,7 +73,7 @@ test.each([
   ['Apply as an organization', 'organization'],
 ])('%s opens the matching form from Profile', async (title, form) => {
   await mount();
-  act(() => { row(title).props.onPress(); });
+  act(() => { action(title).props.onPress(); });
   expect(mockPush).toHaveBeenCalledWith({
     pathname: `/(auth)/(profile-forms)/${form}`,
     params: { from: 'profile' },
@@ -88,16 +86,26 @@ test('existing applicants see status actions instead of Apply', async () => {
   mockQueries.organization = ready({ organization: { name: 'Test organization' } });
   await mount();
 
-  expect(row('Guardian application status').props.subtitle).toBe('Pending approval');
-  expect(row('Apply to be a guardian')).toBeUndefined();
-  expect(row('Apply to volunteer')).toBeUndefined();
-  expect(row('Apply as an organization')).toBeUndefined();
-  act(() => { row('View volunteer application').props.onPress(); });
-  act(() => { row('View organization status').props.onPress(); });
+  expect(tree.root.findAllByType(Text).some(text => text.props.children === 'Pending approval')).toBe(true);
+  expect(action('Open Guardian alerts')).toBeUndefined();
+  expect(action('Apply to be a guardian')).toBeUndefined();
+  expect(action('Apply to volunteer')).toBeUndefined();
+  expect(action('Apply as an organization')).toBeUndefined();
+  act(() => { action('View volunteer application').props.onPress(); });
+  act(() => { action('View organization status').props.onPress(); });
   expect(mockPush.mock.calls).toEqual([
     ['/(online)/volunteer-status'],
     ['/(online)/organization-status'],
   ]);
+});
+
+test('an approved guardian can open their alerts from the role card', async () => {
+  mockQueries.guardian = ready({ is_approved: true });
+  await mount();
+
+  expect(action('Apply to be a guardian')).toBeUndefined();
+  act(() => { action('Open Guardian alerts').props.onPress(); });
+  expect(mockPush).toHaveBeenCalledWith('/(online)/guardian-incidents');
 });
 
 test('a failed or refreshing lookup does not offer a new application', async () => {
@@ -105,12 +113,10 @@ test('a failed or refreshing lookup does not offer a new application', async () 
   mockQueries.volunteer = { ...mockQueries.volunteer, isFetching: true };
   await mount();
 
-  expect(row('Apply to be a guardian')).toBeUndefined();
-  expect(row('Apply to volunteer')).toBeUndefined();
-  expect(row('Apply as an organization')).toBeDefined();
-  const retry = tree.root.findAllByType('Button').find(
-    node => node.props.label === 'Retry roles and applications',
-  );
+  expect(action('Apply to be a guardian')).toBeUndefined();
+  expect(action('Apply to volunteer')).toBeUndefined();
+  expect(action('Apply as an organization')).toBeDefined();
+  const retry = action('Retry roles and applications');
   act(() => { retry.props.onPress(); });
   expect(mockQueries.guardian.refetch).toHaveBeenCalledTimes(1);
 });
@@ -120,7 +126,7 @@ test('the public Profile entry renders the redesigned tab and leaves account det
   mockAction = undefined;
   await mount(Profile);
   expect(tree.root.findByType('Redirect').props.href.params.tab).toBe('profile');
-  expect(row('Guardian')).toBeUndefined();
+  expect(action('Apply to be a guardian')).toBeUndefined();
 });
 
 test('the Profile sign-out path opens confirmation and can go back without signing out', async () => {

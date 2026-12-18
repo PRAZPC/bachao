@@ -150,7 +150,7 @@ const VolunteerKYCScreen = () => {
         }));
       }
     } catch {
-      alert('Failed to pick image');
+      setError('Could not open the photo picker. Try again.');
     }
   };
 
