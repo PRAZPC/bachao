@@ -94,7 +94,8 @@
     "react-test-renderer": "catalog:",
     "supabase": "catalog:",
     "tailwindcss": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "webpack": "5.104.1"
   },
   "prettier": "@kit/prettier-config",
   "private": true
