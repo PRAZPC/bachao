@@ -16,7 +16,6 @@ export interface CachedLocation {
 
 const LOCATION_CACHE_KEY = 'bachau_location_cache';
 const MAX_CACHE_AGE = 30 * 60 * 1000; // 30 minutes
-const DISTANCE_THRESHOLD = 5000; // 5km in meters
 const CACHE_EXPIRY_KEY = 'bachau_location_cache_expiry';
 const LAST_GPS_FIX_KEY = 'bachao_last_gps_fix';
 const SOS_GPS_TIMEOUT_MS = 8000;
@@ -38,67 +37,12 @@ export class LocationService {
    * Get current location with caching logic
    */
   static async getCurrentLocation(): Promise<CachedLocation> {
-    try {
-      // Try to get fresh location first
-      const freshLocation = await this.getFreshLocation();
-
-      // Get cached location
-      const cachedLocation = await this.getCachedLocation();
-
-      if (!freshLocation) {
-        // No fresh location, return cached if available
-        if (cachedLocation) {
-          console.log('Using cached location (no fresh location available)');
-          return cachedLocation;
-        }
-        // Fallback to default Kathmandu location
-        return this.getDefaultLocation();
-      }
-
-      if (!cachedLocation) {
-        // No cache, use fresh location and cache it
-        await this.cacheLocation(freshLocation);
-        console.log('Using fresh location (no cache available)');
-        return freshLocation;
-      }
-
-      // Calculate distance between fresh and cached locations
-      const distance = this.calculateDistance(
-        freshLocation.latitude,
-        freshLocation.longitude,
-        cachedLocation.latitude,
-        cachedLocation.longitude,
-      );
-
-      if (distance > DISTANCE_THRESHOLD) {
-        // Location changed significantly, use fresh location
-        console.log(
-          `Location changed by ${distance.toFixed(0)}m, using fresh location`,
-        );
-        await this.cacheLocation(freshLocation);
-        return freshLocation;
-      }
-
-      // Check if cache is expired
-      const cacheAge = Date.now() - cachedLocation.timestamp;
-      if (cacheAge > MAX_CACHE_AGE) {
-        console.log('Cache expired, updating with fresh location');
-        await this.cacheLocation(freshLocation);
-        return freshLocation;
-      }
-
-      // Use cached location (it's recent and close enough)
-      console.log('Using cached location (recent and within threshold)');
-      return cachedLocation;
-    } catch (error) {
-      console.error('Error getting location:', error);
-      // Try to return cached location as fallback
-      const cachedLocation = await this.getCachedLocation();
-      if (cachedLocation) {
-        return cachedLocation;
-      }
-      return this.getDefaultLocation();
+    const freshLocation = await this.getFreshLocation();
+    if (freshLocation) {
+      await this.cacheLocation(freshLocation);
+      return freshLocation;
     }
+    return await this.getCachedLocation() ?? this.getDefaultLocation();
   }
 
   /**
@@ -128,8 +72,8 @@ export class LocationService {
         address: place.address,
         city: place.city,
         area: place.area,
-        timestamp: Date.now(),
-        accuracy: location.coords.accuracy || 50,
+        timestamp: location.timestamp,
+        accuracy: location.coords.accuracy ?? 5000,
       };
     } catch (error) {
       console.error('Error getting fresh location:', error);
@@ -141,7 +85,7 @@ export class LocationService {
    * A readable place name for a position. Never throws. Web: Nominatim. Phone: the device geocoder.
    * With no name the address is the coordinates.
    */
-  private static async lookupPlace(
+  static async lookupPlace(
     lat: number,
     lng: number,
   ): Promise<{ address: string; city: string; area: string }> {

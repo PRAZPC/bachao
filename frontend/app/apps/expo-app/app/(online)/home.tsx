@@ -1,3 +1,4 @@
+import { coordinatesText } from '../services/placeName';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -95,6 +96,7 @@ export default function HomeScreen() {
   }, []);
   const directory = useServiceLocation(activeTab === 'services' && !servicesDemo);
   const [review, setReview] = useState<{ category: HomeCategory; problem?: HomeProblem } | null>(null);
+  const [reviewHeight, setReviewHeight] = useState(487);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [tracking, setTracking] = useState<ReporterTrack | null>(null);
   const [trackingMap, setTrackingMap] = useState<TrackingMapState | null>(null);
@@ -185,15 +187,17 @@ export default function HomeScreen() {
     point: tracking ? trackingMap?.point ?? null :
       latitude === undefined || longitude === undefined ? null : { lat: latitude, lng: longitude },
     tracking: tracking ? trackingMap ?? { reference: tracking.reference, point: null, guardian: null, route: [] } : null,
-    bottom: tracking ? trackingHeight : sheetBottom + (review ? 487 : collapsed ? 40 : sheetHeight),
+    bottom: tracking ? trackingHeight : sheetBottom + (review ? reviewHeight : collapsed ? 40 : sheetHeight),
     recenter,
     activity: showsMapOverlay,
     reducedMotion: reduced,
-  }), [collapsed, latitude, longitude, recenter, reduced, review, sheetBottom, sheetHeight, showsMapOverlay, tracking, trackingHeight, trackingMap]);
-  const place = where ? where.address || 'Current location' : refreshing ? 'Finding your location' : 'Location unavailable';
+  }), [collapsed, latitude, longitude, recenter, reduced, review, reviewHeight, sheetBottom, sheetHeight, showsMapOverlay, tracking, trackingHeight, trackingMap]);
+  const place = where ? where.address || coordinatesText(where.latitude, where.longitude) : refreshing ? 'Finding your location' : 'Location unavailable';
+  const positionStatus = where && Date.now() - where.timestamp > 60_000 ? 'Last known'
+    : where && where.accuracy > 50 ? 'Approximate' : 'Current position';
   const accuracy = where && Number.isFinite(where.accuracy) && where.accuracy > 0
-    ? (where.accuracy > 50 ? 'Approximate' : 'Current position') + ' \u00b7 \u00b1' + Math.round(where.accuracy) + ' m'
-    : where ? 'Accuracy unavailable' : 'Kathmandu map';
+    ? positionStatus + ' · ±' + Math.round(where.accuracy) + ' m'
+    : where ? positionStatus + ' · Accuracy unavailable' : 'Kathmandu map';
 
   function selectTab(tab: HomeTab) {
     if (reviewBusy) return;
@@ -208,6 +212,7 @@ export default function HomeScreen() {
   function report(category: HomeCategory, problem?: HomeProblem) {
     Keyboard.dismiss();
     setCollapsed(false);
+    setReviewHeight(487);
     setReview({ category, problem });
   }
 
@@ -228,7 +233,7 @@ export default function HomeScreen() {
             <SOSReview
               key={review.category.key + ':' + (review.problem?.key ?? '')}
               params={{ homeCategory: review.category.key, homeProblem: review.problem?.key }}
-              home={{ bottom: sheetBottom, offline, mapLocation: where, onBack: closeReview, onChange: changeReview, onBusyChange: setReviewBusy, onTrack: startTracking }}
+              home={{ bottom: sheetBottom, offline, onHeightChange: setReviewHeight, onBack: closeReview, onChange: changeReview, onBusyChange: setReviewBusy, onTrack: startTracking }}
             />
           ) : (
             <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}

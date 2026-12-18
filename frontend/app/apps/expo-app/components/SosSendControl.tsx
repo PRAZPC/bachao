@@ -1,10 +1,17 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { AppState, BackHandler, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, {
+  Easing, FadeInUp, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming,
+} from 'react-native-reanimated';
+import { DismissGrip, useSheetDismiss } from './SheetMotion';
 import { useFocusEffect } from 'expo-router';
 import { Button } from './ui';
 import { HomeIcon } from './home/HomeIcon';
 import { authColors, authFonts } from '../app/config/authTheme';
 import { colors, radius, spacing, typography } from '../app/config/theme';
+
+const holdDurationMs = 1000;
 
 type Phase = 'idle' | 'holding' | 'confirm' | 'queued' | 'submitting';
 
@@ -23,7 +30,8 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
   const [phase, setPhase] = useState<Phase>('idle');
   const current = useRef<Phase>('idle');
   const focused = useRef(false);
-  const [progress, setProgress] = useState(0);
+  const holdProgress = useSharedValue(0);
+  const fill = useAnimatedStyle(() => ({ transform: [{ scaleX: holdProgress.value }] }));
   const [feedback, setFeedback] = useState('');
   const [seconds, setSeconds] = useState(5);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -31,13 +39,20 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
 
   const transition = useCallback((next: Phase) => {
     generation.current += 1;
-    if (timer.current !== null) clearInterval(timer.current);
+    if (timer.current !== null) {
+      if (current.current === 'holding') clearTimeout(timer.current);
+      else clearInterval(timer.current);
+    }
     timer.current = null;
+    cancelAnimation(holdProgress);
+    holdProgress.value = 0;
     current.current = next;
     setPhase(next);
-  }, []);
+  }, [holdProgress]);
 
   const cancel = useCallback(() => transition('idle'), [transition]);
+  const reduced = useReducedMotion();
+  const { gesture, slide } = useSheetDismiss(cancel, reduced, phase === 'confirm');
 
   const undo = useCallback(() => {
     cancel();
@@ -109,20 +124,15 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
     if (current.current !== 'idle' || !focused.current || !foreground()) return;
     setFeedback('');
     transition('holding');
-    setProgress(0);
+    holdProgress.value = reduced ? 1 : withTiming(1, { duration: holdDurationMs, easing: Easing.linear });
     const ticket = generation.current;
-    const start = Date.now();
-    timer.current = setInterval(() => {
-      if (ticket !== generation.current) return;
-      if (!focused.current || !foreground()) return cancel();
-      const fraction = Math.min(1, (Date.now() - start) / 1000);
-      setProgress(fraction);
-      if (fraction >= 1) queue();
-    }, 25);
+    timer.current = setTimeout(() => {
+      if (ticket === generation.current) queue();
+    }, holdDurationMs);
   }
 
   if (home && (phase === 'confirm' || phase === 'queued')) return (
-    <Modal transparent statusBarTranslucent visible animationType="fade" onRequestClose={handleBack}>
+    <Modal transparent statusBarTranslucent visible animationType={reduced ? 'none' : 'fade'} onRequestClose={handleBack}>
       {phase === 'queued' ? (
         <View style={styles.toast}>
           <Text accessibilityLiveRegion="polite" style={styles.toastLabel}>Sending SOS in {seconds} seconds</Text>
@@ -132,10 +142,10 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
           <View pointerEvents="none" style={[styles.countdownBar, { width: `${seconds * 20}%` }]} />
         </View>
       ) : (
-        <View style={styles.modalFrame}>
+        <GestureHandlerRootView style={styles.modalFrame}>
           <Pressable accessible={false} onPress={cancel} style={StyleSheet.absoluteFill} />
-          <View style={styles.dialog} accessibilityViewIsModal>
-            <View style={styles.grip} />
+          <Animated.View style={[styles.dialog, slide]} entering={reduced ? undefined : FadeInUp.duration(190)} accessibilityViewIsModal>
+            <DismissGrip gesture={gesture} label="Dismiss confirmation" onPress={cancel} />
             <Text accessibilityRole="header" style={styles.dialogTitle}>{prepareSms ? 'Prepare SMS now?' : 'Send SOS now?'}</Text>
             <Text style={styles.dialogBody}>
               {prepareSms ? 'For when you can’t hold the button. You still tap Send in Messages.' :
@@ -147,8 +157,8 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
             <Pressable accessibilityRole="button" onPress={cancel} style={styles.alternate}>
               <Text style={styles.alternateLabel}>Back to review</Text>
             </Pressable>
-          </View>
-        </View>
+          </Animated.View>
+        </GestureHandlerRootView>
       )}
     </Modal>
   );
@@ -182,7 +192,7 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
         }}
         style={[styles.hold, home && styles.homeHold]}
       >
-        <View pointerEvents="none" style={[styles.fill, home && styles.homeFill, { width: `${phase === 'holding' ? progress * 100 : 0}%` }]} />
+        <Animated.View pointerEvents="none" style={[styles.fill, home && styles.homeFill, fill]} />
         {home && <HomeIcon name="warning" size={20} color="#fff" />}
         <Text style={home ? styles.homeLabel : styles.label}>{holdLabel}</Text>
       </Pressable>
@@ -206,7 +216,7 @@ const styles = StyleSheet.create({
     shadowColor: authColors.red, shadowOffset: { width: 0, height: 12 }, shadowRadius: 12, shadowOpacity: 0.28, elevation: 4 },
   homeFill: { backgroundColor: '#AA2518' },
   homeLabel: { fontFamily: authFonts.bold, color: '#fff', fontSize: 16 },
-  fill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.beaconPressed },
+  fill: { ...StyleSheet.absoluteFillObject, transformOrigin: 'left center', backgroundColor: colors.beaconPressed },
   label: { ...typography.label, color: colors.text },
   text: { ...typography.body, color: colors.text },
   feedback: { fontFamily: authFonts.semibold, color: '#6B4700', backgroundColor: '#FDF1D8',
@@ -216,7 +226,6 @@ const styles = StyleSheet.create({
   alternateLabel: { textAlign: 'center', fontFamily: authFonts.bold, fontSize: 14, color: authColors.ink },
   modalFrame: { flex: 1, backgroundColor: '#00000059', justifyContent: 'flex-end', alignItems: 'center', padding: 10 },
   dialog: { width: '100%', maxWidth: 520, backgroundColor: '#FFFFFF', borderRadius: 32, padding: 22, gap: 8 },
-  grip: { width: 36, height: 4, borderRadius: 4, backgroundColor: '#00000026', alignSelf: 'center', marginBottom: 4 },
   dialogTitle: { fontFamily: authFonts.heading, fontSize: 22, color: authColors.ink },
   dialogBody: { fontFamily: authFonts.body, fontSize: 14, color: authColors.muted, marginBottom: 4 },
   primary: { minHeight: 56, borderRadius: 28, backgroundColor: authColors.ink, alignItems: 'center', justifyContent: 'center' },

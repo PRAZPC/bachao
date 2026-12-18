@@ -2,6 +2,10 @@ import { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
+import { DismissGrip, useSheetDismiss } from '../SheetMotion';
+import { AuthReveal } from '../auth/AuthReveal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
@@ -55,13 +59,19 @@ export function MedicalIdSheet({ details, offline, reduced, onSave, onClose }: {
     }
   }
 
+  const { gesture, slide } = useSheetDismiss(back, reduced, !saving);
+
   return (
     <Modal visible transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={back}>
+      <GestureHandlerRootView style={styles.modalRoot}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[styles.scrim, { paddingBottom: Math.max(10, insets.bottom) }]}>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={back} />
-        <ScrollView keyboardShouldPersistTaps="handled" style={styles.sheet} contentContainerStyle={styles.content}>
-          <View style={styles.grip} />
+        <Animated.View style={[styles.sheet, slide]} accessibilityViewIsModal>
+          {saving ? <View style={styles.busyGripSpace} /> : <DismissGrip gesture={gesture} label={editing ? 'Cancel changes' : 'Close Medical ID'} onPress={back} />}
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <AuthReveal key={editing ? 'edit' : 'details'} active reduced={reduced} delay={0} duration={190}
+            initialOpacity={0.84} distance={editing ? 8 : -8} style={styles.stage}>
           <View style={styles.header}>
             <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} style={styles.back}>
               <HomeIcon name="back" />
@@ -108,17 +118,23 @@ export function MedicalIdSheet({ details, offline, reduced, onSave, onClose }: {
             onPress={() => editing ? void save() : setEditing(true)}>
             <Text style={[styles.label, styles.white]}>{saving ? 'Saving…' : editing ? 'Save' : empty ? 'Add details' : 'Edit'}</Text>
           </Pressable>
-        </ScrollView>
+          </AuthReveal>
+          </ScrollView>
+        </Animated.View>
       </KeyboardAvoidingView>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  modalRoot: { flex: 1 },
+  busyGripSpace: { height: 26 },
   scrim: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10, backgroundColor: '#00000059' },
   sheet: { flexGrow: 0, width: '100%', maxWidth: 520, maxHeight: '90%', borderRadius: 32, backgroundColor: '#FFFFFF' },
-  content: { padding: 22, gap: 10 },
-  grip: { width: 36, height: 4, borderRadius: 4, backgroundColor: '#00000026', alignSelf: 'center' },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  content: { padding: 22, paddingTop: 6 },
+  stage: { gap: 10 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   back: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 22 },

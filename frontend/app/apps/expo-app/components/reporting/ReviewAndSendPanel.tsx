@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ImageSourcePropType } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, TextInput, View, type ImageSourcePropType } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { HomeIcon } from '../home/HomeIcon';
-import { ReportSheet } from './ReportSheet';
+import { useReducedMotion } from 'react-native-reanimated';
+import { TrackingDrawer } from './ReportSheet';
 
 const quickDetails = {
   medical: ['Awake', 'Not breathing', 'Bleeding', 'Not alone'],
@@ -22,17 +23,16 @@ type Summary = { caption: string; value: string; detail: string };
 
 export function ReviewAndSendPanel({
   bottom, title, category, image, note, selected, location, delivery, busy, onBack, onChange,
-  onNote, onToggle, children,
+  onNote, onToggle, onHeightChange, children,
 }: {
   bottom: number; title: string; category: ReviewCategory; image: ImageSourcePropType;
   note: string; selected: readonly string[]; location: Summary; delivery: Summary; busy: boolean;
   onBack: () => void; onChange: () => void; onNote: (text: string) => void;
-  onToggle: (value: string) => void; children: ReactNode;
+  onToggle: (value: string) => void; onHeightChange: (height: number) => void; children: ReactNode;
 }) {
+  const reduced = useReducedMotion();
   return (
-    <ReportSheet bottom={bottom}>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-        style={styles.scroll} bounces={false}>
+    <TrackingDrawer bottom={bottom} reduced={reduced} onHeightChange={onHeightChange} enabled={!busy} gripName="review">
         <View style={styles.header}>
           <Pressable accessibilityRole="button" accessibilityLabel="Back" disabled={busy}
             onPress={onBack} style={styles.back}>
@@ -88,13 +88,11 @@ export function ReviewAndSendPanel({
         </View>
 
         <View style={styles.actions}>{children}</View>
-      </ScrollView>
-    </ReportSheet>
+    </TrackingDrawer>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 0 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60, marginBottom: 10 },
   back: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: authColors.line,
     backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center' },

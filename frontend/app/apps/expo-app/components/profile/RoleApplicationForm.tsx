@@ -2,7 +2,9 @@ import { type ReactNode } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeInUp, useReducedMotion } from 'react-native-reanimated';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { DismissGrip, useSheetDismiss } from '../SheetMotion';
 import { StatusBar } from 'expo-status-bar';
 import { Check, ChevronDown, X } from 'lucide-react-native';
 
@@ -95,11 +97,14 @@ export function RoleApplicationChoices({ title, options, value, onSelect, onClos
   title: string; options: string[]; value?: string; onSelect: (option: string) => void; onClose: () => void;
 }) {
   const reduced = useReducedMotion();
+  const { gesture, slide } = useSheetDismiss(onClose, reduced);
   return (
     <Modal visible transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={onClose}>
-      <View style={styles.modal}>
+      <GestureHandlerRootView style={styles.modal}>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
-        <SafeAreaView edges={['bottom']} style={styles.choiceSheet} accessibilityViewIsModal>
+        <Animated.View style={[styles.choiceSheet, slide]} entering={reduced ? undefined : FadeInUp.duration(190)} accessibilityViewIsModal>
+          <DismissGrip gesture={gesture} label="Dismiss options" onPress={onClose} />
+          <SafeAreaView edges={['bottom']} style={styles.choices}>
           <View style={styles.choiceHeader}>
             <Text accessibilityRole="header" style={styles.choiceTitle}>{title}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Close options" onPress={onClose} style={styles.iconButton}>
@@ -115,8 +120,9 @@ export function RoleApplicationChoices({ title, options, value, onSelect, onClos
               </Pressable>
             )}
           />
-        </SafeAreaView>
-      </View>
+          </SafeAreaView>
+        </Animated.View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -142,7 +148,8 @@ const styles = StyleSheet.create({
   placeholder: { color: authColors.muted },
   modal: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10, backgroundColor: '#11111359' },
   choiceSheet: { width: '100%', maxWidth: 520, maxHeight: '76%', borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    paddingHorizontal: 16, paddingTop: 12, backgroundColor: authColors.paper },
+    paddingHorizontal: 16, backgroundColor: authColors.paper },
+  choices: { flexShrink: 1 },
   choiceHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
   choiceTitle: { flex: 1, ...roleFormType.headline, color: authColors.ink },
   option: { minHeight: 52, flexDirection: 'row', gap: 12, alignItems: 'center', padding: 12,

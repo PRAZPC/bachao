@@ -6,6 +6,8 @@ export function AuthReveal({
   reduced,
   delay,
   duration = 800,
+  initialOpacity = 0,
+  distance = 22,
   children,
   style,
 }: {
@@ -13,6 +15,8 @@ export function AuthReveal({
   reduced: boolean;
   delay: number;
   duration?: number;
+  initialOpacity?: number;
+  distance?: number;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -40,9 +44,9 @@ export function AuthReveal({
 
   return (
     <Animated.View style={[style, {
-      opacity: progress,
+      opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [initialOpacity, 1] }),
       transform: [{
-        translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [22, 0] }),
+        translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }),
       }],
     }]}>
       {children}

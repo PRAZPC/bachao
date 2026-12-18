@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useReducedMotion } from 'react-native-reanimated';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { DismissGrip, useSheetDismiss } from '../SheetMotion';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { HomeIcon } from '../home/HomeIcon';
 import { HomeGlass } from '../home/HomeGlass';
@@ -23,13 +25,14 @@ export function GuardianResponseSheet({ title, children, map, onBack }: {
 }) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  const { gesture, slide } = useSheetDismiss(onBack, reduced);
   return (
     <Modal visible statusBarTranslucent transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={onBack}>
-      <View style={styles.screen}>
+      <GestureHandlerRootView style={styles.screen}>
         {!!map && <View style={StyleSheet.absoluteFill}>{map}</View>}
-        <View pointerEvents="box-none" style={[styles.anchor, { bottom: Math.max(14, insets.bottom + 8) }]}>
+        <Animated.View pointerEvents="box-none" style={[styles.anchor, { bottom: Math.max(14, insets.bottom + 8) }, slide]}>
           <HomeGlass sheet style={styles.sheet}>
-            <View style={styles.grip} />
+            <DismissGrip gesture={gesture} label="Dismiss Guardian response" onPress={onBack} />
             <View style={styles.header}>
               <Pressable accessibilityRole="button" accessibilityLabel="Back to Guardian alerts"
                 onPress={onBack} style={styles.back}><HomeIcon name="back" /></Pressable>
@@ -43,8 +46,8 @@ export function GuardianResponseSheet({ title, children, map, onBack }: {
               {children}
             </ScrollView>
           </HomeGlass>
-        </View>
-      </View>
+        </Animated.View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -86,10 +89,9 @@ export function GuardianStages({ step }: { step: number }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#ECE9E2' },
   anchor: { position: 'absolute', top: 80, left: 10, right: 10, alignItems: 'center', justifyContent: 'flex-end' },
-  sheet: { width: '100%', maxWidth: 520, maxHeight: '100%', padding: 14, borderRadius: 32 },
-  grip: { width: 36, height: 4, borderRadius: 4, alignSelf: 'center', backgroundColor: '#00000026', marginBottom: 12 },
+  sheet: { width: '100%', maxWidth: 520, maxHeight: '100%', padding: 14, paddingTop: 0, borderRadius: 32 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
-  back: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, borderColor: authColors.line,
+  back: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: authColors.line,
     backgroundColor: '#FFFFFFBF', alignItems: 'center', justifyContent: 'center' },
   heading: { flex: 1, minWidth: 0 },
   title: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 22 },

@@ -12,7 +12,7 @@ jest.mock('expo-location', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 jest.mock('../../app/hooks/useNetworkStatus', () => ({ useNetworkStatus: () => ({ canReachInternet: true, isChecking: false }) }));
-jest.mock('../../app/services/locationService', () => ({ LocationService: { getLocationForSOS: jest.fn() } }));
+jest.mock('../../app/services/locationService', () => ({ LocationService: { getLocationForSOS: jest.fn(), lookupPlace: jest.fn() } }));
 jest.mock('../services/serviceDirections', () => ({ getServiceRoute: jest.fn() }));
 jest.mock('../home/HomeIcon', () => ({ HomeIcon: 'HomeIcon' }));
 jest.mock('../home/HomeControls', () => ({ HomeToolbar: 'HomeToolbar' }));
@@ -26,6 +26,7 @@ test('denying location keeps the destination and returning from Settings retries
   Location.getForegroundPermissionsAsync.mockResolvedValueOnce({ granted: false, canAskAgain: false })
     .mockResolvedValue({ granted: true, canAskAgain: true });
   LocationService.getLocationForSOS.mockResolvedValue(fix);
+  LocationService.lookupPlace.mockResolvedValue({ address: "Balkot test origin" });
   getServiceRoute.mockResolvedValue({ points: pins, distance_m: 1200, minutes: 3 });
   let resume;
   const settings = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
@@ -51,6 +52,8 @@ test('denying location keeps the destination and returning from Settings retries
     expect(settings).toHaveBeenCalledTimes(1);
     await act(async () => resume('active'));
     expect(getServiceRoute).toHaveBeenCalledWith(fix, place);
+    expect(LocationService.lookupPlace).toHaveBeenCalledWith(fix.latitude, fix.longitude);
+    expect(tree.root.findByType('HomeToolbar').props.location).toBe('Balkot test origin');
     expect(tree.root.findByType('HomeMap').props.state.directions.route).toEqual(pins);
 
     Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: true });

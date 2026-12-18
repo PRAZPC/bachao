@@ -1,7 +1,13 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { AppState, Modal, Pressable } from 'react-native';
+import { AppState, Modal, Pressable, Text } from 'react-native';
 import SosSendControl from '../SosSendControl';
+
+jest.mock('react-native-gesture-handler', () => ({
+  ...jest.requireActual('react-native-gesture-handler'),
+  GestureDetector: ({ children }) => children,
+  GestureHandlerRootView: require('react-native').View,
+}));
 
 jest.mock('expo-router', () => ({
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
@@ -41,7 +47,19 @@ test('a short hold stays in review and never sends', () => {
   const control = tree.root.findAllByType(Pressable).find(item => item.props.onPressIn);
   act(() => { control.props.onPressIn(); jest.advanceTimersByTime(300); control.props.onPressOut(); });
   act(() => jest.advanceTimersByTime(6000));
-  expect(JSON.stringify(tree.toJSON())).toContain('Hold for one second to send SOS.');
+  expect(tree.root.findAllByType(Text).map(node => node.props.children).flat().join(' ')).toContain('Hold for one second to send SOS.');
+  expect(send).not.toHaveBeenCalled();
+});
+
+test('a full hold starts the cancellable countdown only after one second', () => {
+  mount();
+  const control = tree.root.findAllByType(Pressable).find(item => item.props.onPressIn);
+  act(() => { control.props.onPressIn(); jest.advanceTimersByTime(999); });
+  expect(tree.root.findAllByType(Modal)).toHaveLength(0);
+  act(() => jest.advanceTimersByTime(1));
+  expect(tree.root.findAllByType(Modal)).toHaveLength(1);
+  press('Cancel send');
+  act(() => jest.advanceTimersByTime(6000));
   expect(send).not.toHaveBeenCalled();
 });
 
@@ -53,7 +71,7 @@ test('sending without holding can be undone during the whole five-second window'
   expect(send).not.toHaveBeenCalled();
   press('Cancel send');
   act(() => jest.advanceTimersByTime(1000));
-  expect(JSON.stringify(tree.toJSON())).toContain('Your draft is kept.');
+  expect(tree.root.findAllByType(Text).map(node => node.props.children).flat().join(' ')).toContain('Your draft is kept.');
   expect(send).not.toHaveBeenCalled();
 });
 
@@ -69,7 +87,7 @@ test('Android Back cancels immediately after confirming an SOS', () => {
     close();
     jest.advanceTimersByTime(6000);
   });
-  expect(JSON.stringify(tree.toJSON())).toContain('Your draft is kept.');
+  expect(tree.root.findAllByType(Text).map(node => node.props.children).flat().join(' ')).toContain('Your draft is kept.');
   expect(send).not.toHaveBeenCalled();
 });
 

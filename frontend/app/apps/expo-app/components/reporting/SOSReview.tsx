@@ -50,6 +50,8 @@ import {
   type CachedLocation,
   type SOSLocation,
 } from '../../app/services/locationService';
+import { coordinatesText } from '../../app/services/placeName';
+import { usePositionLabel } from '../../app/hooks/usePositionLabel';
 import { useNetworkStatus } from '../../app/hooks/useNetworkStatus';
 import {
   isInternetUsable,
@@ -82,7 +84,7 @@ type ReviewParams = Record<string, string | string[] | undefined>;
 type HomeReview = {
   bottom: number;
   offline: boolean;
-  mapLocation: CachedLocation | null;
+  onHeightChange: (height: number) => void;
   onBack: () => void;
   onChange: () => void;
   onBusyChange?: (busy: boolean) => void;
@@ -149,6 +151,8 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
     return () => { current = false; };
   }, [shouldPreview, previewKey, previewType, sosLocation]);
 
+  const locationLabel = usePositionLabel(localSmoke ? null : currentLocation);
+
   // Load location on component mount
   useEffect(() => {
     loadLocation();
@@ -180,8 +184,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       const location: CachedLocation = {
         latitude: result.latitude,
         longitude: result.longitude,
-        address: localSmoke ? 'Synthetic test position'
-          : result.kind === 'fresh' ? 'Current GPS position' : 'Last known position',
+        address: localSmoke ? 'Synthetic test position' : coordinatesText(result.latitude, result.longitude),
         city: '',
         area: result.kind === 'fresh' ? 'Current Location' : 'Last Known Location',
         timestamp: result.timestamp,
@@ -431,7 +434,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
     const accuracy = sosLocation && sosLocation.kind !== 'unavailable' ? sosLocation.accuracyM : null;
     const location = currentLocation
       ? [
-          currentLocation.latitude.toFixed(5) + ', ' + currentLocation.longitude.toFixed(5),
+          locationLabel ?? currentLocation.address,
           accuracy === null ? 'Accuracy unavailable' : '±' + Math.round(accuracy) + ' m',
         ].join(' · ')
       : 'Location included in the message';
@@ -519,17 +522,13 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
   );
 
   if (home && homeCategory) {
-    const { mapLocation } = home;
-    const nearMapLocation = currentLocation && mapLocation &&
-      Math.abs(currentLocation.latitude - mapLocation.latitude) < 0.002 &&
-      Math.abs(currentLocation.longitude - mapLocation.longitude) < 0.002;
-    const address = nearMapLocation ? mapLocation.address.split(',')[0].trim() : '';
     const accuracy = sosLocation && sosLocation.kind !== 'unavailable' ? sosLocation.accuracyM : null;
     const location = {
       caption: 'Location',
-      value: isLoading ? 'Finding location' : address || currentLocation?.address || 'Location unavailable',
+      value: isLoading ? 'Finding location' : locationLabel || currentLocation?.address || 'Location unavailable',
       detail: currentLocation
-        ? (accuracy === null ? 'Accuracy unavailable' : 'Within ' + Math.round(accuracy) + ' m')
+        ? [sosLocation?.kind === 'last_known' ? 'Last known' : null,
+          accuracy === null ? 'Accuracy unavailable' : 'Within ' + Math.round(accuracy) + ' m'].filter(Boolean).join(' · ')
         : 'Use your current position',
     };
     const near = preview?.key === previewKey ? preview.value : null;
@@ -543,7 +542,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       : { caption: 'Sending by', value: 'SMS', detail: smsRecipients ? (localSmoke ? 'Local draft' : 'You tap Send') : 'SMS reporting unavailable' };
     const hold = preferOnline || !!smsRecipients;
     return (
-      <ReviewAndSendPanel bottom={home.bottom} title={details || reportTitle}
+      <ReviewAndSendPanel bottom={home.bottom} onHeightChange={home.onHeightChange} title={details || reportTitle}
         category={homeCategory.key} image={homeReport?.problem?.image ?? homeCategory.image}
         note={note} selected={selectedDetails} location={location} delivery={delivery} busy={sending}
         onBack={home.onBack} onChange={home.onChange} onNote={setNote}
@@ -607,13 +606,13 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
               </Text>
             ) : (
               <>
-                <Text style={smsStyles.body}>{currentLocation.address}</Text>
+                <Text style={smsStyles.body}>{locationLabel ?? currentLocation.address}</Text>
                 <Text style={smsStyles.body}>
                   {showCoordinates
                     ? currentLocation.latitude.toFixed(5) + ', ' + currentLocation.longitude.toFixed(5)
                     : locationAccuracy}
                 </Text>
-                <Text style={smsStyles.body}>Updated {lastUpdated}</Text>
+                <Text style={smsStyles.body}>{sosLocation?.kind === 'last_known' ? 'Last known · ' : ''}Updated {lastUpdated}</Text>
                 {approximate && (
                   <Text accessibilityRole="alert" style={smsStyles.body}>
                     This position may be inaccurate. Responders may need to search a wider area.

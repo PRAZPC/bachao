@@ -5,6 +5,12 @@ import { CitizenAlerts } from '../alerts/CitizenAlerts';
 import ApiClient from '../../app/services/api/client';
 import { SOSService } from '../../app/services/api/sos.service';
 
+jest.mock('react-native-gesture-handler', () => ({
+  ...jest.requireActual('react-native-gesture-handler'),
+  GestureDetector: ({ children }) => children,
+  GestureHandlerRootView: require('react-native').View,
+}));
+
 jest.mock('expo-router', () => ({
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
@@ -54,7 +60,10 @@ function findButton(text) {
 }
 
 function rendered() {
-  return JSON.stringify(tree.toJSON());
+  if (tree.toJSON() == null) return 'null';
+  return tree.root.findAll(node => typeof node.type === 'string')
+    .flatMap(node => node.children.filter(child => typeof child === 'string'))
+    .join(' ');
 }
 
 test('the active shortcut tracks its server reference and a closed event is read-only', async () => {
@@ -119,7 +128,10 @@ test('the list closes with an X and only details use Back to Alerts', async () =
   await act(async () => action('Back to Alerts').props.onPress());
   expect(props.onClose).not.toHaveBeenCalled();
 
-  act(() => action('Close Alerts').props.onPress());
+  await act(async () => findButton('Report closed').props.onPress());
+  await act(async () => action('Dismiss alert details').props.onPress());
+  expect(props.onClose).not.toHaveBeenCalled();
+  act(() => action('Dismiss Alerts').props.onPress());
   expect(props.onClose).toHaveBeenCalledTimes(1);
 });
 

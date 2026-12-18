@@ -4,6 +4,7 @@ import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
+import { usePositionLabel } from '../../app/hooks/usePositionLabel';
 import { useNetworkStatus } from '../../app/hooks/useNetworkStatus';
 import { LocationService, type SOSFix } from '../../app/services/locationService';
 import { navigationUrl } from '../../app/services/navigationLink';
@@ -103,6 +104,7 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
   }, [attempt]);
 
   const origin = position.kind === 'located' ? position.fix : null;
+  const originPlace = usePositionLabel(origin);
   useEffect(() => {
     setResolvedRoute(null);
     if (!origin || !connected || isChecking) return;
@@ -148,13 +150,16 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
   }
 
   const originLabel = position.kind === 'finding' && state !== 'offline' ? 'Finding…' :
-    origin?.kind === 'last_known' ? 'Last known position' : origin ? 'Your location' : 'Unknown';
+    originPlace ?? 'Location unavailable';
+  const originAccuracy = origin?.accuracyM == null ? null : '±' + Math.round(origin.accuracyM) + ' m';
+  const originContext = [origin?.kind === 'last_known' ? 'Last known' : originAccuracy && 'Approximate', originAccuracy]
+    .filter(Boolean).join(' · ');
   const distance = route
     ? (route.distance_m < 1000 ? `${Math.round(route.distance_m)} m` : `${(route.distance_m / 1000).toFixed(1)} km`)
     : null;
 
   const toolbar = <HomeToolbar top={toolbarTop ?? Math.max(32, insets.top + 12)} location={originLabel}
-    accuracy={origin?.accuracyM != null ? 'Approximate · ±' + Math.round(origin.accuracyM) + ' m' : 'Directions preview'}
+    accuracy={originContext || 'Directions preview'}
     offline={!connected} onMode={setManualOffline} reduced={reduced}
     canAlert={false} showRecenter onRecenter={() => setRecenter(value => value + 1)} />;
   const details = (
@@ -181,7 +186,7 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
       <View style={styles.cell}>
         <Text style={styles.muted}>From</Text>
         <Text style={styles.value}>{originLabel}</Text>
-        {origin?.accuracyM != null && <Text style={styles.muted}>±{Math.round(origin.accuracyM)} m</Text>}
+        {!!originContext && <Text style={styles.muted}>{originContext}</Text>}
       </View>
       <View style={[styles.cell, styles.destination]}>
         <Text style={styles.muted}>To</Text>
