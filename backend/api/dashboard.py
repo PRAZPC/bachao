@@ -99,13 +99,7 @@ async def get_backend_dashboard(
     # Get system overview data
     dashboard_data = await get_backend_dashboard_data(db)
     
-    return templates.TemplateResponse(
-        "backend_dashboard.html", 
-        {
-            "request": request, 
-            **dashboard_data
-        }
-    )
+    return templates.TemplateResponse(request, "backend_dashboard.html", dashboard_data)
 
 # Look of each emergency type on the dashboard: icon, colour and a one-line hint
 TYPE_STYLE = {
@@ -657,7 +651,7 @@ async def get_backend_users(
         **volunteer_context(staff, db)
     }
     
-    return templates.TemplateResponse("users_dashboard.html", {"request": request, **context})
+    return templates.TemplateResponse(request, "users_dashboard.html", context)
 
 @router.get("/backend-dashboard/guardians")
 async def get_backend_guardians(
@@ -743,9 +737,9 @@ async def get_incoming_reports(
     in_progress_incidents = len([i for i in incidents if i.status == IncidentStatus.IN_PROGRESS])
     
     return templates.TemplateResponse(
+        request,
         "incoming_reports.html",
         {
-            "request": request,
             "incidents_with_details": incidents_with_details,
             "available_guardians": available_guardians,
             "stats": {
