@@ -3,7 +3,7 @@ packages:
   - packages/**
   - tooling/*
 catalog:
-  "@babel/core": ^7.26.0
+  "@babel/core": 7.29.6
   "@expo/vector-icons": ^14.0.2
   "@hookform/resolvers": 5.2.2
   "@manypkg/cli": ^0.23.0
