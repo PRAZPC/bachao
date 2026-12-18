@@ -1,6 +1,6 @@
 # Replay a synthetic incident through Bachao
 
-The replay command sends one completed incident from a shared simulation run through Bachao's registered SOS, guardian response, and reporter status handlers. It mounts the routers inside an in-process FastAPI test client. Each invocation owns a new in-memory SQLite database and uses short-lived credentials for only its fixture actors.
+The replay command sends one completed incident from a shared simulation run through Bachao's registered SOS, guardian response, and reporter status handlers. It mounts the routers inside an in-process FastAPI test client. Each invocation owns a new in-memory SQLite database and uses short-lived credentials for only its fixture actors. The Python `replay_incident()` API runs that command in a separate process so it leaves the caller's authentication settings, database, and route handlers alone.
 
 From the repository root in Bash, using the backend environment with `backend/requirements-test.txt` installed:
 

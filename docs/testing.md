@@ -25,7 +25,7 @@ The app also has a lint script and legacy root test commands.
 
 The [CI workflow](../.github/workflows/ci.yml) runs on pull requests targeting `master` and on every push to `master`, including merges. GitHub reports two jobs in the pull request checks.
 
-- **Python checks** compile the backend source and run the standard-library tooling suite on Python 3.14.
+- **Python checks** compile the backend and simulation source, then run the tooling, simulation export, shared contract, and isolated backend replay suites on Python 3.14.
 - **Expo checks** install the workspace dependencies using the committed pnpm lockfile, then run the TypeScript gate and Jest suite on Node.js 22.
 
 ## Verification labels

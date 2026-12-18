@@ -2,6 +2,9 @@
 
 import argparse
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import quote
 
@@ -38,11 +41,38 @@ def _required(response: Document, field: str, expected: type, context: str):
 
 
 def replay_incident(manifest_path: Path, incident_id: str | None = None) -> Document:
-    """Load a validated run and return backend IDs and outcomes for one incident.
+    """Replay in a child process so the caller keeps its own backend settings."""
+    command = [
+        sys.executable,
+        "-B",
+        "-m",
+        "simulation.integration.replay",
+        str(manifest_path.resolve()),
+    ]
+    if incident_id is not None:
+        command.append(f"--incident={incident_id}")
+    result = subprocess.run(
+        command,
+        env=os.environ | {"DATABASE_URL": "sqlite://", "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    if result.returncode:
+        raise ReplayError(
+            result.stderr.strip() or f"Replay exited with status {result.returncode}"
+        )
+    try:
+        report = json.loads(result.stdout)
+    except ValueError as error:
+        raise ReplayError("Replay did not return a JSON report") from error
+    if not isinstance(report, dict):
+        raise ReplayError("Replay did not return a JSON report object")
+    return report
 
-    The caller supplies only an input manifest and optional synthetic incident ID.
-    The transport, database and authentication are always owned by the harness.
-    """
+
+def _replay_in_process(manifest_path: Path, incident_id: str | None = None) -> Document:
+    """Run the harness inside the standalone CLI process."""
     scenario, manifest, events = read_run(manifest_path)
     resolved_ids = [
         row["incident_id"] for row in events if row["type"] == "incident_resolved"
@@ -135,7 +165,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     try:
-        result = replay_incident(args.manifest, args.incident)
+        result = _replay_in_process(args.manifest, args.incident)
     except (ContractError, OSError, ReplayError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, sort_keys=True))

@@ -8,7 +8,12 @@ from unittest.mock import patch
 from simulation.contracts.events import read_run, serialize_events
 from simulation.integration.bachao import sos_payload
 from simulation.integration.engine import run_scenario
-from simulation.integration.replay import ReplayError, main, replay_incident
+from simulation.integration.replay import (
+    ReplayError,
+    _replay_in_process,
+    main,
+    replay_incident,
+)
 from simulation.integration.replay_fixtures import (
     create_user,
     isolated_routes,
@@ -212,4 +217,12 @@ class IsolatedReplayTests(unittest.TestCase):
             ),
             self.assertRaisesRegex(ReplayError, r"Event .* POST /api/sos: HTTP 422"),
         ):
-            replay_incident(EXAMPLE, "incident-a")
+            _replay_in_process(EXAMPLE, "incident-a")
+
+    def test_python_replay_does_not_enter_the_harness_in_the_caller_process(self):
+        with patch(
+            "simulation.integration.replay.isolated_routes",
+            side_effect=AssertionError("must run in the replay process"),
+        ):
+            result = replay_incident(EXAMPLE, "incident-a")
+        self.assertEqual(result["backend_status"], "resolved")
