@@ -2,6 +2,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import * as Location from 'expo-location';
 import { useMapUserPose } from '../useMapUserPose';
+import { clearDevicePosition, recentPositionAge, rememberDevicePosition } from '../../app/services/devicePosition';
 
 let mockFocused = true;
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused }));
@@ -19,6 +20,7 @@ function Map({ onPose, positioned = false }) {
 
 afterEach(() => {
   mockFocused = true;
+  clearDevicePosition();
   jest.clearAllMocks();
 });
 
@@ -68,6 +70,27 @@ test('the compass follows the live fix and releases both watches when the map lo
     expect(onPose).toHaveBeenLastCalledWith(null);
     act(() => position(fix));
     expect(onPose).toHaveBeenLastCalledWith(null);
+  } finally {
+    if (tree) act(() => tree.unmount());
+  }
+});
+
+
+test.each([
+  [0, true, true],
+  [recentPositionAge + 1000, true, false],
+  [0, false, false],
+])('a cached position from %i ms ago needs a fresh reading and permission to seed the marker', async (age, granted, visible) => {
+  const onPose = jest.fn();
+  rememberDevicePosition({ timestamp: Date.now() - age, coords: { latitude: 27.674, longitude: 85.362 } });
+  Location.getForegroundPermissionsAsync.mockResolvedValueOnce({ granted });
+  Location.watchPositionAsync.mockResolvedValueOnce({ remove: jest.fn() });
+  Location.watchHeadingAsync.mockResolvedValueOnce({ remove: jest.fn() });
+  let tree;
+  try {
+    await act(async () => { tree = create(<Map onPose={onPose} />); });
+    if (visible) expect(onPose).toHaveBeenCalledWith({ point: { lat: 27.674, lng: 85.362 }, heading: null });
+    else expect(onPose).not.toHaveBeenCalled();
   } finally {
     if (tree) act(() => tree.unmount());
   }

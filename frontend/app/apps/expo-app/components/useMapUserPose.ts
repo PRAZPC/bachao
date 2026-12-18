@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useIsFocused } from '@react-navigation/native';
 import { AppState, Platform } from 'react-native';
 import * as Location from 'expo-location';
-import { rememberDevicePosition } from '../app/services/devicePosition';
+import { recentDevicePosition, recentPositionAge, rememberDevicePosition, type DevicePosition } from '../app/services/devicePosition';
 import type { MapUserPose } from '../app/services/mapUserMarker';
 
 export function useMapUserPose(onPose: (pose: MapUserPose | null) => void, enabled: boolean, retryWhenLocated: boolean) {
@@ -32,12 +32,15 @@ export function useMapUserPose(onPose: (pose: MapUserPose | null) => void, enabl
       }).catch(() => {});
     };
     const publish = () => { if (active && point) onPose({ point, heading }); };
+    const publishPosition = (fix: DevicePosition) => {
+      if (point?.lat === fix.latitude && point.lng === fix.longitude) return;
+      point = { lat: fix.latitude, lng: fix.longitude };
+      publish();
+    };
     const updatePoint = (position: Parameters<typeof rememberDevicePosition>[0]) => {
       if (!active) return;
       const fix = rememberDevicePosition(position);
-      if (!fix) return;
-      point = { lat: fix.latitude, lng: fix.longitude };
-      publish();
+      if (fix) publishPosition(fix);
     };
     const updateHeading = (next: number | null) => {
       if (!active) return;
@@ -62,6 +65,8 @@ export function useMapUserPose(onPose: (pose: MapUserPose | null) => void, enabl
       void Location.getForegroundPermissionsAsync().then(permission => {
         if (!active || !permission.granted) return;
         watching = true;
+        const lastFix = recentDevicePosition(recentPositionAge);
+        if (lastFix) publishPosition(lastFix);
         if (Platform.OS === 'web') {
           const geolocation = navigator.geolocation;
           if (!geolocation) return;

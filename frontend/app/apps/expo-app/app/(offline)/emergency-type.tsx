@@ -1,5 +1,5 @@
 // frontend/app/expo-apps/app/(offline)/emergency-type.tsx
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   SafeAreaView,
   ScrollView,
   ImageBackground,
-  Dimensions,
+  useWindowDimensions,
   Platform,
 } from 'react-native';
 import {
@@ -17,7 +17,7 @@ import {
   heightPercentageToDP as hp,
 } from 'react-native-responsive-screen';
 import { useRouter } from 'expo-router';
-import { useReducedMotion } from 'react-native-reanimated';
+import { useIsFocused } from '@react-navigation/native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../config/colors';
 import { colors, spacing, typography } from '../config/theme';
@@ -28,91 +28,20 @@ import {
   filterEmergencyTypes,
   type EmergencyTypeId 
 } from '../data/emergencyData';
-import { LocationService, type CachedLocation } from '../services/locationService';
+import { useForegroundLocation } from '../hooks/useForegroundLocation';
+import { usePositionLabel } from '../hooks/usePositionLabel';
+import { locationAccuracyContext } from '../services/devicePosition';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const EmergencyTypeScreen = () => {
   const router = useRouter();
-  const reduced = useReducedMotion();
-  const [vibrationAnim, setVibrationAnim] = useState(0);
+  const { width } = useWindowDimensions();
+  const focused = useIsFocused();
   const [isPressingCard, setIsPressingCard] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [currentLocation, setCurrentLocation] = useState<CachedLocation | null>(null);
-  const [isLoadingLocation, setIsLoadingLocation] = useState(true);
-  const [lastUpdated, setLastUpdated] = useState<string>('');
-  const { isOnline, canReachInternet, isChecking } = useNetworkStatus();
-
-  useEffect(() => {
-    if (reduced) {
-      setVibrationAnim(0);
-      return;
-    }
-    const interval = setInterval(() => {
-      setVibrationAnim(prev => (prev === 0 ? 1 : 0));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [reduced]);
-
-  // Load location on component mount
-  useEffect(() => {
-    loadLocation();
-  }, []);
-
-  // Refresh location when coming back online
-  useEffect(() => {
-    if (isOnline) {
-      console.log('Online, refreshing location cache');
-      loadLocation(true); // Force refresh when online
-    }
-  }, [isOnline]);
-
-  const loadLocation = async (forceRefresh = false) => {
-    try {
-      setIsLoadingLocation(true);
-      
-      let location: CachedLocation;
-      if (forceRefresh && isOnline) {
-        // Force refresh when online
-        location = await LocationService.forceUpdateLocation();
-      } else {
-        // Use cached location with smart logic
-        location = await LocationService.getCurrentLocation();
-      }
-      
-      const fallback = LocationService.getDefaultLocation();
-      const available = location.latitude !== fallback.latitude || location.longitude !== fallback.longitude;
-      setCurrentLocation(available ? location : null);
-      if (available) updateLastUpdatedText(location.timestamp);
-      
-    } catch (error) {
-      console.error('Error loading location:', error);
-      setCurrentLocation(null);
-    } finally {
-      setIsLoadingLocation(false);
-    }
-  };
-
-  const updateLastUpdatedText = (timestamp: number) => {
-    const now = Date.now();
-    const diff = now - timestamp;
-    const minutes = Math.floor(diff / 60000);
-    const hours = Math.floor(minutes / 60);
-    const days = Math.floor(hours / 24);
-
-    if (minutes < 1) {
-      setLastUpdated('Just now');
-    } else if (minutes < 60) {
-      setLastUpdated(`${minutes}m ago`);
-    } else if (hours < 24) {
-      setLastUpdated(`${hours}h ago`);
-    } else if (days < 7) {
-      setLastUpdated(`${days}d ago`);
-    } else {
-      setLastUpdated('A while ago');
-    }
-  };
+  const { canReachInternet, isChecking } = useNetworkStatus();
+  const { location, fix, locating, refreshing, denied, refreshLocation } = useForegroundLocation(focused);
+  const placeLabel = usePositionLabel(location);
 
   const handleEmergencySelect = (typeId: EmergencyTypeId) => {
     router.push({
@@ -121,28 +50,26 @@ const EmergencyTypeScreen = () => {
     });
   };
 
-  const handleRefreshLocation = async () => {
-    if (isOnline) {
-      await loadLocation(true);
-    } else {
-      // Show message that refresh requires internet
-      console.log('Refresh requires internet connection');
-    }
-  };
-
-  const headerBrand = (
-    <View style={styles.brandRow}>
-      {router.canGoBack() && (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={styles.backButton}
-          onPress={() => router.back()}
-        >
-          <MaterialIcons name="arrow-back" size={24} color={colors.bg} />
-        </TouchableOpacity>
-      )}
-      <Text style={styles.appName}>Bachau<Text style={styles.appNameDot}>.</Text></Text>
+  const statusColor = isChecking ? Colors.neutral[500] : canReachInternet ? '#10B981' : '#F59E0B';
+  const headerContent = (
+    <View style={styles.headerContent}>
+      <View>
+        <View style={styles.brandRow}>
+          {router.canGoBack() && (
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back"
+              style={styles.backButton} onPress={() => router.back()}>
+              <MaterialIcons name="arrow-back" size={24} color={colors.bg} />
+            </TouchableOpacity>
+          )}
+          <Text style={styles.appName}>Bachau<Text style={styles.appNameDot}>.</Text></Text>
+        </View>
+        <View style={styles.offlineIndicator}>
+          <View style={[styles.offlineDot, { backgroundColor: statusColor }]} />
+          <Text style={[styles.offlineText, { color: !isChecking && canReachInternet ? statusColor : Colors.neutral[500] }]}>
+            {isChecking ? 'Checking connection…' : canReachInternet ? 'Online' : 'Offline Mode'}
+          </Text>
+        </View>
+      </View>
     </View>
   );
 
@@ -150,92 +77,21 @@ const EmergencyTypeScreen = () => {
   const filteredEmergencyTypes = filterEmergencyTypes(searchQuery);
 
   // Calculate card dimensions
-  const CARD_CONTAINER_WIDTH = SCREEN_WIDTH - wp('6%') * 2;
+  const CARD_CONTAINER_WIDTH = width - wp('6%') * 2;
   const CARD_WIDTH = (CARD_CONTAINER_WIDTH - wp('3%')) / 2;
   const CARD_HEIGHT = CARD_WIDTH;
 
-  // Get location display info
-  const locationDisplay = currentLocation 
-    ? { ...LocationService.getLocationDisplay(currentLocation), displayText: currentLocation.address }
-    : { displayText: 'Location unavailable', showCoordinates: false, accuracy: 'Unknown' };
+  const locationLabel = placeLabel ?? (locating ? 'Finding location…' : denied ? 'Location permission is off' : 'Location unavailable');
+  const accuracy = fix ? locationAccuracyContext(fix, fix.kind === 'last_known') : null;
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="rgba(242, 242, 247, 0.8)" />
       
-      {/* Header with blur effect */}
       {Platform.OS === 'ios' ? (
-        <BlurView intensity={80} tint="light" style={styles.header}>
-          <View style={styles.headerContent}>
-            <View>
-              {headerBrand}
-              <View style={styles.offlineIndicator}>
-                <View style={[styles.offlineDot, { 
-                  backgroundColor: isOnline ? '#10B981' : '#F59E0B',
-                  transform: [{ scale: vibrationAnim === 0 ? 1 : 1.2 }] 
-                }]} />
-                <Text style={[styles.offlineText, { color: isOnline ? '#10B981' : Colors.neutral[500] }]}>
-                  {isOnline ? 'Online' : 'Offline Mode'}
-                </Text>
-                {isOnline && (
-                  <View style={styles.syncStatus}>
-                    <MaterialIcons
-                      name="sync"
-                      size={wp('2.5%')}
-                      color="#10B981"
-                    />
-                    <Text style={styles.syncText}>Syncing</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-            <View style={styles.shakeSosContainer}>
-              <MaterialIcons
-                name="vibration"
-                size={wp('4.5%')}
-                color={Colors.neutral[500]}
-                style={{ transform: [{ translateY: vibrationAnim * -2 }] }}
-              />
-              <Text style={styles.shakeSosText}>Shake to SOS</Text>
-            </View>
-          </View>
-        </BlurView>
+        <BlurView intensity={80} tint="light" style={styles.header}>{headerContent}</BlurView>
       ) : (
-        <View style={[styles.header, styles.androidHeader]}>
-          <View style={styles.headerContent}>
-            <View>
-              {headerBrand}
-              <View style={styles.offlineIndicator}>
-                <View style={[styles.offlineDot, { 
-                  backgroundColor: isOnline ? '#10B981' : '#F59E0B',
-                  transform: [{ scale: vibrationAnim === 0 ? 1 : 1.2 }] 
-                }]} />
-                <Text style={[styles.offlineText, { color: isOnline ? '#10B981' : Colors.neutral[500] }]}>
-                  {isOnline ? 'Online' : 'Offline Mode'}
-                </Text>
-                {isOnline && (
-                  <View style={styles.syncStatus}>
-                    <MaterialIcons
-                      name="sync"
-                      size={wp('2.5%')}
-                      color="#10B981"
-                    />
-                    <Text style={styles.syncText}>Syncing</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-            <View style={styles.shakeSosContainer}>
-              <MaterialIcons
-                name="vibration"
-                size={wp('4.5%')}
-                color={Colors.neutral[500]}
-                style={{ transform: [{ translateY: vibrationAnim * -2 }] }}
-              />
-              <Text style={styles.shakeSosText}>Shake to SOS</Text>
-            </View>
-          </View>
-        </View>
+        <View style={[styles.header, styles.androidHeader]}>{headerContent}</View>
       )}
 
       {/* Main Content */}
@@ -257,37 +113,32 @@ const EmergencyTypeScreen = () => {
               <View style={styles.locationLeft}>
                 <View style={styles.locationHeader}>
                   <Text style={styles.locationLabel}>Current Location</Text>
-                  <TouchableOpacity 
-                    onPress={handleRefreshLocation}
-                    disabled={!isOnline || isLoadingLocation}
+                  <TouchableOpacity
+                    accessibilityLabel="Refresh location"
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: refreshing, busy: refreshing }}
+                    onPress={refreshLocation}
+                    disabled={refreshing}
                     style={styles.refreshButton}
                   >
                     <MaterialIcons
                       name="refresh"
                       size={wp('3.5%')}
-                      color={isOnline ? Colors.white : Colors.neutral[400]}
-                      style={isLoadingLocation ? styles.refreshSpinning : undefined}
+                      color={refreshing ? Colors.neutral[400] : Colors.white}
                     />
                   </TouchableOpacity>
                 </View>
                 <View style={styles.locationRow}>
                   <MaterialIcons
-                    name={locationDisplay.showCoordinates ? "gps-fixed" : "location-on"}
+                    name="location-on"
                     size={wp('3.5%')}
                     color={Colors.accentRed}
                   />
                   <View style={styles.locationTextContainer}>
-                    <Text style={styles.locationText} numberOfLines={2}>
-                      {isLoadingLocation ? 'Getting location...' : locationDisplay.displayText}
+                    <Text accessibilityLiveRegion="polite" style={styles.locationText} numberOfLines={2}>
+                      {locationLabel}
                     </Text>
-                    {!isLoadingLocation && currentLocation && (
-                      <View style={styles.locationMeta}>
-                        <Text style={styles.lastUpdated}>
-                          {lastUpdated} • {locationDisplay.accuracy}
-                        </Text>
-                            
-                      </View>
-                    )}
+                    {accuracy && <Text style={styles.locationAccuracy}>{accuracy}</Text>}
                   </View>
                 </View>
               </View>
@@ -379,7 +230,7 @@ const EmergencyTypeScreen = () => {
 
 const styles = StyleSheet.create({
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  backButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  backButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   deliveryHint: { ...typography.body, color: colors.bg, marginBottom: spacing.sm },
   container: {
     flex: 1,
@@ -431,41 +282,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.8,
   },
-  syncStatus: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    paddingHorizontal: wp('1.5%'),
-    paddingVertical: hp('0.2%'),
-    borderRadius: wp('1%'),
-    gap: wp('0.5%'),
-  },
-  syncText: {
-    fontSize: wp('2.2%'),
-    fontFamily: 'PublicSans_600SemiBold',
-    color: '#10B981',
-  },
-  shakeSosContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surfaceLight,
-    paddingHorizontal: wp('3%'),
-    paddingVertical: hp('1%'),
-    borderRadius: wp('50%'),
-    borderWidth: 1,
-    borderColor: Colors.neutral[200],
-    gap: wp('2%'),
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  shakeSosText: {
-    fontSize: wp('3.2%'),
-    fontFamily: 'PublicSans_600SemiBold',
-    color: Colors.neutral[600],
-  },
   scrollView: {
     flex: 1,
     marginTop: Platform.OS === 'ios' ? 100 : 80,
@@ -475,6 +291,7 @@ const styles = StyleSheet.create({
     paddingBottom: hp('30%'),
   },
   locationCard: {
+    minHeight: 120,
     height: hp('15%'),
     borderRadius: wp('5%'),
     overflow: 'hidden',
@@ -519,10 +336,10 @@ const styles = StyleSheet.create({
     color: Colors.neutral[300],
   },
   refreshButton: {
-    padding: wp('1%'),
-  },
-  refreshSpinning: {
-    transform: [{ rotate: '360deg' }],
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   locationRow: {
     flexDirection: 'row',
@@ -540,12 +357,7 @@ const styles = StyleSheet.create({
     lineHeight: hp('2.8%'),
     marginBottom: hp('0.5%'),
   },
-  locationMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: wp('2%'),
-  },
-  lastUpdated: {
+  locationAccuracy: {
     fontSize: wp('2.5%'),
     fontFamily: 'PublicSans_400Regular',
     color: Colors.neutral[300],

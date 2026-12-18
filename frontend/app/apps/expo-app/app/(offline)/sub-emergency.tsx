@@ -1,5 +1,5 @@
 // frontend/app/expo-apps/app/(offline)/sub-emergency.tsx
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,7 @@ import {
   StatusBar,
   SafeAreaView,
   ScrollView,
-  Dimensions,
+  useWindowDimensions,
   Platform,
 } from 'react-native';
 import {
@@ -21,30 +21,22 @@ import { Colors } from '../config/colors';
 import { BlurView } from 'expo-blur';
 import SearchBar from '../../components/SearchBar';
 import { 
-  EMERGENCY_TYPES, 
-  SUB_EMERGENCY_TYPES, 
   getEmergencyTypeById,
-  getSubEmergencyTypes,
   filterSubEmergencyTypes,
   type EmergencyTypeId 
 } from '../data/emergencyData';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
 const SubEmergencyScreen = () => {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const params = useLocalSearchParams();
   const emergencyTypeId = params.type as EmergencyTypeId || 'medical';
-  const [vibrationAnim, setVibrationAnim] = useState(0);
   const [isPressingCard, setIsPressingCard] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Get emergency type details from centralized data
   const emergencyType = getEmergencyTypeById(emergencyTypeId);
 
-  // Get all sub-emergencies for this type
-  const allSubEmergencies = getSubEmergencyTypes(emergencyTypeId);
-  
   // Filter based on search
   const filteredSubEmergencies = filterSubEmergencyTypes(emergencyTypeId, searchQuery);
 
@@ -67,7 +59,7 @@ const SubEmergencyScreen = () => {
   };
 
   // Calculate card dimensions - 2 cards per row with 12px gap
-  const CARD_CONTAINER_WIDTH = SCREEN_WIDTH - wp('6%') * 2; // 24px total padding
+  const CARD_CONTAINER_WIDTH = width - wp('6%') * 2; // 24px total padding
   const CARD_WIDTH = (CARD_CONTAINER_WIDTH - wp('3%')) / 2; // 12px gap
   const CARD_HEIGHT = CARD_WIDTH; // Square cards
 
@@ -80,7 +72,7 @@ const SubEmergencyScreen = () => {
   <BlurView intensity={80} tint="light" style={styles.header}>
     <View style={styles.headerContent}>
       <View style={styles.headerLeft}>
-        <TouchableOpacity style={styles.backButton} onPress={handleBack}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.backButton} onPress={handleBack}>
           <MaterialIcons
             name="arrow-back"
             size={wp('5%')}
@@ -93,15 +85,6 @@ const SubEmergencyScreen = () => {
           </Text>
           <Text style={styles.appName}>Specifics</Text>
         </View>
-      </View>
-      <View style={styles.shakeSosContainer}>
-        <MaterialIcons
-          name="vibration"
-          size={wp('4.5%')}
-          color={Colors.neutral[500]}
-          style={{ transform: [{ translateY: vibrationAnim * -2 }] }}
-        />
-        <Text style={styles.shakeSosText}>Shake to SOS</Text>
       </View>
     </View>
   </BlurView>
@@ -109,7 +92,7 @@ const SubEmergencyScreen = () => {
   <View style={[styles.header, styles.androidHeader]}>
     <View style={styles.headerContent}>
       <View style={styles.headerLeft}>
-        <TouchableOpacity style={styles.backButton} onPress={handleBack}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.backButton} onPress={handleBack}>
           <MaterialIcons
             name="arrow-back"
             size={wp('5%')}
@@ -122,15 +105,6 @@ const SubEmergencyScreen = () => {
           </Text>
           <Text style={styles.appName}>Specifics</Text>
         </View>
-      </View>
-      <View style={styles.shakeSosContainer}>
-        <MaterialIcons
-          name="vibration"
-          size={wp('4.5%')}
-          color={Colors.neutral[500]}
-          style={{ transform: [{ translateY: vibrationAnim * -2 }] }}
-        />
-        <Text style={styles.shakeSosText}>Shake to SOS</Text>
       </View>
     </View>
   </View>
@@ -265,9 +239,9 @@ const styles = StyleSheet.create({
     gap: wp('3%'),
   },
   backButton: {
-    width: wp('8%'),
-    height: wp('8%'),
-    borderRadius: wp('4%'),
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.surfaceLight,
@@ -290,27 +264,6 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     letterSpacing: -0.3,
     lineHeight: wp('5.5%'),
-  },
-  shakeSosContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surfaceLight,
-    paddingHorizontal: wp('3%'),
-    paddingVertical: hp('1%'),
-    borderRadius: wp('50%'),
-    borderWidth: 1,
-    borderColor: Colors.neutral[200],
-    gap: wp('2%'),
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  shakeSosText: {
-    fontSize: wp('3.2%'),
-    fontFamily: 'PublicSans_600SemiBold',
-    color: Colors.neutral[600],
   },
   scrollView: {
     flex: 1,
