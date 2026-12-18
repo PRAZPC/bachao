@@ -13,7 +13,7 @@ const source = { html };
 const origins = ['*'];
 const allowMapDocument = ({ url }: { url: string }) => url === 'about:blank';
 
-export const HomeMap = memo(function HomeMap({ state }: { state: HomeMapState }) {
+export const HomeMap = memo(function HomeMap({ state, keepLocationActive = false }: { state: HomeMapState; keepLocationActive?: boolean }) {
   const native = useRef<WebView>(null);
   const browser = useRef<HTMLIFrameElement>(null);
   const [ambulanceImage, setAmbulanceImage] = useState<string>();
@@ -27,7 +27,7 @@ export const HomeMap = memo(function HomeMap({ state }: { state: HomeMapState })
       native.current?.injectJavaScript(mapUserPoseScript(pose));
     }
   }, []);
-  useMapUserPose(pushPose, !state.activity, !!state.point);
+  useMapUserPose(pushPose, keepLocationActive || !state.activity, !!state.point);
 
   const wantsAmbulance = state.tracking?.vehicle === 'ambulance';
   const latest = useRef(state);

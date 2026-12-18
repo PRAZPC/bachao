@@ -260,3 +260,24 @@ test('the warm palette updates existing basemap layers and leaves the active rou
   harness.load();
   expect(harness.layers.find(layer => layer.id.endsWith('-line')).paint['line-color']).toBe('#1F5FE0');
 });
+
+
+test('opening Directions keeps a live heading and frames the device clear of the toolbar', () => {
+  const harness = mapHarness();
+  harness.load();
+  const location = { lat: 27.716, lng: 85.314 };
+  const origin = { lat: 27.715, lng: 85.313 };
+  const destination = { lat: 27.717, lng: 85.312 };
+  const view = { point: origin, bottom: 320, activity: false, recenter: 0, reducedMotion: true };
+
+  harness.update({ ...view, activity: true });
+  harness.updatePose({ point: location, heading: 116 });
+  const marker = harness.markers.at(-1);
+
+  harness.update({ ...view, directions: { destination, route: [] } });
+  const [bounds, options] = harness.map.fitBounds.mock.calls.at(-1);
+  expect(bounds.points).toContainEqual([location.lng, location.lat]);
+  expect(options.padding.top).toBe(148);
+  expect(marker.remove).not.toHaveBeenCalled();
+  expect(marker.element.classes.has('has-heading')).toBe(true);
+});

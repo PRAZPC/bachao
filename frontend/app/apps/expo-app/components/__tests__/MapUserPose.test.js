@@ -53,6 +53,14 @@ test('the compass follows the live fix and releases both watches when the map lo
     act(() => heading({ trueHeading: 10, magHeading: 8, accuracy: 0 }));
     expect(onPose).toHaveBeenLastCalledWith({ point: { lat: 27.68, lng: 85.37 }, heading: null });
 
+    // Directions can clear and then replace its route origin while the phone stays on the map.
+    await act(async () => tree.update(<Map onPose={onPose} />));
+    await act(async () => tree.update(<Map onPose={onPose} positioned />));
+    expect(Location.watchPositionAsync).toHaveBeenCalledTimes(1);
+    expect(Location.watchHeadingAsync).toHaveBeenCalledTimes(1);
+    expect(stopPosition).not.toHaveBeenCalled();
+    expect(stopHeading).not.toHaveBeenCalled();
+
     mockFocused = false;
     await act(async () => tree.update(<Map onPose={onPose} positioned />));
     expect(stopHeading).toHaveBeenCalledTimes(1);

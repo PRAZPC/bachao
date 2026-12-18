@@ -131,7 +131,9 @@ function initializeHomeMap() {
     markerElement.className = 'location';
     const marker = new maplibregl.Marker({ element: markerElement });
     let userMarker;
+    let liveUserPoint;
     installMapUserMarker((point, node) => {
+      liveUserPoint = point;
       if (!userMarker) {
         userMarker = new maplibregl.Marker({ element: node });
         userMarker.setLngLat([point.lng, point.lat]);
@@ -142,6 +144,7 @@ function initializeHomeMap() {
     }, () => {
       userMarker?.remove();
       userMarker = undefined;
+      liveUserPoint = undefined;
     }, showFallback => document.body.classList.toggle('has-user-pose', !showFallback));
     if (latestPose) window.updateUserPose(latestPose);
 
@@ -295,9 +298,10 @@ function initializeHomeMap() {
       lastDirectionsFit = fitKey;
       const bounds = new maplibregl.LngLatBounds(end, end);
       if (point) bounds.extend([point.lng, point.lat]);
+      if (liveUserPoint) bounds.extend([liveUserPoint.lng, liveUserPoint.lat]);
       for (const [lat, lng] of route) bounds.extend([lng, lat]);
       const height = element.clientHeight || 700;
-      const top = Math.min(112, height * 0.2);
+      const top = Math.min(148, height * 0.24);
       map.fitBounds(bounds, {
         padding: { top, left: 36, right: 36, bottom: Math.min(bottom + 24, height - top - 72) },
         maxZoom: 16.8, duration: reducedMotion || !element.classList.contains('ready') ? 0 : 550,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useIsFocused } from '@react-navigation/native';
 import { AppState, Platform } from 'react-native';
 import * as Location from 'expo-location';
@@ -6,6 +6,7 @@ import type { MapUserPose } from '../app/services/mapUserMarker';
 
 export function useMapUserPose(onPose: (pose: MapUserPose | null) => void, enabled: boolean, retryWhenLocated: boolean) {
   const focused = useIsFocused();
+  const startWatch = useRef<(() => void) | null>(null);
   const [foreground, setForeground] = useState(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
 
   useEffect(() => {
@@ -17,6 +18,8 @@ export function useMapUserPose(onPose: (pose: MapUserPose | null) => void, enabl
     if (!enabled || !focused || !foreground) return;
 
     let active = true;
+    let checking = false;
+    let watching = false;
     let point: MapUserPose['point'] | null = null;
     let heading: number | null = null;
     let lastHeadingAt = 0;
@@ -51,31 +54,43 @@ export function useMapUserPose(onPose: (pose: MapUserPose | null) => void, enabl
       if (typeof angle === 'number' && Number.isFinite(angle) && angle >= 0) updateHeading(angle % 360);
     };
 
-    void Location.getForegroundPermissionsAsync().then(permission => {
-      if (!active || !permission.granted) return;
-      if (Platform.OS === 'web') {
-        const geolocation = navigator.geolocation;
-        if (!geolocation) return;
-        const watch = geolocation.watchPosition(position => updatePoint(position.coords), () => {}, { maximumAge: 5000 });
-        cleanup.push(() => geolocation.clearWatch(watch));
-        window.addEventListener('deviceorientationabsolute', browserHeading);
-        window.addEventListener('deviceorientation', browserHeading);
-        cleanup.push(() => {
-          window.removeEventListener('deviceorientationabsolute', browserHeading);
-          window.removeEventListener('deviceorientation', browserHeading);
-        });
-      } else {
-        track(Location.watchPositionAsync({
-          accuracy: Location.Accuracy.Balanced, timeInterval: 1000, distanceInterval: 2,
-        }, position => updatePoint(position.coords)));
-        track(Location.watchHeadingAsync(nativeHeading));
-      }
-    }).catch(() => {});
+    startWatch.current = () => {
+      if (checking || watching) return;
+      checking = true;
+      void Location.getForegroundPermissionsAsync().then(permission => {
+        if (!active || !permission.granted) return;
+        watching = true;
+        if (Platform.OS === 'web') {
+          const geolocation = navigator.geolocation;
+          if (!geolocation) return;
+          const watch = geolocation.watchPosition(position => updatePoint(position.coords), () => {}, { maximumAge: 5000 });
+          cleanup.push(() => geolocation.clearWatch(watch));
+          window.addEventListener('deviceorientationabsolute', browserHeading);
+          window.addEventListener('deviceorientation', browserHeading);
+          cleanup.push(() => {
+            window.removeEventListener('deviceorientationabsolute', browserHeading);
+            window.removeEventListener('deviceorientation', browserHeading);
+          });
+        } else {
+          track(Location.watchPositionAsync({
+            accuracy: Location.Accuracy.Balanced, timeInterval: 1000, distanceInterval: 2,
+          }, position => updatePoint(position.coords)));
+          track(Location.watchHeadingAsync(nativeHeading));
+        }
+      }).catch(() => {}).finally(() => { checking = false; });
+
+    };
+    startWatch.current();
 
     return () => {
       active = false;
+      startWatch.current = null;
       cleanup.forEach(remove => remove());
       onPose(null);
     };
-  }, [enabled, focused, foreground, onPose, retryWhenLocated]);
+  }, [enabled, focused, foreground, onPose]);
+
+  useEffect(() => {
+    if (retryWhenLocated) startWatch.current?.();
+  }, [retryWhenLocated]);
 }
