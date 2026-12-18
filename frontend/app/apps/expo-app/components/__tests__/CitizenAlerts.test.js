@@ -180,7 +180,7 @@ test('a tab switch preserves the open alert detail and hides its controls from a
 test('the Home panel tabs expose separate, full-size actions and selection to Android', async () => {
   const onSelect = jest.fn();
   await act(async () => {
-    tree = create(<HomePanelTabs selected="alerts" bottom={96} onSelect={onSelect} />);
+    tree = create(<HomePanelTabs selected="alerts" onSelect={onSelect} />);
   });
   const tabs = tree.root.findAllByType(Pressable);
   expect(tabs.map(tab => tab.props.accessibilityState.selected)).toEqual([false, true]);

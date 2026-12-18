@@ -12,6 +12,7 @@ import type { ReporterAlert } from '../../app/services/api/sos.service';
 import { getIncidentType } from '../../app/utils/smsEncoder';
 import { SmsDeliverySteps } from '../reporting/SmsDeliverySteps';
 import { AuthReveal } from '../auth/AuthReveal';
+import { HomePanelTabs, type HomePanel } from '../home/HomePanelTabs';
 import { HomeGlass } from '../home/HomeGlass';
 import { useCitizenAlerts } from './useCitizenAlerts';
 
@@ -22,6 +23,7 @@ type Props = {
   bottom: number;
   reduced: boolean;
   onClose: () => void;
+  onSelectPanel?: (panel: HomePanel) => void;
   onTrack: (report: Pick<ReporterAlert, 'reference' | 'type'>) => void;
   onGuardian?: () => void;
   onOrganization?: () => void;
@@ -95,7 +97,7 @@ export function CitizenAlerts(props: Props) {
 }
 
 function AlertsSheet({
-  open, visible, online, bottom, reduced, onClose, onTrack, onGuardian, onOrganization, session,
+  open, visible, online, bottom, reduced, onClose, onSelectPanel, onTrack, onGuardian, onOrganization, session,
 }: Props & { session: number }) {
   const { alerts, active, activeFresh, handoff, state, retry } = useCitizenAlerts(visible, online, session);
   const packet = handoff?.packet ?? null;
@@ -151,12 +153,14 @@ function AlertsSheet({
               <Feather name="chevron-left" size={21} color={authColors.ink} />
             </Pressable>
           )}
-          <View style={styles.copy}>
-            <Text style={styles.muted}>{event ? shortReference(event.reference) : sms ? 'Alerts' : 'Home'}</Text>
-            <Text accessibilityRole="header" style={styles.title}>
-              {event ? titles[event.kind] : sms ? 'Latest SMS report' : 'Alerts'}
-            </Text>
-          </View>
+          {!selection && onSelectPanel ? <HomePanelTabs selected="alerts" onSelect={onSelectPanel} /> : (
+            <View style={styles.copy}>
+              <Text style={styles.muted}>{event ? shortReference(event.reference) : sms ? 'Alerts' : 'Home'}</Text>
+              <Text accessibilityRole="header" style={styles.title}>
+                {event ? titles[event.kind] : sms ? 'Latest SMS report' : 'Alerts'}
+              </Text>
+            </View>
+          )}
           {sms && <Badge label={receipt.reference ? 'Delivered' : 'Unconfirmed'} tone={receipt.reference ? 'green' : 'amber'} />}
           {!selection && (
             <Pressable accessibilityRole="button" accessibilityLabel="Close Alerts"

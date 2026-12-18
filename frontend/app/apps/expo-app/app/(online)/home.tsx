@@ -12,7 +12,7 @@ import ReporterTracking, { type ReporterTrack } from '../../components/ReporterT
 import { CitizenAlerts } from '../../components/alerts/CitizenAlerts';
 import { EmergencySheet, emergencySheetHeight, type EmergencySheetState } from '../../components/home/EmergencySheet';
 import { HomeNavigation, HomeToolbar, type HomeTab } from '../../components/home/HomeControls';
-import { HomePanelTabs, homePanelTabSpace, type HomePanel } from '../../components/home/HomePanelTabs';
+import type { HomePanel } from '../../components/home/HomePanelTabs';
 import { HomeTabPane } from '../../components/home/HomeTabPane';
 import { ProfileTab } from '../../components/profile/ProfileTab';
 import { HomeMap } from '../../components/home/HomeMap';
@@ -182,8 +182,7 @@ export default function HomeScreen() {
   const top = Math.max(58, insets.top + 12);
   const navBottom = Math.max(22, insets.bottom + 8);
   const editingHome = keyboardShown && activeTab === 'home' && !tracking;
-  const panelTabsBottom = editingHome ? 10 : navBottom + 74;
-  const sheetBottom = panelTabsBottom + (panelTabsOpen ? homePanelTabSpace : 0);
+  const sheetBottom = editingHome ? 10 : navBottom + 74;
   const availableHeight = height - sheetBottom - top - (editingHome ? 76 : 50);
   const sheetHeight = Math.min(emergencySheetHeight(state), Math.max(0, availableHeight));
   const latitude = where?.latitude;
@@ -242,7 +241,7 @@ export default function HomeScreen() {
               <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
                 reduced={reduced} tileEntrance={tileEntrance} categoryQuery={categoryQuery}
                 onCategoryQuery={setCategoryQuery} onCollapse={setCollapsed}
-                onState={next => {
+                onSelectPanel={panelTabsOpen ? selectPanel : undefined} onState={next => {
                   if (next.kind === 'category') setCategoryQuery('');
                   setState(next);
                 }} onReport={report} />
@@ -275,10 +274,9 @@ export default function HomeScreen() {
           onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
           !editingHome && !destination && !hasReportLink && <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
         <CitizenAlerts open={panelTabsOpen} visible={alertsVisible} online={!offline}
-          bottom={sheetBottom} reduced={reduced} onClose={closePanelTabs} onTrack={resumeTracking}
+          bottom={sheetBottom} reduced={reduced} onClose={closePanelTabs} onTrack={resumeTracking} onSelectPanel={selectPanel}
           onGuardian={guardian ? () => router.push('/(online)/guardian-incidents') : undefined}
           onOrganization={organization ? () => router.push('/(online)/organization-alerts') : undefined} />
-        {panelTabsOpen && homePanel && <HomePanelTabs selected={homePanel} bottom={panelTabsBottom} onSelect={selectPanel} />}
       </View>
     </View>
   );

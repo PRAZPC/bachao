@@ -5,6 +5,7 @@ import type { HomeCategory } from '../../app/data/homeEmergencies';
 
 const cardShadow = require('../../assets/images/home/card-shadow.webp');
 const web = Platform.OS === 'web';
+export const emergencyTileHeight = 102;
 
 export function EmergencyTile({ category, artOpacity, onArtLoad, onPress }: {
   category: HomeCategory; artOpacity: Animated.Value;
@@ -35,7 +36,7 @@ export function EmergencyTile({ category, artOpacity, onArtLoad, onPress }: {
 const styles = StyleSheet.create({
   slot: { flex: 1, minWidth: 0 },
   card: {
-    height: 102, borderRadius: 20, borderWidth: 1.5, borderColor: 'rgba(17,17,19,0.10)',
+    height: emergencyTileHeight, borderRadius: 20, borderWidth: 1.5, borderColor: 'rgba(17,17,19,0.10)',
     justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 14, backgroundColor: '#fff', overflow: 'hidden',
   },
   webShadow: { boxShadow: '0 2px 0 rgba(17,17,19,0.07), 0 8px 18px rgba(17,17,19,0.07)' },

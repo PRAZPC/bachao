@@ -1,50 +1,42 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { authColors, authFonts } from '../../app/config/authTheme';
-import { HomeGlass } from './HomeGlass';
-import { HomeIcon } from './HomeIcon';
 
 export type HomePanel = 'emergency' | 'alerts';
 
-export const homePanelTabSpace = 64;
-
-export function HomePanelTabs({ selected, bottom, onSelect }: {
+export function HomePanelTabs({ selected, emergencyLabel = 'Emergency', onSelect }: {
   selected: HomePanel;
-  bottom: number;
+  emergencyLabel?: string;
   onSelect: (panel: HomePanel) => void;
 }) {
   return (
-    <View pointerEvents="box-none" style={[styles.anchor, { bottom }]}>
-      <HomeGlass style={styles.tabs}>
-        <Tab panel="emergency" label="Emergency" icon="home" selected={selected} onSelect={onSelect} />
-        <Tab panel="alerts" label="Alerts" icon="alerts" selected={selected} onSelect={onSelect} />
-      </HomeGlass>
+    <View style={styles.tabs}>
+      <Tab panel="emergency" label={emergencyLabel} selected={selected} onSelect={onSelect} />
+      <Tab panel="alerts" label="Alerts" selected={selected} onSelect={onSelect} />
     </View>
   );
 }
 
-function Tab({ panel, label, icon, selected, onSelect }: {
+function Tab({ panel, label, selected, onSelect }: {
   panel: HomePanel;
   label: string;
-  icon: 'home' | 'alerts';
   selected: HomePanel;
   onSelect: (panel: HomePanel) => void;
 }) {
   const active = panel === selected;
   return (
-    <Pressable accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }}
-      onPress={() => onSelect(panel)} style={[styles.tab, active && styles.active]}>
-      <HomeIcon name={icon} size={18} color={active ? authColors.red : authColors.ink} />
-      <Text style={[styles.label, active && styles.activeLabel]}>{label}</Text>
+    <Pressable accessibilityRole="tab" accessibilityLabel={panel === 'emergency' ? 'Emergency' : 'Alerts'}
+      accessibilityState={{ selected: active }} onPress={() => onSelect(panel)}
+      style={[styles.tab, active && styles.active]}>
+      <Text numberOfLines={1} style={[styles.label, active && styles.activeLabel]}>{label}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  anchor: { position: 'absolute', left: 10, right: 10, alignItems: 'center', zIndex: 21 },
-  tabs: { width: '100%', maxWidth: 520, borderRadius: 24, padding: 4, flexDirection: 'row', gap: 6 },
-  tab: { flex: 1, minHeight: 48, borderRadius: 20, flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'center', gap: 8, paddingHorizontal: 6, paddingVertical: 8 },
+  tabs: { flex: 1, minWidth: 0, flexDirection: 'row', gap: 4 },
+  tab: { flex: 1, minWidth: 0, minHeight: 48, borderRadius: 17, alignItems: 'center',
+    justifyContent: 'center', paddingHorizontal: 4, backgroundColor: '#FFFFFF9E' },
   active: { backgroundColor: '#FFF1EB' },
-  label: { color: authColors.ink, fontFamily: authFonts.semibold, fontSize: 15 },
+  label: { color: authColors.ink, fontFamily: authFonts.semibold, fontSize: 14 },
   activeLabel: { color: authColors.red },
 });
