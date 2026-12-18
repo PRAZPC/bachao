@@ -17,6 +17,7 @@ import {
   heightPercentageToDP as hp,
 } from 'react-native-responsive-screen';
 import { useRouter } from 'expo-router';
+import { useReducedMotion } from 'react-native-reanimated';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Colors } from '../config/colors';
 import { colors, spacing, typography } from '../config/theme';
@@ -34,6 +35,7 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const EmergencyTypeScreen = () => {
   const router = useRouter();
+  const reduced = useReducedMotion();
   const [vibrationAnim, setVibrationAnim] = useState(0);
   const [isPressingCard, setIsPressingCard] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,13 +44,16 @@ const EmergencyTypeScreen = () => {
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const { isOnline, canReachInternet, isChecking } = useNetworkStatus();
 
-  // Bounce animation for vibration icon
   useEffect(() => {
+    if (reduced) {
+      setVibrationAnim(0);
+      return;
+    }
     const interval = setInterval(() => {
       setVibrationAnim(prev => (prev === 0 ? 1 : 0));
     }, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [reduced]);
 
   // Load location on component mount
   useEffect(() => {

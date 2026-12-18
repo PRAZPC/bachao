@@ -16,6 +16,7 @@ import {
   Modal,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useReducedMotion } from 'react-native-reanimated';
 import * as SMS from 'expo-sms';
 import { smsDraftRecipients } from '../../app/utils/smsReceiver';
 
@@ -91,8 +92,11 @@ type HomeReview = {
   onTrack?: (report: ReporterTrack) => void;
 };
 
-export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeReview }) {
+export function SOSReview({ params, home, allowOnline = false }: {
+  params: ReviewParams; home?: HomeReview; allowOnline?: boolean;
+}) {
   const router = useRouter();
+  const reduced = useReducedMotion();
   const homeCategory = findHomeCategory(params.homeCategory);
   const emergencyTypeId = homeCategory?.type || (params.type as EmergencyTypeId) || 'medical';
   const [subTypeId, setSubTypeId] = useState(() =>
@@ -119,7 +123,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
   const [sosLocation, setSosLocation] = useState<SOSLocation | null>(null);
   const locationUnavailable = sosLocation?.kind === 'unavailable';
   const { canReachInternet } = useNetworkStatus();
-  const preferOnline = canReachInternet && params.delivery !== 'sms' && !home?.offline;
+  const preferOnline = (!!home || allowOnline) && canReachInternet && params.delivery !== 'sms' && !home?.offline;
   const smsRecipients = smsDraftRecipients(getForwardingReceiver(), localSmoke);
   const emergencyNumber = getEmergencyNumber(emergencyTypeId);
   const [sendStatus, setSendStatus] = useState<SendStatus>({ kind: 'idle' });
@@ -674,7 +678,7 @@ export function SOSReview({ params, home }: { params: ReviewParams; home?: HomeR
       </View>
         <Modal
           visible={choosingDetails}
-          animationType="slide"
+          animationType={reduced ? 'none' : 'slide'}
           onRequestClose={() => setChoosingDetails(false)}
         >
           <SafeAreaView style={smsStyles.screen}>

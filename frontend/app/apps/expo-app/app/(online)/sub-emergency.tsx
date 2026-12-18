@@ -1,6 +1,7 @@
+import { useReducedMotion } from 'react-native-reanimated';
 import { coordinatesText } from '../services/placeName';
 // frontend/app/expo-apps/app/(online)/sub-emergency.tsx
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -99,12 +100,12 @@ const getRandomImage = (emergencyTypeId: EmergencyTypeId, index: number) => {
 
 const OnlineSubEmergencyScreen = () => {
   const router = useRouter();
+  const reduced = useReducedMotion();
   const params = useLocalSearchParams();
   const { isOnline } = useNetworkStatus();
   
   // Try to get emergency type from params, otherwise default to medical
   const emergencyTypeId = (params.type as EmergencyTypeId) || 'medical';
-  const [vibrationAnim, setVibrationAnim] = useState(0);
   const [isPressingCard, setIsPressingCard] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [userLocation, setUserLocation] = useState<{latitude: number, longitude: number}>({
@@ -185,69 +186,47 @@ const OnlineSubEmergencyScreen = () => {
     }
   };
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gestureState) => {
-        return Math.abs(gestureState.dy) > 8 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx);
-      },
-      onPanResponderGrant: () => {
-        animatedHeight.setOffset(lastHeight.current);
-        animatedHeight.setValue(0);
-      },
-      onPanResponderMove: (_, gestureState) => {
-        const next = lastHeight.current - gestureState.dy;
-        const clamped = Math.min(BOTTOM_SHEET_MAX_HEIGHT, Math.max(BOTTOM_SHEET_MIN_HEIGHT, next));
-        animatedHeight.setValue(clamped - lastHeight.current);
-      },
-      onPanResponderTerminate: () => {
-        animatedHeight.flattenOffset();
-        Animated.spring(animatedHeight, {
-          toValue: lastHeight.current,
-          useNativeDriver: false,
-          tension: 50,
-          friction: 8,
-        }).start();
-      },
-      onPanResponderRelease: (_, gestureState) => {
-        animatedHeight.flattenOffset();
-        
-        let finalHeight = lastHeight.current - gestureState.dy;
-        const velocity = -gestureState.vy;
-
-        if (velocity > 0.5) {
-          finalHeight = BOTTOM_SHEET_MAX_HEIGHT;
-        } else if (velocity < -0.5) {
-          finalHeight = BOTTOM_SHEET_MIN_HEIGHT;
-        } else {
-          const midPoint = (BOTTOM_SHEET_MAX_HEIGHT + BOTTOM_SHEET_MIN_HEIGHT) / 2;
-          finalHeight = finalHeight > midPoint ? BOTTOM_SHEET_MAX_HEIGHT : BOTTOM_SHEET_MIN_HEIGHT;
-        }
-
-        lastHeight.current = finalHeight;
-        setIsExpanded(finalHeight === BOTTOM_SHEET_MAX_HEIGHT);
-
-        Animated.spring(animatedHeight, {
-          toValue: finalHeight,
-          useNativeDriver: false,
-          tension: 50,
-          friction: 8,
-        }).start();
-      },
-    })
-  ).current;
-
-  const toggleSheet = () => {
-    const newHeight = isExpanded ? BOTTOM_SHEET_MIN_HEIGHT : BOTTOM_SHEET_MAX_HEIGHT;
-    lastHeight.current = newHeight;
-    setIsExpanded(!isExpanded);
-
+  const settleSheet = useCallback((height: number) => {
+    lastHeight.current = height;
+    setIsExpanded(height === BOTTOM_SHEET_MAX_HEIGHT);
+    if (reduced) {
+      animatedHeight.setValue(height);
+      return;
+    }
     Animated.spring(animatedHeight, {
-      toValue: newHeight,
+      toValue: height,
       useNativeDriver: false,
       tension: 50,
       friction: 8,
     }).start();
-  };
+  }, [animatedHeight, reduced]);
+
+  const panResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) =>
+      Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderGrant: () => {
+      animatedHeight.stopAnimation();
+      animatedHeight.setOffset(lastHeight.current);
+      animatedHeight.setValue(0);
+    },
+    onPanResponderMove: (_, gesture) => {
+      const next = lastHeight.current - gesture.dy;
+      const clamped = Math.min(BOTTOM_SHEET_MAX_HEIGHT, Math.max(BOTTOM_SHEET_MIN_HEIGHT, next));
+      animatedHeight.setValue(clamped - lastHeight.current);
+    },
+    onPanResponderTerminate: () => {
+      animatedHeight.flattenOffset();
+      settleSheet(lastHeight.current);
+    },
+    onPanResponderRelease: (_, gesture) => {
+      animatedHeight.flattenOffset();
+      const midpoint = (BOTTOM_SHEET_MAX_HEIGHT + BOTTOM_SHEET_MIN_HEIGHT) / 2;
+      const expand = Math.abs(gesture.vy) > 0.5 ? gesture.vy < 0 : lastHeight.current - gesture.dy > midpoint;
+      settleSheet(expand ? BOTTOM_SHEET_MAX_HEIGHT : BOTTOM_SHEET_MIN_HEIGHT);
+    },
+  }), [animatedHeight, settleSheet]);
+
+  const toggleSheet = () => settleSheet(isExpanded ? BOTTOM_SHEET_MIN_HEIGHT : BOTTOM_SHEET_MAX_HEIGHT);
 
   const handleSubEmergencySelect = (subTypeId: string) => {
     router.push({
