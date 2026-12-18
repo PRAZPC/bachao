@@ -133,6 +133,7 @@ function initializeHomeMap() {
     let userMarker;
     let liveUserPoint;
     installMapUserMarker((point, node) => {
+      const firstFix = !liveUserPoint;
       liveUserPoint = point;
       if (!userMarker) {
         userMarker = new maplibregl.Marker({ element: node });
@@ -141,10 +142,12 @@ function initializeHomeMap() {
       } else {
         userMarker.setLngLat([point.lng, point.lat]);
       }
+      if (firstFix && latestState?.tracking) updateCamera?.(latestState);
     }, () => {
       userMarker?.remove();
       userMarker = undefined;
       liveUserPoint = undefined;
+      framedLiveUser = false;
     }, showFallback => document.body.classList.toggle('has-user-pose', !showFallback));
     if (latestPose) window.updateUserPose(latestPose);
 
@@ -166,7 +169,8 @@ function initializeHomeMap() {
     let drawnRoute = [];
     let lastRoute = '';
     let lastReport = null;
-    let framedGuardian = false;
+    let framedTracking = false;
+    let framedLiveUser = false;
     let framedRoute = false;
     let previousBottom;
     let manual = false;
@@ -323,7 +327,8 @@ function initializeHomeMap() {
       const report = tracking?.reference ?? null;
       const trackingChanged = report !== lastReport;
       if (trackingChanged) {
-        framedGuardian = false;
+        framedTracking = false;
+        framedLiveUser = false;
         framedRoute = false;
         cancelGuardianMotion();
         previousGuardian = null;
@@ -367,22 +372,29 @@ function initializeHomeMap() {
       if (recentered || trackingChanged) manual = false;
       lastRecenter = recenter;
       const hasRoute = route.length >= 2;
-      if (!manual && point && guardian) {
+      const device = tracking && liveUserPoint;
+      const distinctDevice = device && point &&
+        (Math.abs(device.lat - point.lat) > 0.00005 || Math.abs(device.lng - point.lng) > 0.00005);
+      const secondPoint = guardian || (distinctDevice ? device : null);
+      if (!manual && point && secondPoint) {
         const availableHeight = element.clientHeight || 700;
         const availableWidth = element.clientWidth || 390;
         const sides = Math.min(48, availableWidth * 0.16);
-        const top = Math.min(132, availableHeight * 0.23);
+        const top = Math.min(148, availableHeight * 0.24);
         const paddedBottom = Math.min(bottom + 35, availableHeight - top - 72);
-        let outside = false;
-        if (framedGuardian && (guardianMoved || bottom !== previousBottom)) {
-          const projected = map.project([guardian.lng, guardian.lat]);
-          outside = projected.x < sides || projected.x > availableWidth - sides
-            || projected.y < top || projected.y > availableHeight - paddedBottom;
-        }
-        if (!framedGuardian || (hasRoute && !framedRoute) || recentered || outside) {
-          framedGuardian = true;
+        const outside = framedTracking && (guardianMoved || bottom !== previousBottom) &&
+          [guardian, device].filter(Boolean).some(marker => {
+            const projected = map.project([marker.lng, marker.lat]);
+            return projected.x < sides || projected.x > availableWidth - sides
+              || projected.y < top || projected.y > availableHeight - paddedBottom;
+          });
+        if (!framedTracking || (hasRoute && !framedRoute) || (distinctDevice && !framedLiveUser) ||
+          recentered || outside) {
+          framedTracking = true;
           framedRoute = hasRoute;
-          const bounds = new maplibregl.LngLatBounds([point.lng, point.lat], [guardian.lng, guardian.lat]);
+          framedLiveUser = !!device;
+          const bounds = new maplibregl.LngLatBounds([point.lng, point.lat], [secondPoint.lng, secondPoint.lat]);
+          if (device) bounds.extend([device.lng, device.lat]);
           for (const [lat, lng] of route) bounds.extend([lng, lat]);
           map.fitBounds(bounds, {
             padding: { top, left: sides, right: sides, bottom: paddedBottom },
