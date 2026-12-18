@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { GestureDetector } from 'react-native-gesture-handler';
 import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { Feather } from '@expo/vector-icons';
 
@@ -21,6 +22,7 @@ type Props = {
   online: boolean;
   bottom: number;
   reduced: boolean;
+  tabs?: ReactNode;
   onClose: () => void;
   onTrack: (report: Pick<ReporterAlert, 'reference' | 'type'>) => void;
   onGuardian?: () => void;
@@ -95,7 +97,7 @@ export function CitizenAlerts(props: Props) {
 }
 
 function AlertsSheet({
-  open, visible, online, bottom, reduced, onClose, onTrack, onGuardian, onOrganization, session,
+  open, visible, online, bottom, reduced, tabs, onClose, onTrack, onGuardian, onOrganization, session,
 }: Props & { session: number }) {
   const { alerts, active, activeFresh, handoff, state, retry } = useCitizenAlerts(visible, online, session);
   const packet = handoff?.packet ?? null;
@@ -141,7 +143,11 @@ function AlertsSheet({
       style={[styles.anchor, { bottom }, slide, !visible && styles.hidden]}
       entering={reduced ? undefined : sheetEnter}>
       <HomeGlass sheet style={styles.sheet}>
-        <DismissGrip gesture={gesture} label={selection ? "Dismiss alert details" : "Dismiss Alerts"} onPress={goBack} />
+        {tabs ? (
+          <GestureDetector gesture={gesture} touchAction="none">
+            <View style={styles.tabHeader}>{tabs}</View>
+          </GestureDetector>
+        ) : <DismissGrip gesture={gesture} label={selection ? "Dismiss alert details" : "Dismiss Alerts"} onPress={goBack} />}
         <AuthReveal key={selection?.kind ?? "feed"} active reduced={reduced} delay={0} duration={190}
           initialOpacity={0.84} distance={selection ? 8 : -8} style={styles.stageContent}>
         <View style={styles.header}>
@@ -158,7 +164,7 @@ function AlertsSheet({
             </Text>
           </View>
           {sms && <Badge label={receipt.reference ? 'Delivered' : 'Unconfirmed'} tone={receipt.reference ? 'green' : 'amber'} />}
-          {!selection && (
+          {!selection && !tabs && (
             <Pressable accessibilityRole="button" accessibilityLabel="Close Alerts"
               onPress={onClose} style={styles.headerAction}>
               <Feather name="x" size={21} color={authColors.ink} />
@@ -245,7 +251,7 @@ function AlertsSheet({
                 {[0, 1, 2, 3].map(item => <View key={item} style={styles.skeleton} />)}
               </View>
             ) : hasRows ? (
-              <ScrollView style={[styles.feed, reconnecting && styles.dim]} contentContainerStyle={styles.list}
+              <ScrollView style={[styles.feed, !!tabs && styles.tabbedFeed, reconnecting && styles.dim]} contentContainerStyle={styles.list}
                 showsVerticalScrollIndicator={false}>
                 {showActive && <AlertRow title="Resume tracking"
                   subtitle={`${category(active.type)?.title ?? active.type} · ${shortReference(active.reference)} · ${active.status === 'active' ? 'Waiting for a responder' : 'Response in progress'}`}
@@ -277,6 +283,8 @@ function AlertsSheet({
 
 const styles = StyleSheet.create({
   hidden: { display: 'none' },
+  tabHeader: { flexShrink: 0, marginBottom: 4 },
+  tabbedFeed: { maxHeight: 274 },
   stageContent: { flexShrink: 1, minHeight: 0 },
   anchor: { position: 'absolute', top: 56, left: 10, right: 10, justifyContent: 'flex-end', alignItems: 'center', zIndex: 20 },
   sheet: { width: '100%', maxWidth: 520, maxHeight: '100%', borderRadius: 32, paddingHorizontal: 14, paddingBottom: 14 },
