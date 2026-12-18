@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@9.12.0",
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "scripts": {
     "postinstall": "manypkg fix",
@@ -38,5 +38,14 @@
     "schema-utils": "^4.3.3",
     "turbo": "catalog:",
     "typescript": "catalog:"
+  },
+  "pnpm": {
+    "overrides": {
+      "tar@6": "8.0.2",
+      "tar@7": "8.0.2"
+    },
+    "patchedDependencies": {
+      "@expo/cli@0.22.28": "patches/@expo__cli@0.22.28.patch"
+    }
   }
 }
