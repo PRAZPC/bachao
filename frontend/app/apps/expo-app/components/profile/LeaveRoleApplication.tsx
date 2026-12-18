@@ -1,6 +1,6 @@
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { FadeInUp, useReducedMotion } from 'react-native-reanimated';
-import { DismissGrip, useSheetDismiss } from '../SheetMotion';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { Modal, Pressable, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authColors, authFonts } from '../../app/config/authTheme';
@@ -10,13 +10,13 @@ export function LeaveRoleApplication({ keep, discard, stay }: {
 }) {
   const { bottom } = useSafeAreaInsets();
   const reduced = useReducedMotion();
-  const { gesture, slide } = useSheetDismiss(stay, reduced);
+  const { gesture, slide, dismiss, closing } = useSheetDismiss(stay, reduced, true, true);
   return (
-    <Modal visible transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={stay}>
+    <Modal visible transparent animationType="none" onRequestClose={dismiss}>
       <GestureHandlerRootView style={[styles.frame, { paddingBottom: Math.max(10, bottom) }]}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={stay} />
-        <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : FadeInUp.duration(190)} accessibilityViewIsModal>
-          <DismissGrip gesture={gesture} label="Close and continue editing" onPress={stay} />
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
+        <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : sheetEnter} pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
+          <DismissGrip gesture={gesture} label="Close and continue editing" onPress={dismiss} />
           <Text accessibilityRole="header" style={styles.title}>Leave this application?</Text>
           <Text style={styles.body}>Keep your draft to pick up where you left off while Bachau stays open.</Text>
           {[

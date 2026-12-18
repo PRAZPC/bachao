@@ -9,7 +9,7 @@ import { Session } from '../services/session';
  */
 export default function OnlineLayout() {
   const reduced = useReducedMotion();
-  const sheetOptions = { presentation: 'transparentModal', animation: reduced ? 'none' : 'slide_from_bottom' } as const;
+  const sheetOptions = { presentation: 'transparentModal', animation: 'none' } as const;
   const [gate, setGate] = useState<'checking' | 'allowed' | 'denied'>('checking');
 
   useEffect(() => {

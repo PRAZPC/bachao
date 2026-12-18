@@ -2,9 +2,9 @@ import { type ReactNode } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { FadeInUp, useReducedMotion } from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { DismissGrip, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { StatusBar } from 'expo-status-bar';
 import { Check, ChevronDown, X } from 'lucide-react-native';
 
@@ -97,17 +97,17 @@ export function RoleApplicationChoices({ title, options, value, onSelect, onClos
   title: string; options: string[]; value?: string; onSelect: (option: string) => void; onClose: () => void;
 }) {
   const reduced = useReducedMotion();
-  const { gesture, slide } = useSheetDismiss(onClose, reduced);
+  const { gesture, slide, dismiss, closing } = useSheetDismiss(onClose, reduced, true, true);
   return (
-    <Modal visible transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={onClose}>
+    <Modal visible transparent animationType="none" onRequestClose={dismiss}>
       <GestureHandlerRootView style={styles.modal}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
-        <Animated.View style={[styles.choiceSheet, slide]} entering={reduced ? undefined : FadeInUp.duration(190)} accessibilityViewIsModal>
-          <DismissGrip gesture={gesture} label="Dismiss options" onPress={onClose} />
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
+        <Animated.View style={[styles.choiceSheet, slide]} entering={reduced ? undefined : sheetEnter} pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
+          <DismissGrip gesture={gesture} label="Dismiss options" onPress={dismiss} />
           <SafeAreaView edges={['bottom']} style={styles.choices}>
           <View style={styles.choiceHeader}>
             <Text accessibilityRole="header" style={styles.choiceTitle}>{title}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close options" onPress={onClose} style={styles.iconButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close options" onPress={dismiss} style={styles.iconButton}>
               <X size={20} color={authColors.ink} />
             </Pressable>
           </View>

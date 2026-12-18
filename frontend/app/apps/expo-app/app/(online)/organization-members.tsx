@@ -7,7 +7,7 @@ import {
   TextInput,
   ActivityIndicator,
 } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
 import { authColors, authFonts } from '../config/authTheme';
 import { OrganizationsService } from '../services/api/organization.service';
@@ -26,6 +26,7 @@ type Notice = { kind: 'ok' | 'error'; text: string } | null;
 
 export default function OrganizationMembersScreen() {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const [gate, setGate] = useState<Gate>('loading');
   const [org, setOrg] = useState<MyOrganization | null>(null);
   const [phone, setPhone] = useState('');
@@ -137,7 +138,7 @@ export default function OrganizationMembersScreen() {
   const members = sortMembers(org?.members ?? []);
 
   return (
-    <RoleStatusSheet title="Organization members" gripName="members" onBack={goBack}>
+    <RoleStatusSheet title="Organization members" gripName="members" dim={from !== "status"} onBack={goBack}>
       {gate === 'loading' && <ActivityIndicator size="large" color={authColors.red} style={styles.loader} />}
       {gate === 'none' && (
         <Text style={[styles.body, styles.loader]}>This account does not belong to an organization.</Text>

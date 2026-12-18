@@ -1,7 +1,7 @@
 // Organization application status: the stage, and what staff have recorded so far.
 import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, ActivityIndicator } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
 import { authColors } from '../config/authTheme';
 import { OrganizationsService } from '../services/api/organization.service';
@@ -12,6 +12,7 @@ type Gate = 'loading' | 'none' | 'ready' | 'error';
 
 export default function OrganizationStatusScreen() {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const [gate, setGate] = useState<Gate>('loading');
   const [org, setOrg] = useState<MyOrganization | null>(null);
   const loadSeq = useRef(0);
@@ -61,7 +62,7 @@ export default function OrganizationStatusScreen() {
   const approved = org?.stage === 'approved';
 
   return (
-    <RoleStatusSheet title="Organization application" onBack={goBack}>
+    <RoleStatusSheet title="Organization application" dim={from !== "account"} onBack={goBack}>
       {gate === 'loading' && <ActivityIndicator size="large" color={authColors.red} style={styles.loader} />}
       {gate === 'none' && (
         <Text style={[styles.body, styles.loader]}>This account does not belong to an organization.</Text>
@@ -90,7 +91,7 @@ export default function OrganizationStatusScreen() {
               {approved && org.can_manage_members === true && (
                 <RoleStatusAction
                   label="Manage members"
-                  onPress={() => router.push('/(online)/organization-members' as any)}
+                  onPress={() => router.push({ pathname: '/(online)/organization-members', params: { from: 'status' } })}
                 />
               )}
             </View>

@@ -1,6 +1,6 @@
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { FadeInUp } from 'react-native-reanimated';
-import { DismissGrip, useSheetDismiss } from '../SheetMotion';
+import Animated from 'react-native-reanimated';
+import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { Modal, Pressable, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authColors, authFonts } from '../../app/config/authTheme';
@@ -14,13 +14,13 @@ export function PhotoSourceDialog({ title, replacing, reduced, onCamera, onGalle
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { gesture, slide } = useSheetDismiss(onClose, reduced);
+  const { gesture, slide, dismiss, closing } = useSheetDismiss(onClose, reduced, true, true);
   return (
-    <Modal visible transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={onClose}>
+    <Modal visible transparent animationType="none" onRequestClose={dismiss}>
       <GestureHandlerRootView style={[styles.scrim, { paddingBottom: Math.max(10, insets.bottom) }]}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
-        <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : FadeInUp.duration(190)} accessibilityViewIsModal>
-          <DismissGrip gesture={gesture} label="Close photo options" onPress={onClose} />
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
+        <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : sheetEnter} pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
+          <DismissGrip gesture={gesture} label="Close photo options" onPress={dismiss} />
           <Text accessibilityRole="header" style={styles.title}>{replacing ? 'Replace ' : 'Add '}{title}?</Text>
           {replacing && <Text style={styles.body}>Your other photos stay as they are.</Text>}
           {[

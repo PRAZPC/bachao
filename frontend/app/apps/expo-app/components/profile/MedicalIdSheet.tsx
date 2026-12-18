@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
-import { DismissGrip, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { AuthReveal } from '../auth/AuthReveal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -59,21 +59,21 @@ export function MedicalIdSheet({ details, offline, reduced, onSave, onClose }: {
     }
   }
 
-  const { gesture, slide } = useSheetDismiss(back, reduced, !saving);
+  const { gesture, slide, dismiss, closing } = useSheetDismiss(back, reduced, !saving, !editing);
 
   return (
-    <Modal visible transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={back}>
+    <Modal visible transparent animationType="none" onRequestClose={dismiss}>
       <GestureHandlerRootView style={styles.modalRoot}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[styles.scrim, { paddingBottom: Math.max(10, insets.bottom) }]}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={back} />
-        <Animated.View style={[styles.sheet, slide]} accessibilityViewIsModal>
-          {saving ? <View style={styles.busyGripSpace} /> : <DismissGrip gesture={gesture} label={editing ? 'Cancel changes' : 'Close Medical ID'} onPress={back} />}
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
+        <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : sheetEnter} pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
+          {saving ? <View style={styles.busyGripSpace} /> : <DismissGrip gesture={gesture} label={editing ? 'Cancel changes' : 'Close Medical ID'} onPress={dismiss} />}
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <AuthReveal key={editing ? 'edit' : 'details'} active reduced={reduced} delay={0} duration={190}
             initialOpacity={0.84} distance={editing ? 8 : -8} style={styles.stage}>
           <View style={styles.header}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} style={styles.back}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={dismiss} style={styles.back}>
               <HomeIcon name="back" />
             </Pressable>
             <Text accessibilityRole="header" style={styles.title}>Medical ID</Text>

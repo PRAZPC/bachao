@@ -15,7 +15,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { AuthReveal } from '../../components/auth/AuthReveal';
-import { DismissGrip, useSheetDismiss } from '../../components/SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss } from '../../components/SheetMotion';
 import { AccountRoleCard } from '../../components/profile/AccountRoleCard';
 import { RoleStatusAction } from '../../components/profile/RoleStatusSheet';
 import { authColors, authFonts } from '../config/authTheme';
@@ -159,23 +159,26 @@ export default function AccountProfile() {
     if (section === 'account') goBack();
     else setSection('account');
   }, [goBack, section]);
-  const { gesture, slide } = useSheetDismiss(closeSection, reduced, !signingOut);
+  const { gesture, slide, dismiss, closing } = useSheetDismiss(
+    closeSection, reduced, !signingOut, section === 'account',
+  );
 
   useFocusEffect(useCallback(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      closeSection();
+      dismiss();
       return true;
     });
     return () => back.remove();
-  }, [closeSection]));
+  }, [dismiss]));
 
   if (action === 'sign-out') {
     return (
       <SafeAreaView style={styles.signOutScrim}>
-        <Pressable accessible={false} disabled={signingOut} style={StyleSheet.absoluteFill} onPress={goBack} />
-        <Animated.View style={[styles.signOutSheet, slide]} accessibilityViewIsModal>
+        <Pressable accessible={false} disabled={signingOut} style={StyleSheet.absoluteFill} onPress={section === 'account' ? dismiss : goBack} />
+        <Animated.View style={[styles.signOutSheet, slide]} entering={reduced ? undefined : sheetEnter}
+          pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
           {signingOut ? <View style={styles.busyGripSpace} /> :
-            <DismissGrip gesture={gesture} label="Dismiss sign-out" onPress={closeSection} />}
+            <DismissGrip gesture={gesture} label="Dismiss sign-out" onPress={dismiss} />}
           <Text accessibilityRole="header" style={styles.signOutTitle}>Sign out?</Text>
           <Text style={styles.signOutBody}>Drafts on this phone are kept. A report in progress stays active.</Text>
           {!!logoutError && <Text accessibilityRole="alert" style={styles.signOutError}>{logoutError}</Text>}
@@ -183,7 +186,7 @@ export default function AccountProfile() {
             disabled={signingOut} onPress={() => { void logout(); }} style={styles.signOutPrimary}>
             <Text style={styles.signOutPrimaryText}>{signingOut ? 'Signing out…' : 'Sign out'}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" disabled={signingOut} onPress={goBack} style={styles.signOutSecondary}>
+          <Pressable accessibilityRole="button" disabled={signingOut} onPress={dismiss} style={styles.signOutSecondary}>
             <Text style={styles.signOutSecondaryText}>Stay signed in</Text>
           </Pressable>
         </Animated.View>
@@ -195,9 +198,10 @@ export default function AccountProfile() {
   const heading = section === 'details' ? 'Personal details' : section === 'documents' ? 'Protected documents' : 'Role applications';
   return (
     <SafeAreaView style={styles.signOutScrim}>
-      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={goBack} />
-      <Animated.View style={[styles.accountSheet, slide]} accessibilityViewIsModal>
-        <DismissGrip gesture={gesture} label={section === "account" ? "Close Account" : "Return to Account"} onPress={closeSection} />
+      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={section === 'account' ? dismiss : goBack} />
+      <Animated.View style={[styles.accountSheet, slide]} entering={reduced ? undefined : sheetEnter}
+        pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
+        <DismissGrip gesture={gesture} label={section === "account" ? "Close Account" : "Return to Account"} onPress={dismiss} />
         <ScrollView style={styles.accountScroll} contentContainerStyle={styles.accountBody} showsVerticalScrollIndicator={false}>
           <AuthReveal key={section} active reduced={reduced} delay={0} duration={190}
             initialOpacity={0.84} distance={section === "account" ? -8 : 8} style={styles.accountContent}>
@@ -228,7 +232,7 @@ export default function AccountProfile() {
                   {user.is_verified === false ? 'Not verified' : user.role === 'user' ? 'Verified citizen' : formatRole(user.role)}
                 </Text>
               </View>
-              <Pressable accessibilityRole="button" onPress={goBack} style={styles.accountBack}>
+              <Pressable accessibilityRole="button" onPress={dismiss} style={styles.accountBack}>
                 <Text style={styles.accountLinkLabel}>Done</Text>
               </Pressable>
             </View>
@@ -277,7 +281,7 @@ export default function AccountProfile() {
             <AccountRoleCard role="volunteer"
               status={volunteer ? { label: volunteer.stage.replace(/_/g, ' ') }
                 : volunteerDraft ? { label: 'Draft saved' } : undefined}
-              action={volunteer ? { label: 'View volunteer application', onPress: () => router.push('/(online)/volunteer-status') }
+              action={volunteer ? { label: 'View volunteer application', onPress: () => router.push({ pathname: '/(online)/volunteer-status', params: { from: 'account' } }) }
                 : volunteerQuery.isSuccess && !volunteerQuery.isFetching ? {
                   label: volunteerDraft ? 'Continue volunteer application' : 'Apply to volunteer',
                   onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params: { from: 'profile' } }),
@@ -285,7 +289,7 @@ export default function AccountProfile() {
             <AccountRoleCard role="organization"
               status={organizationDraft && !organization ? { label: 'Draft saved' } : undefined}
               details={organization?.name}
-              action={organization ? { label: 'View organization status', onPress: () => router.push('/(online)/organization-status') }
+              action={organization ? { label: 'View organization status', onPress: () => router.push({ pathname: '/(online)/organization-status', params: { from: 'account' } }) }
                 : organizationQuery.isSuccess && !organizationQuery.isFetching ? {
                   label: organizationDraft ? 'Continue organization application' : 'Apply as an organization',
                   onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } }),

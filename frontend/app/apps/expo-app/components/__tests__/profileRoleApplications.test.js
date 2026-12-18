@@ -16,6 +16,10 @@ jest.mock('expo-router', () => ({
   Redirect: 'Redirect',
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
+jest.mock('react-native-reanimated', () => {
+  const actual = jest.requireActual('react-native-reanimated');
+  return { ...actual, __esModule: true, default: actual.default, useReducedMotion: () => true };
+});
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => mockClient,
   useQuery: ({ queryKey }) => mockQueries[queryKey[1]],
@@ -94,8 +98,8 @@ test('existing applicants see status actions instead of Apply', async () => {
   act(() => { action('View volunteer application').props.onPress(); });
   act(() => { action('View organization status').props.onPress(); });
   expect(mockPush.mock.calls).toEqual([
-    ['/(online)/volunteer-status'],
-    ['/(online)/organization-status'],
+    [{ pathname: '/(online)/volunteer-status', params: { from: 'account' } }],
+    [{ pathname: '/(online)/organization-status', params: { from: 'account' } }],
   ]);
 });
 
