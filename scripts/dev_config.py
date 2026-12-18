@@ -240,7 +240,7 @@ def app_checks(layout):
                               f"Set {expected} in the app dotenv files or unset the shell variable.", True)
         elif bad_sources:
             yield key, Result("WARN", f"configured recipient in {', '.join(bad_sources)} is disabled; effective value is empty",
-                              "The managed app uses recipient-free drafts. Clear the configured recipient for manual local runs.")
+                              "Use --smoke for recipient-free drafts. Clear the configured recipient for manual local runs.")
         elif len(values) > 1:
             issue = "conflicting" if len({value for value, _ in values}) > 1 else "duplicate"
             yield key, Result("WARN", f"{issue} definitions found; effective value is {expected}",

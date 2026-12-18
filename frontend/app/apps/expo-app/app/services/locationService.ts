@@ -32,6 +32,14 @@ export function asSOSFix(position: DevicePosition): SOSFix {
 }
 export type SOSLocation = SOSFix | { kind: 'unavailable' };
 
+export function needsLocationReview(previous: SOSFix, next: SOSFix): boolean {
+  if (previous.kind !== next.kind) return true;
+  const tolerance = Math.max(25, Math.min(100, Math.max(previous.accuracyM ?? 0, next.accuracyM ?? 0)));
+  const distance = LocationService.calculateDistance(previous.latitude, previous.longitude, next.latitude, next.longitude);
+  return !Number.isFinite(distance) || distance > tolerance;
+}
+
+
 type PlaceDetails = { address: string; city: string; area: string };
 const placeLookups = new Map<string, { until: number; result: Promise<PlaceDetails> }>();
 
@@ -278,9 +286,9 @@ export class LocationService {
    * then the newest of: the OS last-known position, our own saved fix, the old cache.
    * Returns kind 'unavailable' when no real position exists.
    */
-  static async getLocationForSOS(force = false): Promise<SOSLocation> {
+  static async getLocationForSOS(force = false, maxAge = recentPositionAge): Promise<SOSLocation> {
     if (!await checkDeviceLocationPermission()) return { kind: 'unavailable' };
-    const reading = (!force && recentDevicePosition(recentPositionAge)) || await refreshDevicePosition(force);
+    const reading = (!force && recentDevicePosition(maxAge)) || await refreshDevicePosition(force);
     const gps = reading ? asSOSFix(reading) : null;
     if (gps) {
       await this.saveLastGpsFix(gps);

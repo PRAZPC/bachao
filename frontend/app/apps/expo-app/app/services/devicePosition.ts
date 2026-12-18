@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
 
 export type DevicePosition = {
   latitude: number;
@@ -114,6 +115,8 @@ export function refreshDevicePosition(highAccuracy = false): Promise<DevicePosit
     .then(() => Location.getCurrentPositionAsync({
       accuracy: highAccuracy ? Location.Accuracy.High : Location.Accuracy.Balanced,
       mayShowUserSettingsDialog: false,
+      // Expo's web adapter otherwise accepts a browser reading of any age.
+      ...(Platform.OS === 'web' ? { maximumAge: 0 } : {}),
     }))
     .then(position => requestGeneration === generation ? rememberDevicePosition(position) : null)
     .catch(() => null);
