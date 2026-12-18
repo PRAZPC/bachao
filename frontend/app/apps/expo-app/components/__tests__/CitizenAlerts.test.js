@@ -154,6 +154,8 @@ test('Android shows Alerts without a native dialog and Back returns from details
     act(() => { expect(goBack()).toBe(true); });
     expect(props.onClose).toHaveBeenCalledTimes(1);
     await act(async () => { tree.update(<CitizenAlerts {...props} visible={false} />); });
+    expect(tree.root.findAllByProps({ accessibilityElementsHidden: true }).length).toBeGreaterThan(0);
+    await act(async () => { tree.update(<CitizenAlerts {...props} open={false} visible={false} />); });
     expect(rendered()).toBe('null');
   } finally {
     if (tree) await act(async () => { tree.unmount(); });
@@ -161,4 +163,14 @@ test('Android shows Alerts without a native dialog and Back returns from details
     subscription.mockRestore();
     platform.restore();
   }
+});
+
+
+test('hiding the feed preserves the open alert detail and hides its controls from accessibility', async () => {
+  await act(async () => { tree = create(<CitizenAlerts {...props} />); });
+  await act(async () => findButton('Report closed').props.onPress());
+  await act(async () => { tree.update(<CitizenAlerts {...props} visible={false} />); });
+  expect(tree.root.findAllByProps({ accessibilityElementsHidden: true }).length).toBeGreaterThan(0);
+  await act(async () => { tree.update(<CitizenAlerts {...props} />); });
+  expect(rendered()).toContain('Closed reports are read-only.');
 });

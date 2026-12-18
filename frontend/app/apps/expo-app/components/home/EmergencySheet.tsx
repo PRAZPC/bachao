@@ -14,33 +14,40 @@ import {
 } from '../../app/data/homeEmergencies';
 import { AuthReveal } from '../auth/AuthReveal';
 import { useSheetDrag } from '../useSheetDrag';
-import { EmergencyTile } from './EmergencyTile';
+import { EmergencyTile, emergencyTileHeight } from './EmergencyTile';
 import { HomeGlass } from './HomeGlass';
 import { HomeIcon } from './HomeIcon';
 import { type useHomeTileEntrance } from './useHomeTileEntrance';
 
 export type EmergencySheetState = { kind: 'idle' } | { kind: 'category'; category: HomeCategory } | { kind: 'search' };
 
-export function emergencySheetHeight(state: EmergencySheetState) {
-  switch (state.kind) {
-    case 'search': return 640;
-    case 'category': return 510;
-    default: return 480;
-  }
-}
-
 const sheetEase = Easing.bezier(0.22, 1, 0.36, 1);
 const handleHeight = 28;
 const headingHeight = 46;
 const categoryHeaderHeight = 60;
+const gridGap = 12;
+const gridPaddingBottom = 8;
+const headingMarginBottom = 12;
+const sheetPaddingBottom = 14;
 const tileRows = [homeCategories.slice(0, 2), homeCategories.slice(2, 4), homeCategories.slice(4, 6)];
+
+export function emergencySheetHeight(state: EmergencySheetState) {
+  switch (state.kind) {
+    case 'search': return 640;
+    case 'category': return 510;
+    default:
+      return handleHeight + headingHeight + headingMarginBottom + tileRows.length * emergencyTileHeight +
+        (tileRows.length - 1) * gridGap + gridPaddingBottom + sheetPaddingBottom;
+  }
+}
 
 export function EmergencySheet({ bottom, height, state, collapsed, reduced, tileEntrance, categoryQuery, onCategoryQuery, onCollapse, onState, onReport, children }: {
   bottom: number; height: number; state: EmergencySheetState; collapsed: boolean; reduced: boolean;
   tileEntrance: ReturnType<typeof useHomeTileEntrance>;
   categoryQuery: string; onCategoryQuery: (query: string) => void;
   onCollapse: (value: boolean) => void; onState: (state: EmergencySheetState) => void;
-  onReport: (category: HomeCategory, problem?: HomeProblem) => void; children?: ReactNode;
+  onReport: (category: HomeCategory, problem?: HomeProblem) => void;
+  children?: ReactNode;
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const selected = state.kind === 'category' ? state.category : undefined;
@@ -220,15 +227,15 @@ const styles = StyleSheet.create({
   clip: { position: 'absolute', top: 0, left: 10, right: 10, zIndex: 2, overflow: 'hidden' },
   anchor: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   face: { flex: 1 },
-  sheet: { flex: 1, borderRadius: 32, paddingHorizontal: 14, paddingBottom: 14 },
+  sheet: { flex: 1, borderRadius: 32, paddingHorizontal: 14, paddingBottom: sheetPaddingBottom },
   handleArea: { height: handleHeight, paddingTop: 12, alignItems: 'center' },
   handle: { width: 36, height: 4, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.15)' },
   body: { flex: 1, minHeight: 0 },
-  headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: headingHeight, marginBottom: 12, gap: 4 },
+  headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: headingHeight, marginBottom: headingMarginBottom, gap: 4 },
   heading: { fontFamily: authFonts.heading, fontSize: 22, letterSpacing: -0.44, color: authColors.ink, flexShrink: 1 },
   searchButton: { height: 46, width: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
-  grid: { gap: 12, paddingBottom: 5 },
-  tileRow: { flexDirection: 'row', gap: 12 },
+  grid: { gap: gridGap, paddingBottom: gridPaddingBottom },
+  tileRow: { flexDirection: 'row', gap: gridGap },
   categoryHeader: { height: categoryHeaderHeight, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   categoryTitle: { flex: 1 },
   groupHeading: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 20 },
