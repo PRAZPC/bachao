@@ -319,7 +319,7 @@ All middleware components can be customized:
 ### Import errors
 - Verify all middleware files are in `backend/middleware/` directory
 - Check `__init__.py` exports all middleware classes
-- Ensure dependencies are installed (`python-jose`, etc.)
+- Ensure dependencies are installed (`PyJWT`, etc.)
 
 ### Rate limiting too aggressive
 - Adjust `requests_per_minute` and `requests_per_hour` parameters
