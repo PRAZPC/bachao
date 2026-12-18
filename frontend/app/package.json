@@ -38,5 +38,14 @@
     "schema-utils": "^4.3.3",
     "turbo": "catalog:",
     "typescript": "catalog:"
+  },
+  "pnpm": {
+    "overrides": {
+      "@eslint/plugin-kit@0.2": "0.3.4",
+      "@humanfs/node@0.16": "0.16.8",
+      "@isaacs/brace-expansion@5": "5.0.1",
+      "@tootallnate/once@2": "2.0.1",
+      "flatted@3": "3.4.2"
+    }
   }
 }
