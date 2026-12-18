@@ -1,5 +1,6 @@
 import { runInNewContext } from 'node:vm';
 import { buildHomeMapHtml, homeMapUpdate } from '../../app/services/homeMapHtml';
+import { mapUserPoseScript } from '../../app/services/mapUserMarker';
 import { SOS_STATUS_POLL_INTERVAL_MS } from '../../app/services/sosStatusPoller';
 
 function makeElement() {
@@ -7,7 +8,7 @@ function makeElement() {
   const classes = new Set();
   const children = [];
   return {
-    attributes, classes, children, style: {},
+    attributes, classes, children, style: { setProperty: jest.fn() },
     appendChild: child => children.push(child),
     classList: { toggle: (name, visible) => visible ? classes.add(name) : classes.delete(name) },
     getAttribute: name => attributes.get(name),
@@ -32,6 +33,8 @@ function mapHarness() {
       (events[type] ||= []).push(callback);
     },
     getSource: () => source,
+    getLayer: id => ['water', 'road_trunk_primary', 'building'].includes(id),
+    setPaintProperty: jest.fn(),
     addSource: () => { source = { setData: jest.fn() }; },
     addLayer: layer => layers.push(layer),
     // Even after the style's load event, individual map tiles can be busy.
@@ -77,9 +80,11 @@ function mapHarness() {
         if (frames.delete(id)) callback(now);
       }
     },
+    styleLoad: () => events['style.load'].forEach(callback => callback()),
     load: () => events.load.forEach(callback => callback()),
     drag: () => events.movestart.forEach(callback => callback({ originalEvent: {} })),
     update: state => runInNewContext(homeMapUpdate(state), context),
+    updatePose: pose => runInNewContext(mapUserPoseScript(pose), context),
     data: () => JSON.parse(JSON.stringify(source.setData.mock.calls.at(-1)[0])),
   };
 }
@@ -216,4 +221,42 @@ test('leaving Directions clears its pin and route and returning reframes the sam
   expect(harness.map.easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [report.lng, report.lat] }));
   harness.update(directions);
   expect(harness.map.fitBounds).toHaveBeenCalledTimes(2);
+});
+
+
+test('compass wraps across north and updates the device marker without moving the camera or route', () => {
+  const harness = mapHarness();
+  harness.update(state);
+  harness.load();
+  const cameraCalls = harness.map.fitBounds.mock.calls.length + harness.map.easeTo.mock.calls.length;
+  const originalRoute = harness.data();
+  const device = { lat: 52.522, lng: 13.421 };
+
+  harness.updatePose({ point: device, heading: 359 });
+  const marker = harness.markers.at(-1);
+  expect(marker).not.toBe(harness.markers[0]);
+  expect(marker.setLngLat).toHaveBeenCalledWith([device.lng, device.lat]);
+  expect(marker.element.classes.has('has-heading')).toBe(true);
+  harness.updatePose({ point: device, heading: 1 });
+  expect(marker.element.style.setProperty).toHaveBeenLastCalledWith('--heading', '361deg');
+  expect(marker.setLngLat).toHaveBeenCalledTimes(1);
+
+  harness.updatePose({ point: device, heading: null });
+  expect(marker.element.classes.has('has-heading')).toBe(false);
+  harness.updatePose(null);
+  expect(marker.remove).toHaveBeenCalledTimes(1);
+  expect(harness.data()).toEqual(originalRoute);
+  expect(harness.map.fitBounds.mock.calls.length + harness.map.easeTo.mock.calls.length).toBe(cameraCalls);
+});
+
+test('the warm palette updates existing basemap layers and leaves the active route distinct', () => {
+  const harness = mapHarness();
+  harness.update(state);
+  harness.styleLoad();
+  expect(harness.map.setPaintProperty).toHaveBeenCalledWith('water', 'fill-color', '#A7CFD2');
+  expect(harness.map.setPaintProperty).toHaveBeenCalledWith('road_trunk_primary', 'line-color', '#F5DDB6');
+  expect(harness.map.setPaintProperty).toHaveBeenCalledWith('building', 'fill-color', '#DDD5C9');
+  expect(harness.layers).toHaveLength(0);
+  harness.load();
+  expect(harness.layers.find(layer => layer.id.endsWith('-line')).paint['line-color']).toBe('#1F5FE0');
 });

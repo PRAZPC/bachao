@@ -1,3 +1,5 @@
+import { mapTheme } from './mapTheme';
+import { mapUserMarkerCss, mapUserMarkerRuntime } from './mapUserMarker';
 import { cleanRoute, cleanView } from './mapHtml';
 import { guardianMapMotion } from './guardianMapMotion';
 import { SOS_STATUS_POLL_INTERVAL_MS } from './sosStatusPoller';
@@ -59,7 +61,9 @@ body{background:#ECE9E2;overscroll-behavior:none}
 body.reduced-motion #map{transition:none}
 body.reduced-motion .location::before{animation:none;transform:scale(.8)}
 body.activity #map-scene{filter:blur(6px);transform:scale(1.08);pointer-events:none}
-body.activity .location{visibility:hidden}
+body.activity .location,body.activity .map-user{visibility:hidden}
+body.has-user-pose:not(.tracking) .location{visibility:hidden}
+${mapUserMarkerCss}
 body.activity .location::before{animation:none}
 .fallback svg{width:100%;height:100%}
 body.directions .fallback svg{display:none}
@@ -78,10 +82,10 @@ body.directions .fallback::after{content:'Map unavailable';position:absolute;ins
 <div id="map-scene">
 <div class="fallback" aria-hidden="true">
 <svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice">
-<rect width="390" height="844" fill="#ECE9E2"/>
-<path d="M-10 640C80 600 140 680 240 650S380 560 410 600V860H-10Z" fill="#C7DDEA"/>
-<rect x="236" y="90" width="150" height="130" rx="30" fill="#D3E6C9"/>
-<rect x="-20" y="380" width="110" height="90" rx="26" fill="#D3E6C9"/>
+<rect width="390" height="844" fill="#F6F2EB"/>
+<path d="M-10 640C80 600 140 680 240 650S380 560 410 600V860H-10Z" fill="#A7CFD2"/>
+<rect x="236" y="90" width="150" height="130" rx="30" fill="#D8E5D7"/>
+<rect x="-20" y="380" width="110" height="90" rx="26" fill="#D8E5D7"/>
 <g fill="#E2DACB"><rect x="96" y="136" width="90" height="100" rx="8"/><rect x="210" y="262" width="80" height="196" rx="8"/><rect x="10" y="262" width="62" height="96" rx="8"/><rect x="96" y="486" width="90" height="100" rx="8"/><rect x="316" y="262" width="70" height="196" rx="8"/></g>
 <g stroke="#fff" fill="none" stroke-linecap="round"><path d="M-10 250H400M-10 470H400M-10 120H400M80-10V860M300-10V860M195-10V860" stroke-width="12"/><path d="M-10 350L400 300M130-10L260 860" stroke-width="7"/></g>
 <path d="M-10 120H400" stroke="#FBE3A6" stroke-width="5" fill="none"/>
@@ -92,12 +96,16 @@ body.directions .fallback::after{content:'Map unavailable';position:absolute;ins
 ${guardianMapMotion}
 const element = document.getElementById('map');
 let updateCamera;
+${mapUserMarkerRuntime}
+let latestPose = null;
+window.updateUserPose = pose => { latestPose = pose; };
 let latestState;
 window.updateHomeMap = state => {
   latestState = state;
   document.body.classList.toggle('reduced-motion', state.reducedMotion);
   document.body.classList.toggle('activity', state.activity);
   document.body.classList.toggle('directions', !!state.directions);
+  document.body.classList.toggle('tracking', !!state.tracking);
   updateCamera?.(state);
 };
 if (window.ReactNativeWebView) {
@@ -122,6 +130,21 @@ function initializeHomeMap() {
     const markerElement = document.createElement('div');
     markerElement.className = 'location';
     const marker = new maplibregl.Marker({ element: markerElement });
+    let userMarker;
+    installMapUserMarker((point, node) => {
+      if (!userMarker) {
+        userMarker = new maplibregl.Marker({ element: node });
+        userMarker.setLngLat([point.lng, point.lat]);
+        userMarker.addTo(map);
+      } else {
+        userMarker.setLngLat([point.lng, point.lat]);
+      }
+    }, () => {
+      userMarker?.remove();
+      userMarker = undefined;
+    }, showFallback => document.body.classList.toggle('has-user-pose', !showFallback));
+    if (latestPose) window.updateUserPose(latestPose);
+
     const guardianElement = document.createElement('div');
     guardianElement.className = 'guardian-pin';
     const guardianImage = document.createElement('img');
@@ -147,6 +170,12 @@ function initializeHomeMap() {
     let lastRecenter = -1;
     let previousPoint = null;
     map.on('movestart', event => { if (event.originalEvent) manual = true; });
+    map.on('style.load', () => {
+      const theme = ${JSON.stringify(mapTheme)};
+      for (const [id, [property, color]] of Object.entries(theme)) {
+        if (map.getLayer?.(id)) map.setPaintProperty(id, property, color);
+      }
+    });
     map.once('load', () => {
       const stylesheet = document.getElementById('map-style');
       const reveal = () => requestAnimationFrame(() => element.classList.add('ready'));
