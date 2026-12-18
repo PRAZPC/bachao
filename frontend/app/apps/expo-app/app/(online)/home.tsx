@@ -223,7 +223,7 @@ export default function HomeScreen() {
       <StatusBar style="dark" />
       <View style={styles.main} pointerEvents={alertsVisible ? 'none' : 'auto'} accessibilityElementsHidden={alertsVisible}
         importantForAccessibility={alertsVisible ? 'no-hide-descendants' : 'auto'}>
-        <HomeMap state={destination ? directionsMap ?? mapState : mapState} />
+        <HomeMap state={destination ? directionsMap ?? mapState : mapState} keepLocationActive={activeTab === 'services'} />
         <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
           <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={setManualOffline}
             reduced={reduced} canAlert={!review && !tracking} onAlerts={() => setAlertsOpen(true)}
