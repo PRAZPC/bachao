@@ -39,11 +39,10 @@ import {
 import { useOwnPhoto } from '../../components/profile/useOwnPhoto';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { ProtectedDocuments } from '../../components/profile/ProtectedDocuments';
+import { organizationProfileKey, volunteerProfileKey } from '../../components/profile/useRoleApplicationStatus';
 
 const USER_PROFILE_KEY = ['profile', 'user'] as const;
 const GUARDIAN_PROFILE_KEY = ['profile', 'guardian'] as const;
-const ORGANIZATION_PROFILE_KEY = ['profile', 'organization'] as const;
-const VOLUNTEER_PROFILE_KEY = ['profile', 'volunteer'] as const;
 
 type AccountSection = 'account' | 'details' | 'documents' | 'roles';
 type AccountPage = Exclude<AccountSection, 'account'>;
@@ -87,7 +86,7 @@ export default function AccountProfile() {
   );
 
   useFocusEffect(useCallback(() => {
-    for (const key of [GUARDIAN_PROFILE_KEY, VOLUNTEER_PROFILE_KEY, ORGANIZATION_PROFILE_KEY]) {
+    for (const key of [GUARDIAN_PROFILE_KEY, volunteerProfileKey, organizationProfileKey]) {
       void queryClient.invalidateQueries({ queryKey: [...key, session], exact: true });
     }
   }, [queryClient, session]));
@@ -137,13 +136,13 @@ export default function AccountProfile() {
   const logoutInFlight = React.useRef(false);
 
   const organizationQuery = useQuery({
-    queryKey: [...ORGANIZATION_PROFILE_KEY, session],
+    queryKey: [...organizationProfileKey, session],
     queryFn: () => OrganizationsService.getMine(),
     enabled: canLoadRoles,
     retry: false,
   });
   const volunteerQuery = useQuery({
-    queryKey: [...VOLUNTEER_PROFILE_KEY, session],
+    queryKey: [...volunteerProfileKey, session],
     queryFn: () => VolunteersService.getMine(),
     enabled: canLoadRoles,
     retry: false,

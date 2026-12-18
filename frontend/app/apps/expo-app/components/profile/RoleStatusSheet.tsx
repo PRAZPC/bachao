@@ -1,5 +1,5 @@
 import { useCallback, type ReactNode } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useFocusEffect } from 'expo-router';
@@ -46,6 +46,30 @@ export function RoleStatusSheet({ title, onBack, children, gripName = 'applicati
 
 export function RoleStatusCard({ children }: { children: ReactNode }) {
   return <View style={styles.card}>{children}</View>;
+}
+
+export function RoleApplicationStatusNotice({ state, hasData, fetching, onRetry }: {
+  state: 'offline' | 'error' | 'loading' | null;
+  hasData: boolean;
+  fetching: boolean;
+  onRetry: () => void;
+}) {
+  if (!state) return null;
+  if (state === 'loading') {
+    return <ActivityIndicator accessibilityLabel="Loading application status" size="large"
+      color={authColors.red} style={roleStatusText.loader} />;
+  }
+
+  const offline = state === 'offline';
+  const message = offline
+    ? hasData ? 'You’re offline. Showing the last status.' : 'Reconnect to check your application.'
+    : hasData ? 'Could not refresh your application. Showing the last status.' : 'Could not load your application.';
+  return (
+    <RoleStatusCard>
+      <Text accessibilityLiveRegion="polite" style={roleStatusText.body}>{message}</Text>
+      {!offline && <RoleStatusAction label={fetching ? 'Checking…' : 'Try again'} disabled={fetching} onPress={onRetry} />}
+    </RoleStatusCard>
+  );
 }
 
 export function RoleStatusAction({ label, onPress, disabled, variant }: {

@@ -1,54 +1,23 @@
 // Organization application status: the stage, and what staff have recorded so far.
-import React, { useCallback, useRef, useState } from 'react';
-import { View, Text, ActivityIndicator } from 'react-native';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
-import { authColors } from '../config/authTheme';
+import { useCallback } from 'react';
+import { View, Text } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { RoleApplicationStatusNotice, RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
 import { OrganizationsService } from '../services/api/organization.service';
-import type { MyOrganization } from '../services/api/organization.service';
 import { formatDateTime, stageMessage, stageSteps } from '../services/organizationStatus';
-
-type Gate = 'loading' | 'none' | 'ready' | 'error';
+import { organizationProfileKey, useRoleApplicationStatus } from '../../components/profile/useRoleApplicationStatus';
 
 export default function OrganizationStatusScreen() {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
-  const [gate, setGate] = useState<Gate>('loading');
-  const [org, setOrg] = useState<MyOrganization | null>(null);
-  const loadSeq = useRef(0);
-
-  const load = useCallback(async () => {
-    const seq = ++loadSeq.current;
-    try {
-      const out = await OrganizationsService.getMine();
-      if (seq !== loadSeq.current) return;
-      setOrg(out.organization);
-      setGate(out.organization ? 'ready' : 'none');
-    } catch {
-      if (seq !== loadSeq.current) return;
-      // A failed background refresh keeps what is already on screen.
-      setGate((g) => (g === 'loading' ? 'error' : g));
-    }
-  }, []);
-
-  // Load when the screen opens, then about every 10 s while it stays open.
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-      const timer = setInterval(() => void load(), 10000);
-      return () => clearInterval(timer);
-    }, [load]),
-  );
+  const status = useRoleApplicationStatus(organizationProfileKey, OrganizationsService.getMine);
+  const org = status.data?.organization;
+  const steps = org ? stageSteps(org.stage) : [];
 
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace('/(online)/account-details');
   }, [router]);
-
-  const retry = () => {
-    setGate('loading');
-    void load();
-  };
 
   const detail = (title: string, text?: string) => text ? (
     <RoleStatusCard>
@@ -62,19 +31,12 @@ export default function OrganizationStatusScreen() {
   const approved = org?.stage === 'approved';
 
   return (
-    <RoleStatusSheet title="Organization application" dim={from !== "account"} onBack={goBack}>
-      {gate === 'loading' && <ActivityIndicator size="large" color={authColors.red} style={styles.loader} />}
-      {gate === 'none' && (
+    <RoleStatusSheet title="Organization application" dim={from !== 'account'} onBack={goBack}>
+      <RoleApplicationStatusNotice {...status.notice} />
+      {status.data && !org && (
         <Text style={[styles.body, styles.loader]}>This account does not belong to an organization.</Text>
       )}
-      {gate === 'error' && (
-        <RoleStatusCard>
-          <Text accessibilityRole="alert" style={styles.body}>Could not load your organization.</Text>
-          <RoleStatusAction label="Try again" onPress={retry} />
-        </RoleStatusCard>
-      )}
-
-      {gate === 'ready' && org && (
+      {org && (
         <>
           <RoleStatusCard>
             <View style={styles.stack}>
@@ -99,16 +61,18 @@ export default function OrganizationStatusScreen() {
 
           {detail('Reason for rejection', org.rejection_reason)}
           {detail('Meeting', [formatDateTime(org.meeting_at), org.meeting_details].filter(Boolean).join('\n'))}
-          <RoleStatusCard>
-            <View style={styles.stack}>
-              <Text accessibilityRole="header" style={styles.title}>Application progress</Text>
-              {stageSteps(org.stage).map((step) => (
-                <Text key={step.key} style={styles.body}>
-                  {step.label} · {step.reached ? 'Reached' : 'Pending'}
-                </Text>
-              ))}
-            </View>
-          </RoleStatusCard>
+          {steps.length > 0 && (
+            <RoleStatusCard>
+              <View style={styles.stack}>
+                <Text accessibilityRole="header" style={styles.title}>Application progress</Text>
+                {steps.map((step) => (
+                  <Text key={step.key} style={styles.body}>
+                    {step.label} · {step.reached ? 'Reached' : 'Pending'}
+                  </Text>
+                ))}
+              </View>
+            </RoleStatusCard>
+          )}
           {detail('Needs', org.needs)}
           {detail('Agreed terms', org.agreed_terms)}
         </>
