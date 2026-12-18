@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { BackHandler, Modal, Platform, Pressable } from 'react-native';
+import { BackHandler, Modal, Platform, Pressable, StyleSheet } from 'react-native';
+import { HomeDrawerTabs } from '../home/HomeDrawerTabs';
 import { CitizenAlerts } from '../alerts/CitizenAlerts';
 import ApiClient from '../../app/services/api/client';
 import { SOSService } from '../../app/services/api/sos.service';
@@ -173,4 +174,24 @@ test('hiding the feed preserves the open alert detail and hides its controls fro
   expect(tree.root.findAllByProps({ accessibilityElementsHidden: true }).length).toBeGreaterThan(0);
   await act(async () => { tree.update(<CitizenAlerts {...props} />); });
   expect(rendered()).toContain('Closed reports are read-only.');
+});
+
+
+test('the drawer tabs expose selection and independent full-size open and close targets', async () => {
+  const onSelect = jest.fn();
+  const onClose = jest.fn();
+  await act(async () => {
+    tree = create(<HomeDrawerTabs selected="alerts" onSelect={onSelect} onClose={onClose} />);
+  });
+  const [emergency, alerts, close] = tree.root.findAllByType(Pressable);
+  expect([emergency, alerts].map(tab => tab.props.accessibilityState.selected)).toEqual([false, true]);
+  expect([emergency, alerts].every(tab => tab.props.accessibilityRole === 'tab')).toBe(true);
+  for (const action of [emergency, alerts, close]) {
+    expect(StyleSheet.flatten(action.props.style).minHeight).toBeGreaterThanOrEqual(48);
+  }
+  expect(close.props.accessibilityLabel).toBe('Close Alerts');
+  act(() => emergency.props.onPress());
+  expect(onSelect).toHaveBeenCalledWith('emergency');
+  act(() => close.props.onPress());
+  expect(onClose).toHaveBeenCalledTimes(1);
 });

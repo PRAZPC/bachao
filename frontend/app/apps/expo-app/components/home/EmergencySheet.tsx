@@ -16,6 +16,7 @@ import { AuthReveal } from '../auth/AuthReveal';
 import { useSheetDrag } from '../useSheetDrag';
 import { EmergencyTile, emergencyTileHeight } from './EmergencyTile';
 import { HomeGlass } from './HomeGlass';
+import { homeDrawerTabHeight } from './HomeDrawerTabs';
 import { HomeIcon } from './HomeIcon';
 import { type useHomeTileEntrance } from './useHomeTileEntrance';
 
@@ -41,23 +42,23 @@ export function emergencySheetHeight(state: EmergencySheetState) {
   }
 }
 
-export function EmergencySheet({ bottom, height, state, collapsed, reduced, tileEntrance, categoryQuery, onCategoryQuery, onCollapse, onState, onReport, children }: {
+export function EmergencySheet({ bottom, height, state, collapsed, reduced, tileEntrance, categoryQuery, onCategoryQuery, onCollapse, onState, onReport, tabs, children }: {
   bottom: number; height: number; state: EmergencySheetState; collapsed: boolean; reduced: boolean;
   tileEntrance: ReturnType<typeof useHomeTileEntrance>;
   categoryQuery: string; onCategoryQuery: (query: string) => void;
   onCollapse: (value: boolean) => void; onState: (state: EmergencySheetState) => void;
   onReport: (category: HomeCategory, problem?: HomeProblem) => void;
-  children?: ReactNode;
+  tabs?: ReactNode; children?: ReactNode;
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const selected = state.kind === 'category' ? state.category : undefined;
   const query = selected ? categoryQuery : searchQuery;
   const field = useRef<TextInput>(null);
-  const travel = Math.max(0, height - 40);
+  const travel = Math.max(0, height - (tabs ? homeDrawerTabHeight + 1 : 40));
   const previousHeight = useRef(height);
   const resizeOffset = useSharedValue(0);
   const scrollTop = useSharedValue(0);
-  const headerDepth = handleHeight + (state.kind === 'category' ? categoryHeaderHeight : headingHeight);
+  const headerDepth = (tabs ? homeDrawerTabHeight : handleHeight) + (state.kind === 'category' ? categoryHeaderHeight : headingHeight);
   const listGesture = useMemo(() => Gesture.Native(), []);
   const { drag, offset } = useSheetDrag({
     travel, headerDepth, collapsed, reduced, enabled: state.kind !== 'search', scrollTop, listGesture, onCollapse,
@@ -111,18 +112,18 @@ export function EmergencySheet({ bottom, height, state, collapsed, reduced, tile
       <Animated.View pointerEvents="box-none" style={[styles.anchor, { height }]}>
         <GestureDetector gesture={drag} touchAction="pan-y">
           <Animated.View style={[styles.face, slideStyle]}>
-            <HomeGlass sheet style={styles.sheet}>
-              <Pressable accessibilityRole="button"
+            <HomeGlass sheet style={[styles.sheet, !!tabs && styles.tabbedSheet]}>
+              {tabs ?? <Pressable accessibilityRole="button"
                 accessibilityLabel={collapsed ? 'Expand emergency sheet' : 'Collapse emergency sheet'}
                 disabled={state.kind === 'search'} onPress={() => onCollapse(!collapsed)} style={styles.handleArea}>
                 <View style={styles.handle} />
-              </Pressable>
+              </Pressable>}
               <Animated.View style={[styles.body, bodyStyle]}
                 accessibilityElementsHidden={collapsed}
                 importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}
                 pointerEvents={collapsed ? 'none' : 'auto'}>
                 {state.kind === 'idle' ? (
-                  <View style={styles.headingRow}>
+                  <View style={[styles.headingRow, !!tabs && styles.tabbedHeading]}>
                     <Text accessibilityRole="header" style={styles.heading}>What&apos;s your emergency?</Text>
                     <Pressable accessibilityRole="button" accessibilityLabel="Search problems"
                       onPress={() => go({ kind: 'search' })} style={styles.searchButton}>
@@ -228,6 +229,8 @@ const styles = StyleSheet.create({
   anchor: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   face: { flex: 1 },
   sheet: { flex: 1, borderRadius: 32, paddingHorizontal: 14, paddingBottom: sheetPaddingBottom },
+  tabbedSheet: { paddingBottom: 6 },
+  tabbedHeading: { marginBottom: 0 },
   handleArea: { height: handleHeight, paddingTop: 12, alignItems: 'center' },
   handle: { width: 36, height: 4, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.15)' },
   body: { flex: 1, minHeight: 0 },

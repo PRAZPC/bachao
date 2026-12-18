@@ -12,6 +12,7 @@ import ReporterTracking, { type ReporterTrack } from '../../components/ReporterT
 import { CitizenAlerts } from '../../components/alerts/CitizenAlerts';
 import { EmergencySheet, emergencySheetHeight, type EmergencySheetState } from '../../components/home/EmergencySheet';
 import { HomeNavigation, HomeToolbar, type HomeTab } from '../../components/home/HomeControls';
+import { HomeDrawerTabs, homeDrawerTabHeight, type HomeDrawerTab } from '../../components/home/HomeDrawerTabs';
 import { HomeTabPane } from '../../components/home/HomeTabPane';
 import { ProfileTab } from '../../components/profile/ProfileTab';
 import { HomeMap } from '../../components/home/HomeMap';
@@ -81,13 +82,20 @@ export default function HomeScreen() {
   const [tracking, setTracking] = useState<ReporterTrack | null>(null);
   const [trackingMap, setTrackingMap] = useState<TrackingMapState | null>(null);
   const [trackingHeight, setTrackingHeight] = useState(340);
-  const [alertsOpen, setAlertsOpen] = useState(false);
-  const alertsVisible = alertsOpen && activeTab === 'home' && !tracking && !review && !hasReportLink && focused;
-  const closeAlerts = useCallback(() => setAlertsOpen(false), []);
+  const [drawerTab, setDrawerTab] = useState<HomeDrawerTab | null>(null);
+  const drawerTabsOpen = drawerTab !== null && activeTab === 'home' && !tracking && !review && !hasReportLink;
+  const alertsVisible = drawerTabsOpen && drawerTab === 'alerts' && focused;
+  const closeAlerts = useCallback(() => setDrawerTab(null), []);
+
+  function selectDrawerTab(tab: HomeDrawerTab) {
+    if (tab === 'alerts') Keyboard.dismiss();
+    if (tab === 'emergency' && drawerTab === tab && collapsed) setCollapsed(false);
+    setDrawerTab(tab);
+  }
 
   function toggleAlerts() {
-    Keyboard.dismiss();
-    setAlertsOpen(value => !value);
+    if (alertsVisible) closeAlerts();
+    else selectDrawerTab('alerts');
   }
 
   const showTab = useCallback((next: HomeTab) => {
@@ -166,13 +174,16 @@ export default function HomeScreen() {
       if (tracking || review) return false;
       if (hasReportLink) { closeReportLink(); return true; }
       if (showsMapOverlay) { showTab('home'); return true; }
-      if (state.kind === 'idle') return false;
+      if (state.kind === 'idle') {
+        if (drawerTabsOpen) closeAlerts();
+        return drawerTabsOpen;
+      }
       Keyboard.dismiss();
       setState(idle);
       return true;
     });
     return () => subscription.remove();
-  }, [alertsVisible, closeDirections, closeReportLink, destination, hasReportLink, review, showTab, showsMapOverlay, state.kind, tracking]));
+  }, [alertsVisible, closeAlerts, closeDirections, closeReportLink, destination, drawerTabsOpen, hasReportLink, review, showTab, showsMapOverlay, state.kind, tracking]));
 
   const offline = manualOffline || !canReachInternet;
   const top = Math.max(58, insets.top + 12);
@@ -183,15 +194,16 @@ export default function HomeScreen() {
   const sheetHeight = Math.min(emergencySheetHeight(state), Math.max(0, availableHeight));
   const latitude = where?.latitude;
   const longitude = where?.longitude;
+  const collapsedHeight = drawerTabsOpen ? homeDrawerTabHeight + 1 : 40;
   const mapState = useMemo(() => ({
     point: tracking ? trackingMap?.point ?? null :
       latitude === undefined || longitude === undefined ? null : { lat: latitude, lng: longitude },
     tracking: tracking ? trackingMap ?? { reference: tracking.reference, point: null, guardian: null, route: [] } : null,
-    bottom: tracking ? trackingHeight : sheetBottom + (review ? reviewHeight : collapsed ? 40 : sheetHeight),
+    bottom: tracking ? trackingHeight : sheetBottom + (review ? reviewHeight : collapsed ? collapsedHeight : sheetHeight),
     recenter,
     activity: showsMapOverlay,
     reducedMotion: reduced,
-  }), [collapsed, latitude, longitude, recenter, reduced, review, reviewHeight, sheetBottom, sheetHeight, showsMapOverlay, tracking, trackingHeight, trackingMap]);
+  }), [collapsed, collapsedHeight, latitude, longitude, recenter, reduced, review, reviewHeight, sheetBottom, sheetHeight, showsMapOverlay, tracking, trackingHeight, trackingMap]);
   const place = where ? where.address || coordinatesText(where.latitude, where.longitude) : locating ? 'Finding your location' : 'Location unavailable';
   const accuracy = fix ? locationAccuracyContext(fix, fix.kind === 'last_known') : 'Kathmandu map';
 
@@ -240,6 +252,9 @@ export default function HomeScreen() {
               <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
                 reduced={reduced} tileEntrance={tileEntrance} categoryQuery={categoryQuery}
                 onCategoryQuery={setCategoryQuery} onCollapse={setCollapsed}
+                tabs={drawerTabsOpen ? (
+                  <HomeDrawerTabs selected="emergency" onSelect={selectDrawerTab} onClose={closeAlerts} />
+                ) : undefined}
                 onState={next => {
                   if (next.kind === 'category') setCategoryQuery('');
                   setState(next);
@@ -272,7 +287,10 @@ export default function HomeScreen() {
         {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
           onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
           !editingHome && !destination && !hasReportLink && <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
-        <CitizenAlerts open={alertsOpen} visible={alertsVisible} online={!offline}
+        <CitizenAlerts open={drawerTabsOpen} visible={alertsVisible} online={!offline}
+          tabs={drawerTabsOpen ? (
+            <HomeDrawerTabs selected="alerts" onSelect={selectDrawerTab} onClose={closeAlerts} />
+          ) : undefined}
           bottom={sheetBottom} reduced={reduced} onClose={closeAlerts} onTrack={resumeTracking}
           onGuardian={guardian ? () => router.push('/(online)/guardian-incidents') : undefined}
           onOrganization={organization ? () => router.push('/(online)/organization-alerts') : undefined} />
