@@ -15,11 +15,11 @@ export function HomeDrawerTabs({ selected, onSelect, onClose }: {
       <View style={styles.baseline} pointerEvents="none" />
       <View style={[styles.tabSlot, selected === 'emergency' && styles.selectedSlot]}>
         <View pointerEvents="none" style={[styles.face, selected === 'emergency' && styles.selectedFace]} />
-        <DrawerTab label="Emergency" icon="alert-circle" selected={selected === 'emergency'} onPress={() => onSelect('emergency')} />
+        <DrawerTab label="Emergency" selected={selected === 'emergency'} onPress={() => onSelect('emergency')} />
       </View>
       <View style={[styles.tabSlot, selected === 'alerts' && styles.selectedSlot]}>
         <View pointerEvents="none" style={[styles.face, selected === 'alerts' && styles.selectedFace]} />
-        <DrawerTab label="Alerts" icon="bell" selected={selected === 'alerts'} onPress={() => onSelect('alerts')} />
+        <DrawerTab label="Alerts" selected={selected === 'alerts'} onPress={() => onSelect('alerts')} />
         <Pressable accessibilityRole="button" accessibilityLabel="Close Alerts"
           onPress={onClose} style={styles.close}>
           <Feather name="x" size={18} color={authColors.ink} />
@@ -29,14 +29,13 @@ export function HomeDrawerTabs({ selected, onSelect, onClose }: {
   );
 }
 
-function DrawerTab({ label, icon, selected, onPress }: {
-  label: string; icon: 'alert-circle' | 'bell'; selected: boolean; onPress: () => void;
+function DrawerTab({ label, selected, onPress }: {
+  label: string; selected: boolean; onPress: () => void;
 }) {
   const color = selected ? authColors.ink : authColors.muted;
   return (
     <Pressable accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected }}
       onPress={onPress} style={styles.tab}>
-      <Feather name={icon} size={16} color={color} />
       <Text numberOfLines={1} style={[styles.label, { color }]}>{label}</Text>
     </Pressable>
   );
@@ -53,7 +52,7 @@ const styles = StyleSheet.create({
   },
   selectedFace: { top: 2, bottom: 0, borderBottomWidth: 0, backgroundColor: '#FBFAF7' },
   tab: {
-    flex: 1, minWidth: 48, minHeight: homeDrawerTabHeight, flexDirection: 'row', gap: 6, alignItems: 'center',
+    flex: 1, minWidth: 48, minHeight: homeDrawerTabHeight, alignItems: 'center',
     justifyContent: 'center', paddingHorizontal: 4,
   },
   label: { fontFamily: authFonts.semibold, fontSize: 14, flexShrink: 1 },
