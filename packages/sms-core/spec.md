@@ -8,15 +8,17 @@ The Bachau emergency SMS protocol enables emergency reporting through SMS messag
 
 ### Standard Format
 ```
-SOS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]
+{PREFIX}-{TYPE}-{GEOHASH}-{ID}[-{KIND}]
 ```
+
+The mobile app uses `SMS` as the prefix. Both Python decoders also accept `SOS`.
 
 The last field `{KIND}` is optional (see component 5). It always comes after the ID, so a message with a kind code always has an ID.
 
 ### Components
 
-#### 1. SOS Prefix
-- **Required**: Always starts with "SOS"
+#### 1. Prefix
+- **Required**: `SMS` or `SOS`
 - **Purpose**: Identifies the message as an emergency report
 - **Case**: Uppercase (system normalizes to uppercase)
 
@@ -35,8 +37,7 @@ Single character codes for different emergency types:
 #### 3. Geohash
 - **Format**: Alphanumeric string (3-12 characters)
 - **Purpose**: Encodes geographic location (latitude/longitude)
-- **Implementation**: Currently using placeholder encoding (TODO: proper geohash)
-- **Fallback**: Kathmandu coordinates (27.6710, 85.3240) for now
+- **Implementation**: The app encodes the position as a standard geohash. The decoder rejects an invalid geohash.
 
 #### 4. Incident ID (Optional)
 - **Format**: Alphanumeric string (2-8 characters)
@@ -56,15 +57,15 @@ Single character codes for different emergency types:
 ### Valid Examples
 ```
 SOS-M-v7mz3-X9          # Medical emergency at location v7mz3, ID X9
-SOS-F-abc123-DEF456     # Fire emergency with detailed geohash and ID
-SOS-P-xyz789            # Police emergency (auto-generated ID)
+SOS-F-tuutw8-DEF456     # Fire emergency with detailed geohash and ID
+SOS-P-tuutw87            # Police emergency (auto-generated ID)
 SOS-M-v7mz3-X9-03       # Medical emergency, kind code 03 (cardiac arrest)
-SOS-N-quick-FLOOD       # Natural disaster with descriptive ID
+SMS-N-tuutw-FLOOD       # Natural disaster with descriptive ID
 ```
 
 ### Invalid Examples
 ```
-HELP-M-v7mz3-X9         # Wrong prefix (should be SOS)
+HELP-M-v7mz3-X9         # Wrong prefix
 SOS-X-v7mz3-X9          # Invalid emergency type
 SOS-M--X9               # Missing geohash
 SOS                     # Incomplete format
@@ -74,7 +75,7 @@ SOS                     # Incomplete format
 - **Maximum SMS Length**: 160 characters
 - **Typical Message Length**: 15-26 characters (26 with a 10-character geohash, a 6-character ID and a kind code)
 - **Component Limits**:
-  - SOS: Fixed 3 characters
+  - Prefix: Fixed 3 characters
   - Type: Fixed 1 character
   - Geohash: 3-12 characters (recommended 6-8)
   - ID: 2-8 characters
@@ -88,7 +89,7 @@ SOS                     # Incomplete format
 - **Main Function**: `decode_sms(body, source="SMS")`
 - **Returns**: `DecodedIncident` object (with `kind_code`: the raw two-character code, or `None`)
 - **Error Handling**: Raises `SMSDecodeError` for invalid formats
-- **Note**: The running backend does not import this module. It uses its own decoder, `backend/sms_decoder_local.py`, which also accepts the `SMS` prefix and turns the kind code into a kind name (`sub_type`)
+- **Note**: The running backend does not import this module. It uses its own decoder, `backend/sms_decoder_local.py`, which turns the kind code into a kind name (`sub_type`)
 
 ### Frontend (TypeScript)
 - **Module**: `packages/sms-core/encode.ts`
@@ -98,7 +99,7 @@ SOS                     # Incomplete format
 
 ### Validation
 Both implementations include validation for:
-- Correct SOS prefix
+- A supported prefix
 - Valid emergency type codes
 - Proper geohash format
 - Message length limits

@@ -73,7 +73,7 @@ def decode_geohash(geohash: str) -> tuple[float, float]:
 
 def decode_sms(body: str, source: str = "SMS") -> DecodedIncident:
     """
-    Decode emergency SMS message in format: SOS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]
+    Decode an emergency packet with an SMS or SOS prefix.
     
     Args:
         body: SMS message body
@@ -92,9 +92,8 @@ def decode_sms(body: str, source: str = "SMS") -> DecodedIncident:
         # Split the message by dashes
         parts = body.split("-")
         
-        # Validate basic format: should have at least 3 parts starting with SOS
-        if len(parts) < 3 or parts[0] != "SOS":
-            raise SMSDecodeError(f"Invalid SOS format. Expected: SOS-TYPE-GEOHASH-ID, got: {body}")
+        if len(parts) < 3 or parts[0] not in ("SMS", "SOS"):
+            raise SMSDecodeError(f"Invalid emergency packet. Expected SMS or SOS followed by a type and geohash, got: {body}")
         
         # Extract components
         emergency_code = parts[1]
