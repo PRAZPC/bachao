@@ -20,8 +20,7 @@
     "@types/react": "catalog:",
     "expo-auth-session": "catalog:",
     "react": "catalog:",
-    "react-hook-form": "catalog:",
-    "zod": "catalog:"
+    "react-hook-form": "catalog:"
   },
   "eslintConfig": {
     "root": true,
@@ -29,5 +28,8 @@
       "@kit/eslint-config"
     ]
   },
-  "prettier": "@kit/prettier-config"
+  "prettier": "@kit/prettier-config",
+  "dependencies": {
+    "zod": "catalog:"
+  }
 }
