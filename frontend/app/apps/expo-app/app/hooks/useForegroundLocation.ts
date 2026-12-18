@@ -29,7 +29,7 @@ export function useForegroundLocation(enabled: boolean) {
       if (granted) {
         if (!recentDevicePosition(navigationPositionAge)) await seedLastKnownDevicePosition();
         if (!current()) return;
-        if (force || !recentDevicePosition(recentPositionAge)) await refreshDevicePosition();
+        if (force || !recentDevicePosition(recentPositionAge)) await refreshDevicePosition(force);
       }
       if (current()) setPending(false);
     }

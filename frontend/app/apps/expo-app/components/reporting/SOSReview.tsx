@@ -1,3 +1,4 @@
+import { locationAccuracyText } from '../../app/services/devicePosition';
 import { findHomeCategory, findHomeReport, homeProblems } from '../../app/data/homeEmergencies';
 
 import React, { useCallback, useState, useEffect } from 'react';
@@ -192,7 +193,7 @@ export function SOSReview({ params, home, allowOnline = false }: {
         city: '',
         area: result.kind === 'fresh' ? 'Current Location' : 'Last Known Location',
         timestamp: result.timestamp,
-        accuracy: result.accuracyM ?? 5000,
+        accuracy: result.accuracyM,
       };
       setCurrentLocation(location);
       updateLocationDisplay(location);
@@ -439,7 +440,7 @@ export function SOSReview({ params, home, allowOnline = false }: {
     const location = currentLocation
       ? [
           locationLabel ?? currentLocation.address,
-          accuracy === null ? 'Accuracy unavailable' : '±' + Math.round(accuracy) + ' m',
+          locationAccuracyText(accuracy),
         ].join(' · ')
       : 'Location included in the message';
     return (
@@ -532,7 +533,7 @@ export function SOSReview({ params, home, allowOnline = false }: {
       value: isLoading ? 'Finding location' : locationLabel || currentLocation?.address || 'Location unavailable',
       detail: currentLocation
         ? [sosLocation?.kind === 'last_known' ? 'Last known' : null,
-          accuracy === null ? 'Accuracy unavailable' : 'Within ' + Math.round(accuracy) + ' m'].filter(Boolean).join(' · ')
+          locationAccuracyText(accuracy, 'Within ')].filter(Boolean).join(' · ')
         : 'Use your current position',
     };
     const near = preview?.key === previewKey ? preview.value : null;

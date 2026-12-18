@@ -13,7 +13,22 @@ let latestPosition: DevicePosition | null = null;
 let generation = 0;
 let permissionRequest: Promise<boolean> | undefined;
 let lastKnownRequest: Promise<void> | undefined;
-let currentRequest: Promise<DevicePosition | null> | undefined;
+let currentRequest: { highAccuracy: boolean; result: Promise<DevicePosition | null> } | undefined;
+
+export function accuracyMeters(accuracy: unknown): number | null {
+  return typeof accuracy === 'number' && Number.isFinite(accuracy) && accuracy > 0 ? accuracy : null;
+}
+
+export function locationAccuracyText(accuracy: unknown, prefix = '±') {
+  const meters = accuracyMeters(accuracy);
+  return meters === null ? 'Accuracy unavailable' : prefix + Math.ceil(meters) + ' m';
+}
+
+export function locationAccuracyContext(position: DevicePosition, lastKnown: boolean) {
+  const meters = accuracyMeters(position.accuracyM);
+  const status = lastKnown ? 'Last known' : meters !== null && meters > 50 ? 'Approximate' : 'Current position';
+  return status + ' · ' + locationAccuracyText(meters);
+}
 
 export function getDevicePosition() {
   return latestPosition;
@@ -36,7 +51,7 @@ export function rememberDevicePosition({ coords, timestamp }: {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 ||
     Math.abs(longitude) > 180 || (latitude === 0 && longitude === 0) ||
     !Number.isFinite(timestamp) || timestamp <= 0 || timestamp > Date.now() + 5000) return null;
-  const accuracyM = typeof accuracy === 'number' && Number.isFinite(accuracy) && accuracy >= 0 ? accuracy : null;
+  const accuracyM = accuracyMeters(accuracy);
   const next = { latitude, longitude, accuracyM, timestamp };
   if (latestPosition && (timestamp < latestPosition.timestamp ||
     (timestamp === latestPosition.timestamp && (accuracyM ?? Infinity) >= (latestPosition.accuracyM ?? Infinity)))) {
@@ -86,18 +101,26 @@ export function seedLastKnownDevicePosition() {
   return lastKnownRequest;
 }
 
-export function refreshDevicePosition() {
-  if (currentRequest) return currentRequest;
+export function refreshDevicePosition(highAccuracy = false): Promise<DevicePosition | null> {
   const requestGeneration = generation;
+  if (currentRequest) {
+    if (!highAccuracy || currentRequest.highAccuracy) return currentRequest.result;
+    return currentRequest.result.then(() =>
+      requestGeneration === generation ? refreshDevicePosition(true) : null);
+  }
   let timer: ReturnType<typeof setTimeout>;
   const timeout = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 8000); });
   const reading = Promise.resolve()
-    .then(() => Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }))
+    .then(() => Location.getCurrentPositionAsync({
+      accuracy: highAccuracy ? Location.Accuracy.High : Location.Accuracy.Balanced,
+      mayShowUserSettingsDialog: false,
+    }))
     .then(position => requestGeneration === generation ? rememberDevicePosition(position) : null)
     .catch(() => null);
-  currentRequest = Promise.race([reading, timeout]).finally(() => {
+  const result = Promise.race([reading, timeout]).finally(() => {
     clearTimeout(timer);
     if (requestGeneration === generation) currentRequest = undefined;
   });
-  return currentRequest;
+  currentRequest = { highAccuracy, result };
+  return result;
 }

@@ -4,7 +4,7 @@ import * as Location from 'expo-location';
 import { Platform } from 'react-native';
 import { coordinatesText, fetchPlaceNameWeb } from './placeName';
 import {
-  checkDeviceLocationPermission, clearDevicePosition, recentDevicePosition, recentPositionAge,
+  accuracyMeters, checkDeviceLocationPermission, clearDevicePosition, recentDevicePosition, recentPositionAge,
   refreshDevicePosition, type DevicePosition,
 } from './devicePosition';
 
@@ -15,7 +15,7 @@ export interface CachedLocation {
   city: string;
   area: string;
   timestamp: number;
-  accuracy: number;
+  accuracy: number | null;
 }
 
 const LOCATION_CACHE_KEY = 'bachau_location_cache';
@@ -53,12 +53,12 @@ export class LocationService {
    */
   private static async getFreshLocation(force = false): Promise<CachedLocation | null> {
     if (!await checkDeviceLocationPermission()) return null;
-    const position = (!force && recentDevicePosition(recentPositionAge)) || await refreshDevicePosition();
+    const position = (!force && recentDevicePosition(recentPositionAge)) || await refreshDevicePosition(force);
     if (!position) return null;
     const place = await this.lookupPlace(position.latitude, position.longitude);
     return {
       ...place, latitude: position.latitude, longitude: position.longitude,
-      timestamp: position.timestamp, accuracy: position.accuracyM ?? 5000,
+      timestamp: position.timestamp, accuracy: position.accuracyM,
     };
   }
 
@@ -237,7 +237,7 @@ export class LocationService {
       city: 'Kathmandu',
       area: 'Kathmandu Valley',
       timestamp: Date.now(),
-      accuracy: 5000, // Low accuracy for default location
+      accuracy: null,
     };
   }
 
@@ -258,18 +258,16 @@ export class LocationService {
 
     // If accuracy is poor or far from default location, show coordinates
     const showCoordinates =
-      location.accuracy > 1000 || distanceFromCache > 10000;
+      (accuracyMeters(location.accuracy) ?? 0) > 1000 || distanceFromCache > 10000;
 
     let displayText = location.address;
     if (showCoordinates) {
       displayText = `${location.latitude.toFixed(4)}°, ${location.longitude.toFixed(4)}°`;
     }
 
-    let accuracy = 'GPS';
-    if (location.accuracy < 50) accuracy = 'High Accuracy';
-    else if (location.accuracy < 200) accuracy = 'Good';
-    else if (location.accuracy < 1000) accuracy = 'Approximate';
-    else accuracy = 'Low Accuracy';
+    const meters = accuracyMeters(location.accuracy);
+    const accuracy = meters === null ? 'Accuracy unavailable' : meters < 50 ? 'High Accuracy'
+      : meters < 200 ? 'Good' : meters < 1000 ? 'Approximate' : 'Low Accuracy';
 
     return { displayText, showCoordinates, accuracy };
   }
@@ -282,7 +280,7 @@ export class LocationService {
    */
   static async getLocationForSOS(force = false): Promise<SOSLocation> {
     if (!await checkDeviceLocationPermission()) return { kind: 'unavailable' };
-    const reading = (!force && recentDevicePosition(recentPositionAge)) || await refreshDevicePosition();
+    const reading = (!force && recentDevicePosition(recentPositionAge)) || await refreshDevicePosition(force);
     const gps = reading ? asSOSFix(reading) : null;
     if (gps) {
       await this.saveLastGpsFix(gps);
@@ -333,7 +331,7 @@ export class LocationService {
         kind: 'last_known',
         latitude: lat as number,
         longitude: lng as number,
-        accuracyM: typeof acc === 'number' && isFinite(acc) && acc >= 0 ? acc : null,
+        accuracyM: accuracyMeters(acc),
         timestamp: ts,
       });
     };

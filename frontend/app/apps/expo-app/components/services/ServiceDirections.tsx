@@ -6,6 +6,7 @@ import { authColors, authFonts } from '../../app/config/authTheme';
 import { useForegroundLocation } from '../../app/hooks/useForegroundLocation';
 import { usePositionLabel } from '../../app/hooks/usePositionLabel';
 import { useNetworkStatus } from '../../app/hooks/useNetworkStatus';
+import { locationAccuracyContext } from '../../app/services/devicePosition';
 import { LocationService, type SOSFix } from '../../app/services/locationService';
 import { navigationUrl } from '../../app/services/navigationLink';
 import { HomeIcon, type HomeIconName } from '../home/HomeIcon';
@@ -104,9 +105,7 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
 
   const originLabel = locating && state !== 'offline' ? 'Finding…' :
     originPlace ?? 'Location unavailable';
-  const originAccuracy = origin?.accuracyM == null ? null : '±' + Math.round(origin.accuracyM) + ' m';
-  const originContext = [origin?.kind === 'last_known' ? 'Last known' : originAccuracy && 'Approximate', originAccuracy]
-    .filter(Boolean).join(' · ');
+  const originContext = origin ? locationAccuracyContext(origin, origin.kind === 'last_known') : '';
   const distance = route
     ? (route.distance_m < 1000 ? `${Math.round(route.distance_m)} m` : `${(route.distance_m / 1000).toFixed(1)} km`)
     : null;
@@ -114,7 +113,7 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
   const toolbar = <HomeToolbar top={toolbarTop ?? Math.max(32, insets.top + 12)} location={originLabel}
     accuracy={originContext || 'Directions preview'}
     offline={!connected} onMode={setManualOffline} reduced={reduced}
-    canAlert={false} showRecenter onRecenter={() => setRecenter(value => value + 1)} />;
+    canAlert={false} showRecenter onRecenter={() => { setRecenter(value => value + 1); refreshLocation(); }} />;
   const details = (
     <>
     <View style={styles.header}>
