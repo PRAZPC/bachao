@@ -11,7 +11,8 @@ from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError
 from core.config import settings
 
 logger = logging.getLogger("bachao.auth")
@@ -111,7 +112,7 @@ class AuthWrapperMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             return response
             
-        except JWTError as e:
+        except InvalidTokenError as e:
             logger.warning(f"JWT validation failed: {str(e)}")
             return JSONResponse(
                 status_code=401,
