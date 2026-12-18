@@ -80,6 +80,7 @@ function mapHarness() {
         if (frames.delete(id)) callback(now);
       }
     },
+    styleLoad: () => events['style.load'].forEach(callback => callback()),
     load: () => events.load.forEach(callback => callback()),
     drag: () => events.movestart.forEach(callback => callback({ originalEvent: {} })),
     update: state => runInNewContext(homeMapUpdate(state), context),
@@ -251,9 +252,11 @@ test('compass wraps across north and updates the device marker without moving th
 test('the warm palette updates existing basemap layers and leaves the active route distinct', () => {
   const harness = mapHarness();
   harness.update(state);
-  harness.load();
+  harness.styleLoad();
   expect(harness.map.setPaintProperty).toHaveBeenCalledWith('water', 'fill-color', '#A7CFD2');
   expect(harness.map.setPaintProperty).toHaveBeenCalledWith('road_trunk_primary', 'line-color', '#F5DDB6');
   expect(harness.map.setPaintProperty).toHaveBeenCalledWith('building', 'fill-color', '#DDD5C9');
+  expect(harness.layers).toHaveLength(0);
+  harness.load();
   expect(harness.layers.find(layer => layer.id.endsWith('-line')).paint['line-color']).toBe('#1F5FE0');
 });
