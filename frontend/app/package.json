@@ -38,5 +38,14 @@
     "schema-utils": "^4.3.3",
     "turbo": "catalog:",
     "typescript": "catalog:"
+  },
+  "pnpm": {
+    "overrides": {
+      "diff@4": "4.0.4",
+      "postcss@8": "8.5.23",
+      "postcss-selector-parser@6": "6.1.5",
+      "source-map-js@1": "1.2.2",
+      "yaml@2": "2.8.3"
+    }
   }
 }
