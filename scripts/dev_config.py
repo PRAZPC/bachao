@@ -186,11 +186,11 @@ def report(checks):
     return blocked
 
 
-def expo_environment():
+def expo_environment(*, smoke=False):
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("EXPO_", "REACT_NATIVE_", "BACHAO_DEV_"))
            and key not in ("CI", "NODE_OPTIONS", "NODE_PATH", "RCT_METRO_PORT")}
-    return {**env, **APP_ENV, "EXPO_PUBLIC_BACHAO_LOCAL_SMOKE": "1",
+    return {**env, **APP_ENV, "EXPO_PUBLIC_BACHAO_LOCAL_SMOKE": "1" if smoke else "0",
             "EXPO_NO_DOTENV": "1", "EXPO_NO_TELEMETRY": "1", "EXPO_OFFLINE": "1",
             "NODE_ENV": "development", "BABEL_ENV": "development", "BROWSER": "none"}
 
