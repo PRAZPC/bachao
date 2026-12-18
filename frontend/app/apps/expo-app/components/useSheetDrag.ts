@@ -5,9 +5,9 @@ import { cancelAnimation, runOnJS, useSharedValue, withSpring, type SharedValue 
 const sheetSpring = { damping: 31, stiffness: 350, overshootClamping: true };
 
 export function useSheetDrag({
-  travel, headerDepth, collapsed, reduced, enabled = true, scrollTop, listGesture, onCollapse,
+  travel, headerDepth, collapsed, reduced, enabled = true, headerOnly = false, scrollTop, listGesture, onCollapse,
 }: {
-  travel: number; headerDepth: number; collapsed: boolean; reduced: boolean; enabled?: boolean;
+  travel: number; headerDepth: number; collapsed: boolean; reduced: boolean; enabled?: boolean; headerOnly?: boolean;
   scrollTop: SharedValue<number>; listGesture: ReturnType<typeof Gesture.Native>;
   onCollapse: (collapsed: boolean) => void;
 }) {
@@ -42,7 +42,7 @@ export function useSheetDrag({
       const dy = touch.absoluteY - initialTouch.value.y;
       if (dx > 10 && dx > Math.abs(dy)) { manager.fail(); return; }
       if (Math.abs(dy) < 6) return;
-      const canDrag = collapsed || initialTouch.value.header || (dy > 0 && scrollTop.value <= 1);
+      const canDrag = collapsed || initialTouch.value.header || (!headerOnly && dy > 0 && scrollTop.value <= 1);
       if (canDrag) manager.activate();
       else manager.fail();
     })
@@ -71,7 +71,7 @@ export function useSheetDrag({
       if (!dragging.value) return;
       dragging.value = false;
       offset.value = reduced ? snapPosition.value : withSpring(snapPosition.value, sheetSpring);
-    }), [collapsed, dragStart, dragging, headerDepth, initialTouch, listGesture, offset, onCollapse,
+    }), [collapsed, dragStart, dragging, headerDepth, headerOnly, initialTouch, listGesture, offset, onCollapse,
       reduced, scrollTop, snapPosition, enabled, travel]);
 
   return { drag, offset };

@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet } from 'react-native';
 
-export function HomeTabPane({ active, reduced, name, children }: {
-  active: boolean; reduced: boolean; name: string; children: ReactNode;
+export function HomeTabPane({ active, reduced, name, keepLayout = false, children }: {
+  active: boolean; reduced: boolean; name: string; keepLayout?: boolean; children: ReactNode;
 }) {
   const progress = useRef(new Animated.Value(1)).current;
 
@@ -22,8 +22,8 @@ export function HomeTabPane({ active, reduced, name, children }: {
 
   return <Animated.View testID={'home-pane-' + name} pointerEvents={active ? 'box-none' : 'none'}
     accessibilityElementsHidden={!active} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
-    style={[StyleSheet.absoluteFillObject, !active && styles.hidden, {
-      opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }),
+    style={[StyleSheet.absoluteFillObject, !active && !keepLayout && styles.hidden, {
+      opacity: !active && keepLayout ? 0 : progress.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }),
       transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [4, 0] }) }],
     }]}>
     {children}

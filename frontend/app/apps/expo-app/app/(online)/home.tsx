@@ -83,13 +83,14 @@ export default function HomeScreen() {
   const [trackingMap, setTrackingMap] = useState<TrackingMapState | null>(null);
   const [trackingHeight, setTrackingHeight] = useState(340);
   const [drawerTab, setDrawerTab] = useState<HomeDrawerTab | null>(null);
+  const [tabDrawerCollapsed, setTabDrawerCollapsed] = useState(false);
   const drawerTabsOpen = drawerTab !== null && activeTab === 'home' && !tracking && !review && !hasReportLink;
   const alertsVisible = drawerTabsOpen && drawerTab === 'alerts' && focused;
   const closeAlerts = useCallback(() => setDrawerTab(null), []);
 
   function selectDrawerTab(tab: HomeDrawerTab) {
     if (tab === 'alerts') Keyboard.dismiss();
-    if (tab === 'emergency' && drawerTab === tab && collapsed) setCollapsed(false);
+    setTabDrawerCollapsed(false);
     setDrawerTab(tab);
   }
 
@@ -191,7 +192,14 @@ export default function HomeScreen() {
   const editingHome = keyboardShown && activeTab === 'home' && !tracking;
   const sheetBottom = editingHome ? 10 : navBottom + 74;
   const availableHeight = height - sheetBottom - top - (editingHome ? 76 : 50);
-  const sheetHeight = Math.min(emergencySheetHeight(state), Math.max(0, availableHeight));
+  const sheetHeight = Math.min(emergencySheetHeight(drawerTabsOpen ? idle : state), Math.max(0, availableHeight));
+  const sheetCollapsed = drawerTabsOpen ? tabDrawerCollapsed : collapsed;
+
+  function changeDrawerCollapse(next: boolean) {
+    if (!drawerTabsOpen) setCollapsed(next);
+    else if (drawerTab === 'alerts' && next) closeAlerts();
+    else setTabDrawerCollapsed(next);
+  }
   const latitude = where?.latitude;
   const longitude = where?.longitude;
   const collapsedHeight = drawerTabsOpen ? homeDrawerTabHeight + 1 : 40;
@@ -199,11 +207,11 @@ export default function HomeScreen() {
     point: tracking ? trackingMap?.point ?? null :
       latitude === undefined || longitude === undefined ? null : { lat: latitude, lng: longitude },
     tracking: tracking ? trackingMap ?? { reference: tracking.reference, point: null, guardian: null, route: [] } : null,
-    bottom: tracking ? trackingHeight : sheetBottom + (review ? reviewHeight : collapsed ? collapsedHeight : sheetHeight),
+    bottom: tracking ? trackingHeight : sheetBottom + (review ? reviewHeight : sheetCollapsed ? collapsedHeight : sheetHeight),
     recenter,
     activity: showsMapOverlay,
     reducedMotion: reduced,
-  }), [collapsed, collapsedHeight, latitude, longitude, recenter, reduced, review, reviewHeight, sheetBottom, sheetHeight, showsMapOverlay, tracking, trackingHeight, trackingMap]);
+  }), [sheetCollapsed, collapsedHeight, latitude, longitude, recenter, reduced, review, reviewHeight, sheetBottom, sheetHeight, showsMapOverlay, tracking, trackingHeight, trackingMap]);
   const place = where ? where.address || coordinatesText(where.latitude, where.longitude) : locating ? 'Finding your location' : 'Location unavailable';
   const accuracy = fix ? locationAccuracyContext(fix, fix.kind === 'last_known') : 'Kathmandu map';
 
@@ -245,21 +253,21 @@ export default function HomeScreen() {
               home={{ bottom: sheetBottom, offline, onHeightChange: setReviewHeight, onBack: closeReview, onChange: changeReview, onBusyChange: setReviewBusy, onTrack: startTracking }}
             />
           ) : (
-            <View pointerEvents={alertsVisible ? 'none' : 'box-none'}
-              accessibilityElementsHidden={alertsVisible}
-              importantForAccessibility={alertsVisible ? 'no-hide-descendants' : 'auto'}
-              style={[StyleSheet.absoluteFillObject, alertsVisible && styles.hidden]}>
-              <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={collapsed}
-                reduced={reduced} tileEntrance={tileEntrance} categoryQuery={categoryQuery}
-                onCategoryQuery={setCategoryQuery} onCollapse={setCollapsed}
-                tabs={drawerTabsOpen ? (
-                  <HomeDrawerTabs selected="emergency" onSelect={selectDrawerTab} onClose={closeAlerts} />
-                ) : undefined}
-                onState={next => {
-                  if (next.kind === 'category') setCategoryQuery('');
-                  setState(next);
-                }} onReport={report} />
-            </View>
+            <EmergencySheet bottom={sheetBottom} height={sheetHeight} state={state} collapsed={sheetCollapsed}
+              reduced={reduced} tileEntrance={tileEntrance} categoryQuery={categoryQuery}
+              onCategoryQuery={setCategoryQuery} onCollapse={changeDrawerCollapse}
+              alertsSelected={drawerTabsOpen && drawerTab === 'alerts'}
+              tabs={drawerTabsOpen && drawerTab ? (
+                <HomeDrawerTabs selected={drawerTab} onSelect={selectDrawerTab} onClose={closeAlerts} />
+              ) : undefined}
+              alerts={<CitizenAlerts visible={alertsVisible} open={drawerTabsOpen} focused={focused} online={!offline}
+                reduced={reduced} onClose={closeAlerts} onTrack={resumeTracking}
+                onGuardian={guardian ? () => router.push('/(online)/guardian-incidents') : undefined}
+                onOrganization={organization ? () => router.push('/(online)/organization-alerts') : undefined} />}
+              onState={next => {
+                if (next.kind === 'category') setCategoryQuery('');
+                setState(next);
+              }} onReport={report} />
           ))}
         </HomeTabPane>
         {visited.has('activity') && <HomeTabPane name="activity" active={activeTab === 'activity'} reduced={reduced}>
@@ -287,13 +295,7 @@ export default function HomeScreen() {
         {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
           onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
           !editingHome && !destination && !hasReportLink && <HomeNavigation selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
-        <CitizenAlerts open={drawerTabsOpen} visible={alertsVisible} online={!offline}
-          tabs={drawerTabsOpen ? (
-            <HomeDrawerTabs selected="alerts" onSelect={selectDrawerTab} onClose={closeAlerts} />
-          ) : undefined}
-          bottom={sheetBottom} reduced={reduced} onClose={closeAlerts} onTrack={resumeTracking}
-          onGuardian={guardian ? () => router.push('/(online)/guardian-incidents') : undefined}
-          onOrganization={organization ? () => router.push('/(online)/organization-alerts') : undefined} />
+
       </View>
     </View>
   );
@@ -302,5 +304,4 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#ECE9E2', overflow: 'hidden' },
   main: { flex: 1 },
-  hidden: { display: 'none' },
 });

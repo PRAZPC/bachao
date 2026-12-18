@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { BackHandler, Modal, Platform, Pressable, StyleSheet } from 'react-native';
+import { Animated, BackHandler, Modal, Platform, Pressable, StyleSheet, Text } from 'react-native';
+import { EmergencySheet, emergencySheetHeight } from '../home/EmergencySheet';
 import { HomeDrawerTabs } from '../home/HomeDrawerTabs';
 import { CitizenAlerts } from '../alerts/CitizenAlerts';
 import ApiClient from '../../app/services/api/client';
@@ -16,6 +17,7 @@ jest.mock('expo-router', () => ({
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
 jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
+jest.mock('../home/HomeIcon', () => ({ HomeIcon: 'HomeIcon' }));
 jest.mock('../home/HomeGlass', () => ({ HomeGlass: 'HomeGlass' }));
 jest.mock('../../app/services/smsHandoffStorage', () => ({ readSmsHandoffDetails: async () => null }));
 jest.mock('../../app/services/api/client', () => ({
@@ -38,7 +40,7 @@ let props;
 
 beforeEach(() => {
   session = 1;
-  props = { open: true, visible: true, online: true, bottom: 96, reduced: true, onClose: jest.fn(), onTrack: jest.fn() };
+  props = { open: true, visible: true, online: true, focused: true, reduced: true, onClose: jest.fn(), onTrack: jest.fn() };
   ApiClient.getSessionVersion.mockImplementation(() => session);
   ApiClient.subscribeSession.mockImplementation(listener => {
     listeners.add(listener);
@@ -100,7 +102,7 @@ test('a failed feed can retry and show the empty state', async () => {
   expect(rendered()).toContain('No alerts yet');
 });
 
-test('an open feed refreshes from the server and stops when the sheet is hidden', async () => {
+test('an open tab refreshes across pane switches and pauses when Home loses focus', async () => {
   jest.useFakeTimers();
   try {
     const accepted = { ...closed, id: 'live-report:accepted', reference: 'live-report', status: 'in_progress', kind: 'accepted' };
@@ -111,29 +113,24 @@ test('an open feed refreshes from the server and stops when the sheet is hidden'
     expect(findButton('Responder accepted')).toBeDefined();
 
     await act(async () => { tree.update(<CitizenAlerts {...props} visible={false} />); });
+    await act(async () => { jest.advanceTimersByTime(10000); });
+    expect(SOSService.getAlerts).toHaveBeenCalledTimes(3);
+    await act(async () => { tree.update(<CitizenAlerts {...props} visible={false} focused={false} />); });
     await act(async () => { jest.advanceTimersByTime(30000); });
-    expect(SOSService.getAlerts).toHaveBeenCalledTimes(2);
+    expect(SOSService.getAlerts).toHaveBeenCalledTimes(3);
   } finally {
     jest.useRealTimers();
   }
 });
 
-test('the list closes with an X and only details use Back to Alerts', async () => {
+test('alert details return to the feed without closing the tab', async () => {
   await act(async () => { tree = create(<CitizenAlerts {...props} />); });
-  const action = label => tree.root.findAllByType(Pressable).find(button => button.props.accessibilityLabel === label);
-
-  expect(action('Close Alerts')).toBeDefined();
-  expect(action('Back to Alerts')).toBeUndefined();
+  const back = () => tree.root.findAllByType(Pressable).find(button => button.props.accessibilityLabel === 'Back to Alerts');
+  expect(back()).toBeUndefined();
   await act(async () => findButton('Report closed').props.onPress());
-  expect(action('Close Alerts')).toBeUndefined();
-  await act(async () => action('Back to Alerts').props.onPress());
+  await act(async () => back().props.onPress());
+  expect(findButton('Report closed')).toBeDefined();
   expect(props.onClose).not.toHaveBeenCalled();
-
-  await act(async () => findButton('Report closed').props.onPress());
-  await act(async () => action('Dismiss alert details').props.onPress());
-  expect(props.onClose).not.toHaveBeenCalled();
-  act(() => action('Dismiss Alerts').props.onPress());
-  expect(props.onClose).toHaveBeenCalledTimes(1);
 });
 
 test('Android shows Alerts without a native dialog and Back returns from details before closing', async () => {
@@ -194,4 +191,30 @@ test('the drawer tabs expose selection and independent full-size open and close 
   expect(onSelect).toHaveBeenCalledWith('emergency');
   act(() => close.props.onPress());
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+
+test('switching drawer tabs keeps one glass frame, tab strip and content instance at the same height', async () => {
+  const state = { kind: 'idle' };
+  const height = emergencySheetHeight(state);
+  const sheet = alertsSelected => <EmergencySheet bottom={96} height={height} state={state}
+    collapsed={false} reduced alertsSelected={alertsSelected} tileEntrance={{ opacity: new Animated.Value(1), onLoad: jest.fn() }}
+    categoryQuery="" onCategoryQuery={jest.fn()} onCollapse={jest.fn()} onState={jest.fn()} onReport={jest.fn()}
+    tabs={<HomeDrawerTabs selected={alertsSelected ? 'alerts' : 'emergency'} onSelect={jest.fn()} onClose={jest.fn()} />}
+    alerts={<Text>Active test alert</Text>} />;
+
+  await act(async () => { tree = create(sheet(false)); });
+  const frame = tree.root.findByType('HomeGlass');
+  const tabStrip = tree.root.findByType(HomeDrawerTabs);
+  const emergency = tree.root.findAllByProps({ testID: 'home-pane-emergency-drawer' }).at(-1);
+  const alerts = tree.root.findAllByProps({ testID: 'home-pane-alerts-drawer' }).at(-1);
+  expect(emergency.props.accessibilityElementsHidden).toBe(false);
+  expect(alerts.props.accessibilityElementsHidden).toBe(true);
+
+  await act(async () => { tree.update(sheet(true)); });
+  expect(tree.root.findByType('HomeGlass')).toBe(frame);
+  expect(tree.root.findByType(HomeDrawerTabs)).toBe(tabStrip);
+  expect(tree.root.findByType(EmergencySheet).props.height).toBe(height);
+  expect(emergency.props.accessibilityElementsHidden).toBe(true);
+  expect(alerts.props.accessibilityElementsHidden).toBe(false);
 });
