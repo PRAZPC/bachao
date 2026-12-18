@@ -5,6 +5,7 @@ import React, { useCallback, useState, useEffect } from 'react';
 import {
   View,
   Text,
+  AppState,
   BackHandler,
   Keyboard,
   StyleSheet,
@@ -49,7 +50,9 @@ import {
 } from '../../app/utils/smsEncoder';
 import {
   LocationService,
+  needsLocationReview,
   type CachedLocation,
+  type SOSFix,
   type SOSLocation,
 } from '../../app/services/locationService';
 import { coordinatesText } from '../../app/services/placeName';
@@ -62,6 +65,24 @@ import {
 } from '../../app/services/sosDelivery';
 
 const localSmoke = __DEV__ && process.env.EXPO_PUBLIC_BACHAO_LOCAL_SMOKE === '1';
+const confirmationPositionMaxAge = 5000;
+
+function readReportFix(force = false, maxAge?: number): Promise<SOSLocation> {
+  if (!localSmoke) return LocationService.getLocationForSOS(force, maxAge);
+  return Promise.resolve({ kind: 'fresh', latitude: 27.7, longitude: 85.3, accuracyM: 25, timestamp: Date.now() });
+}
+
+function asReviewLocation(fix: SOSFix): CachedLocation {
+  return {
+    latitude: fix.latitude,
+    longitude: fix.longitude,
+    address: localSmoke ? 'Synthetic test position' : coordinatesText(fix.latitude, fix.longitude),
+    city: '',
+    area: fix.kind === 'fresh' ? 'Current Location' : 'Last Known Location',
+    timestamp: fix.timestamp,
+    accuracy: fix.accuracyM,
+  };
+}
 // Where the online send stands. 'failed' keeps the report on screen so the person can retry or use SMS.
 type SendStatus =
   | { kind: 'idle' }
@@ -117,7 +138,9 @@ export function SOSReview({ params, home, allowOnline = false }: {
   const description = [...selectedDetails, note.trim()].filter(Boolean).join(' · ');
   const openingMessages = React.useRef(false);
   const sendAttempt = React.useRef(false);
+  const reviewGeneration = React.useRef(0);
   const [checkingDelivery, setCheckingDelivery] = useState(false);
+  const [locationChanged, setLocationChanged] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [locationAccuracy, setLocationAccuracy] = useState<string>('Unknown');
   const [showCoordinates, setShowCoordinates] = useState(false);
@@ -170,39 +193,27 @@ export function SOSReview({ params, home, allowOnline = false }: {
     }
   }, [currentLocation, reportCode, reportSubType]);
 
-  const loadLocation = async (force = false) => {
-    try {
-      setIsLoading(true);
-
-      // A real position only: GPS, or the last known one. Never a made-up default.
-      const result = localSmoke
-        ? { kind: 'fresh' as const, latitude: 27.7, longitude: 85.3, accuracyM: 25, timestamp: Date.now() }
-        : await LocationService.getLocationForSOS(force);
-      setSosLocation(result);
-
-      if (result.kind === 'unavailable') {
-        setCurrentLocation(null);
-        setSmsMessage('');
-        return;
-      }
-
-      const location: CachedLocation = {
-        latitude: result.latitude,
-        longitude: result.longitude,
-        address: localSmoke ? 'Synthetic test position' : coordinatesText(result.latitude, result.longitude),
-        city: '',
-        area: result.kind === 'fresh' ? 'Current Location' : 'Last Known Location',
-        timestamp: result.timestamp,
-        accuracy: result.accuracyM,
-      };
-      setCurrentLocation(location);
-      updateLocationDisplay(location);
-      updateLastUpdatedText(location.timestamp);
-    } catch (error) {
-      console.error('Error loading location:', error);
-      setSosLocation({ kind: 'unavailable' });
+  const applyLocation = (result: SOSLocation) => {
+    setSosLocation(result);
+    if (result.kind === 'unavailable') {
       setCurrentLocation(null);
       setSmsMessage('');
+      return;
+    }
+    const location = asReviewLocation(result);
+    setCurrentLocation(location);
+    updateLocationDisplay(location);
+    updateLastUpdatedText(location.timestamp);
+  };
+
+  const loadLocation = async (force = false) => {
+    setIsLoading(true);
+    setLocationChanged(false);
+    try {
+      applyLocation(await readReportFix(force));
+    } catch (error) {
+      console.error('Error loading location:', error);
+      applyLocation({ kind: 'unavailable' });
     } finally {
       setIsLoading(false);
     }
@@ -211,7 +222,7 @@ export function SOSReview({ params, home, allowOnline = false }: {
   const updateLocationDisplay = (location: CachedLocation) => {
     const displayInfo = LocationService.getLocationDisplay(location);
     setShowCoordinates(displayInfo.showCoordinates);
-    setLocationAccuracy(displayInfo.accuracy);
+    setLocationAccuracy(locationAccuracyText(location.accuracy));
   };
 
   const updateLastUpdatedText = (timestamp: number) => {
@@ -234,26 +245,19 @@ export function SOSReview({ params, home, allowOnline = false }: {
     }
   };
 
+  const encodeLocation = (point: Pick<SOSFix, 'latitude' | 'longitude'>) => encodeSMS({
+    type: getIncidentType(reportCode).encoderType,
+    subTypeKey: reportSubType,
+    latitude: point.latitude,
+    longitude: point.longitude,
+  });
+
   const generateSMSMessage = () => {
     if (!currentLocation) return;
-
     try {
-      // Map frontend ID to backend type
-      const { encoderType: backendType } = getIncidentType(
-        reportCode,
-      );
-
-      const message = encodeSMS({
-        type: backendType,
-        subTypeKey: reportSubType,
-        latitude: currentLocation.latitude,
-        longitude: currentLocation.longitude,
-      });
-
-      setSmsMessage(message);
+      setSmsMessage(encodeLocation(currentLocation));
     } catch (error) {
       console.error('Error generating SMS:', error);
-      // Never invent a position: without a valid message the send action stays blocked.
       setSmsMessage('');
     }
   };
@@ -268,22 +272,12 @@ export function SOSReview({ params, home, allowOnline = false }: {
     setChoosingDetails(false);
   };
 
-  const sendViaSms = () => {
-    if (!smsMessage || !currentLocation) {
-      Alert.alert(
-        locationUnavailable ? 'Location unavailable' : 'Message unavailable',
-        locationUnavailable
-          ? `Turn on location and try again, or call ${getEmergencyNumber(emergencyTypeId)} directly.`
-          : 'Try refreshing your location.',
-      );
-      return;
-    }
-
+  const prepareSms = (fix: SOSFix) => {
     if (!smsRecipients) return;
     Keyboard.dismiss();
     setSmsFeedback('');
     setSmsStage('prepared');
-    setSmsHandoff({ body: smsMessage, recipients: smsRecipients });
+    setSmsHandoff({ body: encodeLocation(fix), recipients: smsRecipients });
   };
 
   const callEmergency = () => {
@@ -345,6 +339,16 @@ export function SOSReview({ params, home, allowOnline = false }: {
   }, [checkingDelivery, sendStatus.kind, setHomeBusy]);
 
   useFocusEffect(useCallback(() => {
+    const appState = AppState.addEventListener('change', state => {
+      if (state !== 'active') reviewGeneration.current += 1;
+    });
+    return () => {
+      reviewGeneration.current += 1;
+      appState.remove();
+    };
+  }, []));
+
+  useFocusEffect(useCallback(() => {
     if (!closeHomeReview) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (sendAttempt.current || sendStatus.kind === 'sent') return true;
@@ -369,14 +373,13 @@ export function SOSReview({ params, home, allowOnline = false }: {
   };
 
   // Online send. On failure the report stays on screen; the person picks SMS or tries again.
-  const sendOnline = async () => {
-    if (!sosLocation || sosLocation.kind === 'unavailable') return;
+  const sendOnline = async (fix: SOSFix) => {
     setSendStatus({ kind: 'sending' });
     try {
       const apiType = getIncidentType(
         reportCode,
       ).apiType;
-      const result = await sendOnlineSOS({ type: apiType, fix: sosLocation, subType: reportSubType, description });
+      const result = await sendOnlineSOS({ type: apiType, fix, subType: reportSubType, description });
       if (result.ok) {
         if (home?.onTrack) {
           home.onTrack({
@@ -384,7 +387,7 @@ export function SOSReview({ params, home, allowOnline = false }: {
             guardians: result.response.guardians_notified,
             kindText: details || reportTitle,
             emergencyNumber,
-            fallbackLocation: currentLocation,
+            fallbackLocation: asReviewLocation(fix),
           });
           return;
         }
@@ -402,22 +405,32 @@ export function SOSReview({ params, home, allowOnline = false }: {
     }
   };
 
-  const runSendAttempt = async (retryOnline = false) => {
-    if (sendAttempt.current || sendStatus.kind === 'sent') return;
+  const runSendAttempt = async (delivery: 'online' | 'sms', retryOnline = false) => {
+    if (sendAttempt.current || sendStatus.kind === 'sent' ||
+      !sosLocation || sosLocation.kind === 'unavailable') return;
 
+    const generation = reviewGeneration.current;
+    const stillReviewing = () => reviewGeneration.current === generation &&
+      (Platform.OS === 'web' ? document.visibilityState !== 'hidden' : AppState.currentState === 'active');
     sendAttempt.current = true;
     setCheckingDelivery(true);
+    setLocationChanged(false);
     try {
-      if (!smsMessage || !currentLocation || !sosLocation || sosLocation.kind === 'unavailable') {
-        sendViaSms();
+      const fix = await readReportFix(false, confirmationPositionMaxAge);
+      if (!stillReviewing()) return;
+      if (fix.kind === 'unavailable' || needsLocationReview(sosLocation, fix)) {
+        applyLocation(fix);
+        setLocationChanged(fix.kind !== 'unavailable');
+        setSendStatus({ kind: 'idle' });
         return;
       }
 
-      if (retryOnline || await isInternetUsable()) {
-        await sendOnline();
-      } else {
-        sendViaSms();
-      }
+      const online = delivery === 'online' && (retryOnline || await isInternetUsable());
+      if (!stillReviewing()) return;
+      applyLocation(fix);
+      if (online) await sendOnline(fix);
+      else if (smsRecipients) prepareSms(fix);
+      else setSendStatus({ kind: 'failed', failure: 'unreachable' });
     } catch {
       setSendStatus({ kind: 'failed', failure: 'unreachable' });
     } finally {
@@ -425,6 +438,7 @@ export function SOSReview({ params, home, allowOnline = false }: {
       setCheckingDelivery(false);
     }
   };
+  const sendViaSms = () => { void runSendAttempt('sms'); };
 
   const handleBack = () => {
     router.back();
@@ -440,8 +454,9 @@ export function SOSReview({ params, home, allowOnline = false }: {
     const location = currentLocation
       ? [
           locationLabel ?? currentLocation.address,
+          sosLocation?.kind === 'last_known' ? 'Last known · ' + lastUpdated : null,
           locationAccuracyText(accuracy),
-        ].join(' · ')
+        ].filter(Boolean).join(' · ')
       : 'Location included in the message';
     return (
       <SmsDraftPanel bottom={home.bottom} recipient={smsHandoff.recipients[0]} localSmoke={localSmoke} title={details || reportTitle}
@@ -513,15 +528,19 @@ export function SOSReview({ params, home, allowOnline = false }: {
   const failure = sendStatus.kind === 'failed' ? sendStatus.failure : null;
   const showSmsOption = !preferOnline || !!failure;
   const sending = checkingDelivery || sendStatus.kind === 'sending';
+  const sendingLabel = sendStatus.kind === 'sending' ? 'Submitting SOS…' : 'Checking location…';
+  const changedNotice = locationChanged ? (
+    <Text accessibilityRole="alert" style={smsStyles.body}>Your location changed. Review it before continuing.</Text>
+  ) : null;
   const readyToSend = !isLoading && !!smsMessage && !sending;
   const onlineControl = readyToSend && !choosingDetails ? (
     <SosSendControl
       key={JSON.stringify([emergencyTypeId, subTypeId, smsMessage])}
-      onSend={() => runSendAttempt(!!failure)}
+      onSend={() => runSendAttempt('online', !!failure)}
     />
   ) : (
     <Button
-      label={sending ? 'Submitting SOS…' : 'Hold to send SOS'}
+      label={sending ? sendingLabel : 'Hold to send SOS'}
       variant="danger" disabled onPress={() => {}} fullWidth
     />
   );
@@ -532,7 +551,7 @@ export function SOSReview({ params, home, allowOnline = false }: {
       caption: 'Location',
       value: isLoading ? 'Finding location' : locationLabel || currentLocation?.address || 'Location unavailable',
       detail: currentLocation
-        ? [sosLocation?.kind === 'last_known' ? 'Last known' : null,
+        ? [sosLocation?.kind === 'last_known' ? 'Last known · ' + lastUpdated : null,
           locationAccuracyText(accuracy, 'Within ')].filter(Boolean).join(' · ')
         : 'Use your current position',
     };
@@ -552,6 +571,7 @@ export function SOSReview({ params, home, allowOnline = false }: {
         note={note} selected={selectedDetails} location={location} delivery={delivery} busy={sending}
         onBack={home.onBack} onChange={home.onChange} onNote={setNote}
         onToggle={value => setSelectedDetails(items => items.includes(value) ? items.filter(item => item !== value) : [...items, value])}>
+        {changedNotice}
         {failure && <Text accessibilityRole="alert" style={smsStyles.body}>{describeFailure(failure)}</Text>}
         {!preferOnline && !!description && (
           <Text style={smsStyles.body}>The SMS includes the emergency type, problem, and location. Details above are shared with online reports.</Text>
@@ -561,12 +581,11 @@ export function SOSReview({ params, home, allowOnline = false }: {
             appearance="home" prepareSms={!preferOnline}
             onSend={async () => {
               Keyboard.dismiss();
-              if (preferOnline) await runSendAttempt(!!failure);
-              else sendViaSms();
+              await runSendAttempt(preferOnline ? 'online' : 'sms', !!failure);
             }} />
         ) : <View style={styles.disabledHold}>
           <HomeIcon name="warning" size={20} color="#fff" />
-          <Text style={styles.disabledLabel}>{sending ? 'Submitting SOS…' : preferOnline ? 'Hold to send SOS' : 'Hold to prepare SMS'}</Text>
+          <Text style={styles.disabledLabel}>{sending ? sendingLabel : preferOnline ? 'Hold to send SOS' : 'Hold to prepare SMS'}</Text>
         </View>)}
         {failure && preferOnline && !!smsRecipients && <Button label="Prepare SMS" onPress={sendViaSms} disabled={!readyToSend} fullWidth />}
         {locationUnavailable && <Button label="Try location again" onPress={handleRefreshLocation} variant="secondary" fullWidth />}
@@ -632,6 +651,7 @@ export function SOSReview({ params, home, allowOnline = false }: {
               onPress={handleRefreshLocation}
               disabled={isLoading || sending}
             />
+            {changedNotice}
           </View>
         </Card>
 
