@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue,
+  Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue,
 } from 'react-native-reanimated';
 
+import { AuthReveal } from '../auth/AuthReveal';
+import { DismissGrip, useSheetDismiss } from '../SheetMotion';
 import { HomeGlass } from '../home/HomeGlass';
 import { useSheetDrag } from '../useSheetDrag';
 
@@ -24,21 +26,25 @@ function ReportGrip({ label, onPress, onLongPress }: {
 export function ReportSheet({ bottom, onGripPress, gripLabel = 'Back to review', children }: {
   bottom: number; onGripPress?: () => void; gripLabel?: string; children: ReactNode;
 }) {
+  const reduced = useReducedMotion();
+  const { gesture, slide } = useSheetDismiss(onGripPress ?? (() => {}), reduced, !!onGripPress);
   return (
     <View pointerEvents="box-none" style={[styles.position, { bottom }]}>
-      <View style={styles.content} pointerEvents="box-none">
-        <HomeGlass sheet style={styles.sheet}>
-          <ReportGrip label={gripLabel} onPress={onGripPress} />
-          {children}
-        </HomeGlass>
-      </View>
+      <Animated.View style={[styles.content, slide]} pointerEvents="box-none">
+        <AuthReveal active reduced={reduced} delay={0} duration={190} initialOpacity={0.88} distance={10} style={styles.content}>
+          <HomeGlass sheet style={styles.sheet}>
+            {onGripPress ? <DismissGrip gesture={gesture} label={gripLabel} onPress={onGripPress} /> : <ReportGrip label={gripLabel} />}
+            {children}
+          </HomeGlass>
+        </AuthReveal>
+      </Animated.View>
     </View>
   );
 }
 
-export function TrackingDrawer({ bottom, reduced, onHeightChange, onGripLongPress, gripName = 'tracking', children }: {
+export function TrackingDrawer({ bottom, reduced, onHeightChange, onGripLongPress, gripName = 'tracking', enabled = true, children }: {
   bottom: number; reduced: boolean; onHeightChange: (height: number) => void;
-  onGripLongPress?: () => void; gripName?: string; children: ReactNode;
+  onGripLongPress?: () => void; gripName?: string; enabled?: boolean; children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [height, setHeight] = useState(0);
@@ -47,7 +53,7 @@ export function TrackingDrawer({ bottom, reduced, onHeightChange, onGripLongPres
   const scrollTop = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler(event => { scrollTop.value = Math.max(0, event.contentOffset.y); });
   const { drag, offset } = useSheetDrag({
-    travel, headerDepth: gripHeight, collapsed, reduced, listGesture, scrollTop, onCollapse: setCollapsed,
+    travel, headerDepth: gripHeight, collapsed, reduced, enabled, listGesture, scrollTop, onCollapse: setCollapsed,
   });
 
   useEffect(() => {
@@ -79,7 +85,7 @@ export function TrackingDrawer({ bottom, reduced, onHeightChange, onGripLongPres
           onLayout={event => setHeight(Math.ceil(event.nativeEvent.layout.height))}>
           <HomeGlass sheet style={[styles.sheet, styles.drawerSheet]}>
             <ReportGrip label={`${collapsed ? 'Expand' : 'Collapse'} ${gripName} sheet`}
-              onPress={() => setCollapsed(value => !value)} onLongPress={onGripLongPress} />
+              onPress={enabled ? () => setCollapsed(value => !value) : undefined} onLongPress={onGripLongPress} />
             <Animated.View style={[styles.content, styles.body, body]} pointerEvents={collapsed ? 'none' : 'auto'}
               accessibilityElementsHidden={collapsed}
               importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}>

@@ -1,3 +1,4 @@
+import { coordinatesText } from '../services/placeName';
 // frontend/app/expo-apps/app/(online)/sub-emergency.tsx
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -112,17 +113,15 @@ const OnlineSubEmergencyScreen = () => {
   });
   const [isExpanded, setIsExpanded] = useState(true);
   const [mapZoom, setMapZoom] = useState(14);
-  const [currentAddress, setCurrentAddress] = useState('Your Location');
+  const [currentAddress, setCurrentAddress] = useState('Finding location…');
   const [userPoint, setUserPoint] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locateToken, setLocateToken] = useState(0);
   // The blue "You" pin shows only a real position, never the Kathmandu default.
   const markUserPoint = (loc: { latitude: number; longitude: number }) => {
     const d = LocationService.getDefaultLocation();
-    setUserPoint(
-      loc.latitude === d.latitude && loc.longitude === d.longitude
-        ? null
-        : { latitude: loc.latitude, longitude: loc.longitude },
-    );
+    const isDefault = loc.latitude === d.latitude && loc.longitude === d.longitude;
+    setUserPoint(isDefault ? null : { latitude: loc.latitude, longitude: loc.longitude });
+    return !isDefault;
   };
   const mePins: MapPin[] = userPoint
     ? [{ id: 'me', kind: 'me', lat: userPoint.latitude, lng: userPoint.longitude, title: 'You' }]
@@ -154,8 +153,8 @@ const OnlineSubEmergencyScreen = () => {
         latitude: location.latitude,
         longitude: location.longitude
       });
-      setCurrentAddress(location.address || 'Your Location');
-      markUserPoint(location);
+      setCurrentAddress(markUserPoint(location)
+        ? location.address || coordinatesText(location.latitude, location.longitude) : 'Location unavailable');
       
     } catch (error) {
       console.log('Error loading location:', error);
@@ -164,7 +163,7 @@ const OnlineSubEmergencyScreen = () => {
         latitude: defaultLocation.latitude,
         longitude: defaultLocation.longitude
       });
-      setCurrentAddress('Kathmandu, Nepal');
+      setCurrentAddress('Location unavailable');
     } finally {
       setIsLoadingLocation(false);
     }
@@ -177,8 +176,8 @@ const OnlineSubEmergencyScreen = () => {
         latitude: freshLocation.latitude,
         longitude: freshLocation.longitude
       });
-      setCurrentAddress(freshLocation.address || 'Location updated');
-      markUserPoint(freshLocation);
+      setCurrentAddress(markUserPoint(freshLocation)
+        ? freshLocation.address || coordinatesText(freshLocation.latitude, freshLocation.longitude) : 'Location unavailable');
       setLocateToken((t) => t + 1);
       setMapZoom(16);
     } catch (error) {
@@ -188,16 +187,26 @@ const OnlineSubEmergencyScreen = () => {
 
   const panResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: (_, gestureState) => {
-        return Math.abs(gestureState.dy) > 5;
+        return Math.abs(gestureState.dy) > 8 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx);
       },
       onPanResponderGrant: () => {
         animatedHeight.setOffset(lastHeight.current);
         animatedHeight.setValue(0);
       },
       onPanResponderMove: (_, gestureState) => {
-        animatedHeight.setValue(-gestureState.dy);
+        const next = lastHeight.current - gestureState.dy;
+        const clamped = Math.min(BOTTOM_SHEET_MAX_HEIGHT, Math.max(BOTTOM_SHEET_MIN_HEIGHT, next));
+        animatedHeight.setValue(clamped - lastHeight.current);
+      },
+      onPanResponderTerminate: () => {
+        animatedHeight.flattenOffset();
+        Animated.spring(animatedHeight, {
+          toValue: lastHeight.current,
+          useNativeDriver: false,
+          tension: 50,
+          friction: 8,
+        }).start();
       },
       onPanResponderRelease: (_, gestureState) => {
         animatedHeight.flattenOffset();
@@ -349,7 +358,7 @@ const OnlineSubEmergencyScreen = () => {
           },
         ]}
       >
-        <View style={styles.expandButtonContainer}>
+        <View {...panResponder.panHandlers} style={styles.expandButtonContainer}>
           <TouchableOpacity style={styles.expandToggle} onPress={toggleSheet}>
             <MaterialIcons 
               name={isExpanded ? "keyboard-arrow-down" : "keyboard-arrow-up"} 
@@ -359,8 +368,8 @@ const OnlineSubEmergencyScreen = () => {
           </TouchableOpacity>
         </View>
 
-        <View {...panResponder.panHandlers} style={styles.sheetContent}>
-          <View style={styles.sheetHeader}>
+        <View style={styles.sheetContent}>
+          <View {...panResponder.panHandlers} style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Select Specific Emergency</Text>
             <View style={styles.locationRow}>
               <MaterialIcons

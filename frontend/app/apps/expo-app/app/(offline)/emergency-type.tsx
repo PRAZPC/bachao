@@ -76,14 +76,14 @@ const EmergencyTypeScreen = () => {
         location = await LocationService.getCurrentLocation();
       }
       
-      setCurrentLocation(location);
-      updateLastUpdatedText(location.timestamp);
+      const fallback = LocationService.getDefaultLocation();
+      const available = location.latitude !== fallback.latitude || location.longitude !== fallback.longitude;
+      setCurrentLocation(available ? location : null);
+      if (available) updateLastUpdatedText(location.timestamp);
       
     } catch (error) {
       console.error('Error loading location:', error);
-      const defaultLocation = LocationService.getDefaultLocation();
-      setCurrentLocation(defaultLocation);
-      updateLastUpdatedText(defaultLocation.timestamp);
+      setCurrentLocation(null);
     } finally {
       setIsLoadingLocation(false);
     }
@@ -151,8 +151,8 @@ const EmergencyTypeScreen = () => {
 
   // Get location display info
   const locationDisplay = currentLocation 
-    ? LocationService.getLocationDisplay(currentLocation)
-    : { displayText: 'Getting location...', showCoordinates: false, accuracy: 'Unknown' };
+    ? { ...LocationService.getLocationDisplay(currentLocation), displayText: currentLocation.address }
+    : { displayText: 'Location unavailable', showCoordinates: false, accuracy: 'Unknown' };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -275,7 +275,7 @@ const EmergencyTypeScreen = () => {
                     <Text style={styles.locationText} numberOfLines={2}>
                       {isLoadingLocation ? 'Getting location...' : locationDisplay.displayText}
                     </Text>
-                    {!isLoadingLocation && (
+                    {!isLoadingLocation && currentLocation && (
                       <View style={styles.locationMeta}>
                         <Text style={styles.lastUpdated}>
                           {lastUpdated} • {locationDisplay.accuracy}

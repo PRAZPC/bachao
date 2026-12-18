@@ -13,6 +13,9 @@ import {
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { AuthReveal } from '../../components/auth/AuthReveal';
+import { DismissGrip, useSheetDismiss } from '../../components/SheetMotion';
 import { AccountRoleCard } from '../../components/profile/AccountRoleCard';
 import { RoleStatusAction } from '../../components/profile/RoleStatusSheet';
 import { authColors, authFonts } from '../config/authTheme';
@@ -150,22 +153,29 @@ export default function AccountProfile() {
   const volunteerDraft = RoleApplicationDraft.has('volunteer-kyc');
   const organizationDraft = RoleApplicationDraft.has('organization');
 
+  const reduced = useReducedMotion();
+  const closeSection = useCallback(() => {
+    if (logoutInFlight.current) return;
+    if (section === 'account') goBack();
+    else setSection('account');
+  }, [goBack, section]);
+  const { gesture, slide } = useSheetDismiss(closeSection, reduced, !signingOut);
+
   useFocusEffect(useCallback(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (logoutInFlight.current) return true;
-      if (section === 'account') goBack();
-      else setSection('account');
+      closeSection();
       return true;
     });
     return () => back.remove();
-  }, [goBack, section]));
+  }, [closeSection]));
 
   if (action === 'sign-out') {
     return (
       <SafeAreaView style={styles.signOutScrim}>
         <Pressable accessible={false} disabled={signingOut} style={StyleSheet.absoluteFill} onPress={goBack} />
-        <View style={styles.signOutSheet} accessibilityViewIsModal>
-          <View style={styles.grip} />
+        <Animated.View style={[styles.signOutSheet, slide]} accessibilityViewIsModal>
+          {signingOut ? <View style={styles.busyGripSpace} /> :
+            <DismissGrip gesture={gesture} label="Dismiss sign-out" onPress={closeSection} />}
           <Text accessibilityRole="header" style={styles.signOutTitle}>Sign out?</Text>
           <Text style={styles.signOutBody}>Drafts on this phone are kept. A report in progress stays active.</Text>
           {!!logoutError && <Text accessibilityRole="alert" style={styles.signOutError}>{logoutError}</Text>}
@@ -176,7 +186,7 @@ export default function AccountProfile() {
           <Pressable accessibilityRole="button" disabled={signingOut} onPress={goBack} style={styles.signOutSecondary}>
             <Text style={styles.signOutSecondaryText}>Stay signed in</Text>
           </Pressable>
-        </View>
+        </Animated.View>
       </SafeAreaView>
     );
   }
@@ -186,8 +196,11 @@ export default function AccountProfile() {
   return (
     <SafeAreaView style={styles.signOutScrim}>
       <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={goBack} />
-      <ScrollView style={styles.accountSheet} contentContainerStyle={styles.accountBody} showsVerticalScrollIndicator={false}>
-        <View style={styles.grip} />
+      <Animated.View style={[styles.accountSheet, slide]} accessibilityViewIsModal>
+        <DismissGrip gesture={gesture} label={section === "account" ? "Close Account" : "Return to Account"} onPress={closeSection} />
+        <ScrollView style={styles.accountScroll} contentContainerStyle={styles.accountBody} showsVerticalScrollIndicator={false}>
+          <AuthReveal key={section} active reduced={reduced} delay={0} duration={190}
+            initialOpacity={0.84} distance={section === "account" ? -8 : 8} style={styles.accountContent}>
         {section !== 'account' && <View style={styles.sectionHeader}>
           <Pressable accessibilityRole="button" accessibilityLabel="Back to Account" onPress={() => setSection('account')} style={styles.accountBack}>
             <ChevronLeft size={20} color={authColors.ink} />
@@ -287,15 +300,17 @@ export default function AccountProfile() {
             )}
           </View>
         )}
-      </ScrollView>
+          </AuthReveal>
+        </ScrollView>
+      </Animated.View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   signOutScrim: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: '#00000059', padding: 10 },
-  signOutSheet: { width: '100%', maxWidth: 520, borderRadius: 32, padding: 22, backgroundColor: '#FFFFFF', gap: 8 },
-  grip: { width: 36, height: 4, borderRadius: 4, backgroundColor: '#00000026', alignSelf: 'center', marginBottom: 4 },
+  signOutSheet: { width: '100%', maxWidth: 520, borderRadius: 32, padding: 22, paddingTop: 6, backgroundColor: '#FFFFFF', gap: 8 },
+  busyGripSpace: { height: 26 },
   signOutTitle: { fontFamily: authFonts.heading, fontSize: 22, color: authColors.ink },
   signOutBody: { fontFamily: authFonts.body, fontSize: 14, color: authColors.muted, marginBottom: 5 },
   signOutError: { fontFamily: authFonts.semibold, color: authColors.error, fontSize: 13 },
@@ -305,7 +320,9 @@ const styles = StyleSheet.create({
   signOutSecondaryText: { fontFamily: authFonts.bold, fontSize: 14, color: authColors.ink },
   stack: { gap: spacing.sm },
   accountSheet: { flexGrow: 0, width: '100%', maxWidth: 520, maxHeight: '92%', backgroundColor: '#FFFFFF', borderRadius: 32 },
-  accountBody: { padding: 22, gap: 10 },
+  accountScroll: { flexGrow: 0, flexShrink: 1 },
+  accountBody: { padding: 22, paddingTop: 6 },
+  accountContent: { gap: 10 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   accountLink: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1,
     borderColor: authColors.line, borderRadius: 22 },

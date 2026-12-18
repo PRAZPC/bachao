@@ -1,4 +1,7 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { FadeInUp } from 'react-native-reanimated';
+import { DismissGrip, useSheetDismiss } from '../SheetMotion';
+import { Modal, Pressable, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authColors, authFonts } from '../../app/config/authTheme';
 
@@ -11,12 +14,13 @@ export function PhotoSourceDialog({ title, replacing, reduced, onCamera, onGalle
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { gesture, slide } = useSheetDismiss(onClose, reduced);
   return (
     <Modal visible transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={onClose}>
-      <View style={[styles.scrim, { paddingBottom: Math.max(10, insets.bottom) }]}>
+      <GestureHandlerRootView style={[styles.scrim, { paddingBottom: Math.max(10, insets.bottom) }]}>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheet} accessibilityViewIsModal>
-          <View style={styles.grip} />
+        <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : FadeInUp.duration(190)} accessibilityViewIsModal>
+          <DismissGrip gesture={gesture} label="Close photo options" onPress={onClose} />
           <Text accessibilityRole="header" style={styles.title}>{replacing ? 'Replace ' : 'Add '}{title}?</Text>
           {replacing && <Text style={styles.body}>Your other photos stay as they are.</Text>}
           {[
@@ -29,16 +33,15 @@ export function PhotoSourceDialog({ title, replacing, reduced, onCamera, onGalle
               <Text style={[styles.label, item.primary && styles.primaryText]}>{item.label}</Text>
             </Pressable>
           ))}
-        </View>
-      </View>
+        </Animated.View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   scrim: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10, backgroundColor: '#00000059' },
-  sheet: { width: '100%', maxWidth: 520, padding: 22, gap: 8, borderRadius: 32, backgroundColor: '#FFFFFF' },
-  grip: { width: 36, height: 4, borderRadius: 4, backgroundColor: '#00000026', alignSelf: 'center', marginBottom: 4 },
+  sheet: { width: '100%', maxWidth: 520, padding: 22, paddingTop: 6, gap: 8, borderRadius: 32, backgroundColor: '#FFFFFF' },
   title: { color: authColors.ink, fontFamily: authFonts.heading, fontSize: 22 },
   body: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 14, marginBottom: 6 },
   button: { minHeight: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center', backgroundColor: '#1111130F' },

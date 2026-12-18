@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, BackHandler, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
+import { DismissGrip, useSheetDismiss } from '../SheetMotion';
 import { Feather } from '@expo/vector-icons';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
@@ -129,12 +132,16 @@ function AlertsSheet({
     return () => back.remove();
   }, [goBack, visible]);
 
+  const { gesture, slide } = useSheetDismiss(goBack, reduced);
+
   if (!visible) return null;
 
   const sheet = (
-    <View style={[styles.anchor, { bottom }]} accessibilityViewIsModal>
+    <Animated.View style={[styles.anchor, { bottom }, slide]} accessibilityViewIsModal>
       <HomeGlass sheet style={styles.sheet}>
-        <View style={styles.grip} />
+        <DismissGrip gesture={gesture} label={selection ? "Dismiss alert details" : "Dismiss Alerts"} onPress={goBack} />
+        <AuthReveal key={selection?.kind ?? "feed"} active reduced={reduced} delay={0} duration={190}
+          initialOpacity={0.84} distance={selection ? 8 : -8} style={styles.stageContent}>
         <View style={styles.header}>
           {selection && (
             <Pressable accessibilityRole="button" accessibilityLabel="Back to Alerts"
@@ -260,8 +267,9 @@ function AlertsSheet({
             )}
           </>
         )}
+        </AuthReveal>
       </HomeGlass>
-    </View>
+    </Animated.View>
   );
 
   if (Platform.OS === 'android') return (
@@ -273,16 +281,17 @@ function AlertsSheet({
 
   return (
     <Modal transparent statusBarTranslucent visible animationType={reduced ? 'none' : 'fade'} onRequestClose={goBack}>
-      {sheet}
+      <GestureHandlerRootView style={styles.modalRoot}>{sheet}</GestureHandlerRootView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  modalRoot: { flex: 1 },
+  stageContent: { flexShrink: 1, minHeight: 0 },
   overlay: { ...StyleSheet.absoluteFillObject, zIndex: 20 },
   anchor: { position: 'absolute', top: 56, left: 10, right: 10, justifyContent: 'flex-end', alignItems: 'center' },
   sheet: { width: '100%', maxWidth: 520, maxHeight: '100%', borderRadius: 32, paddingHorizontal: 14, paddingBottom: 14 },
-  grip: { marginTop: 12, marginBottom: 12, width: 36, height: 4, borderRadius: 4, backgroundColor: '#00000026', alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   headerAction: { height: 48, width: 48, borderRadius: 24, backgroundColor: '#FFFFFFBF', borderWidth: 1, borderColor: '#11111314',
     alignItems: 'center', justifyContent: 'center' },

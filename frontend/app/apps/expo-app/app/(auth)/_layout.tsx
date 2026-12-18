@@ -6,7 +6,7 @@ export default function AuthLayout() {
   const reduced = useReducedMotion();
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, animation: reduced ? 'none' : 'default' }}>
       <Stack.Screen name="sign-up" /> {/* Phone input */}
       <Stack.Screen name="otp-verify" options={{ animation: reduced ? 'none' : 'fade' }} />
       <Stack.Screen name="user-type-select" />

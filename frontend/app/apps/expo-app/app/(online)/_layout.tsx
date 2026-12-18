@@ -1,5 +1,6 @@
 import { Redirect, Stack } from 'expo-router';
 import React, { useEffect, useState } from 'react';
+import { useReducedMotion } from 'react-native-reanimated';
 import { Session } from '../services/session';
 
 /**
@@ -7,6 +8,8 @@ import { Session } from '../services/session';
  * backend accepts, the visitor is sent back to the phone screen.
  */
 export default function OnlineLayout() {
+  const reduced = useReducedMotion();
+  const sheetOptions = { presentation: 'transparentModal', animation: reduced ? 'none' : 'slide_from_bottom' } as const;
   const [gate, setGate] = useState<'checking' | 'allowed' | 'denied'>('checking');
 
   useEffect(() => {
@@ -27,19 +30,19 @@ export default function OnlineLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
-        animation: 'fade',
+        animation: reduced ? 'none' : 'fade',
         gestureEnabled: true,
       }}
     >
       <Stack.Screen name="home" />
       <Stack.Screen name="sub-emergency" />
       <Stack.Screen name="profile" />
-      <Stack.Screen name="account-details" options={{ presentation: 'transparentModal' }} />
+      <Stack.Screen name="account-details" options={sheetOptions} />
       <Stack.Screen name="guardian-incidents" />
       <Stack.Screen name="organization-alerts" />
-      <Stack.Screen name="organization-members" options={{ presentation: 'transparentModal' }} />
-      <Stack.Screen name="organization-status" options={{ presentation: 'transparentModal' }} />
-      <Stack.Screen name="volunteer-status" options={{ presentation: 'transparentModal' }} />
+      <Stack.Screen name="organization-members" options={sheetOptions} />
+      <Stack.Screen name="organization-status" options={sheetOptions} />
+      <Stack.Screen name="volunteer-status" options={sheetOptions} />
     </Stack>
   );
 }
