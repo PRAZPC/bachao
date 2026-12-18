@@ -53,10 +53,20 @@ export const HomeMap = memo(function HomeMap({ state, keepLocationActive = false
     }
   }, []);
 
+  const resize = useCallback(() => {
+    if (Platform.OS === 'web') {
+      const frame = browser.current?.contentWindow as (Window & { resizeHomeMap?: () => void }) | null;
+      frame?.resizeHomeMap?.();
+    } else {
+      native.current?.injectJavaScript('window.resizeHomeMap?.(); true;');
+    }
+  }, []);
+
   const initialize = useCallback(() => {
     update();
     pushPose(latestPose.current);
-  }, [pushPose, update]);
+    resize();
+  }, [pushPose, resize, update]);
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -69,7 +79,7 @@ export const HomeMap = memo(function HomeMap({ state, keepLocationActive = false
 
   useEffect(() => { update(); }, [state, ambulanceImage, update]);
   return (
-    <View style={styles.map} pointerEvents={state.activity ? 'none' : 'auto'}>
+    <View style={styles.map} onLayout={resize} pointerEvents={state.activity ? 'none' : 'auto'}>
       {Platform.OS === 'web' ? createElement('iframe', {
         ref: browser, srcDoc: html, title: 'Emergency map', onLoad: initialize,
         style: { width: '100%', height: '100%', border: 0 },

@@ -57,7 +57,8 @@ export function buildHomeMapHtml(android: boolean) {
 html,body,#map-scene,#map,.fallback{margin:0;position:absolute;inset:0;overflow:hidden}
 body{background:#ECE9E2;overscroll-behavior:none}
 #map{touch-action:none;opacity:0;pointer-events:none;transition:opacity 250ms ease-out}
-#map.ready{opacity:1;pointer-events:auto}
+#map.ready{opacity:1;pointer-events:auto;background:#F6F2EB}
+body.map-ready .fallback{display:none}
 body.reduced-motion #map{transition:none}
 body.reduced-motion .location::before{animation:none;transform:scale(.8)}
 body.activity #map-scene{filter:blur(6px);transform:scale(1.08);pointer-events:none}
@@ -127,6 +128,22 @@ function initializeHomeMap() {
       ${android ? 'pixelRatio: Math.min(window.devicePixelRatio || 1, 1.75),' : ''}
     });
     map.touchZoomRotate.disableRotation();
+    let mapWidth = 0;
+    let mapHeight = 0;
+    function resizeMap() {
+      const width = element.clientWidth;
+      const height = element.clientHeight;
+      if (!width || !height || (width === mapWidth && height === mapHeight)) return;
+      mapWidth = width;
+      mapHeight = height;
+      map.resize();
+    }
+    window.resizeHomeMap = () => requestAnimationFrame(resizeMap);
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(window.resizeHomeMap).observe(element);
+    }
+    window.addEventListener?.('resize', window.resizeHomeMap);
+    window.visualViewport?.addEventListener('resize', window.resizeHomeMap);
     const markerElement = document.createElement('div');
     markerElement.className = 'location';
     const marker = new maplibregl.Marker({ element: markerElement });
@@ -185,7 +202,11 @@ function initializeHomeMap() {
     });
     map.once('load', () => {
       const stylesheet = document.getElementById('map-style');
-      const reveal = () => requestAnimationFrame(() => element.classList.add('ready'));
+      const reveal = () => requestAnimationFrame(() => {
+        resizeMap();
+        document.body.classList.toggle('map-ready', true);
+        element.classList.add('ready');
+      });
       if (stylesheet.media === 'all') reveal();
       else stylesheet.addEventListener('load', reveal, { once: true });
     });
