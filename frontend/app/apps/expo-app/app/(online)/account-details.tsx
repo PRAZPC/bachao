@@ -9,12 +9,15 @@ import {
   BackHandler,
   Pressable,
   Image,
+  useWindowDimensions,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { ChevronRight } from 'lucide-react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
-import { AuthReveal } from '../../components/auth/AuthReveal';
+import { HomeTabPane } from '../../components/home/HomeTabPane';
+import { DrawerTabs, type DrawerTabItem } from '../../components/ui/DrawerTabs';
 import { DismissGrip, sheetEnter, useSheetDismiss } from '../../components/SheetMotion';
 import { AccountRoleCard } from '../../components/profile/AccountRoleCard';
 import { RoleStatusAction } from '../../components/profile/RoleStatusSheet';
@@ -42,6 +45,15 @@ const GUARDIAN_PROFILE_KEY = ['profile', 'guardian'] as const;
 const ORGANIZATION_PROFILE_KEY = ['profile', 'organization'] as const;
 const VOLUNTEER_PROFILE_KEY = ['profile', 'volunteer'] as const;
 
+type AccountSection = 'account' | 'details' | 'documents' | 'roles';
+type AccountPage = Exclude<AccountSection, 'account'>;
+
+const accountPages: Record<AccountPage, DrawerTabItem<AccountSection> & { title: string }> = {
+  details: { key: 'details', label: 'Details', closeLabel: 'Close Personal details', title: 'Personal details' },
+  documents: { key: 'documents', label: 'Documents', closeLabel: 'Close Protected documents', title: 'Protected documents' },
+  roles: { key: 'roles', label: 'Applications', closeLabel: 'Close Role applications', title: 'Role applications' },
+};
+
 function AccountDetail({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.detail}>
@@ -67,6 +79,7 @@ function AccountLink({ title, description, onPress }: { title: string; descripti
 export default function AccountProfile() {
   const { action } = useLocalSearchParams<{ action?: string }>();
   const router = useRouter();
+  const { height } = useWindowDimensions();
   const queryClient = useQueryClient();
   const { canReachInternet } = useNetworkStatus();
   const session = useSyncExternalStore(
@@ -79,12 +92,29 @@ export default function AccountProfile() {
     }
   }, [queryClient, session]));
 
+  const [section, setSection] = useState<AccountSection>('account');
+  const [openPages, setOpenPages] = useState<AccountPage[]>([]);
+  const tabsOpen = openPages.length > 0;
+
+  function openPage(page: AccountPage) {
+    setOpenPages(current => current.includes(page) ? current : [...current, page]);
+    setSection(page);
+  }
+
+  const closePage = useCallback((page: AccountSection) => {
+    setOpenPages(current => current.filter(item => item !== page));
+    setSection(current => current === page ? 'account' : current);
+  }, []);
+
   const userQuery = useQuery({
     queryKey: [...USER_PROFILE_KEY, session],
     queryFn: () => UserService.getUserProfile(),
     retry: false,
     enabled: canReachInternet && action !== 'sign-out',
   });
+
+  const canLoadRoles = section === 'roles' && canReachInternet &&
+    !!userQuery.data && userQuery.data.is_verified !== false && action !== 'sign-out';
 
   // A 404 here only means the user is not a guardian, which is normal.
   const guardianQuery = useQuery({
@@ -98,10 +128,9 @@ export default function AccountProfile() {
       }
     },
     retry: false,
-    enabled: canReachInternet && action !== 'sign-out',
+    enabled: canLoadRoles,
   });
 
-  const [section, setSection] = useState<'account' | 'details' | 'roles' | 'documents'>('account');
   const [photoAttempt, setPhotoAttempt] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
@@ -110,13 +139,13 @@ export default function AccountProfile() {
   const organizationQuery = useQuery({
     queryKey: [...ORGANIZATION_PROFILE_KEY, session],
     queryFn: () => OrganizationsService.getMine(),
-    enabled: canReachInternet && !!userQuery.data && action !== 'sign-out',
+    enabled: canLoadRoles,
     retry: false,
   });
   const volunteerQuery = useQuery({
     queryKey: [...VOLUNTEER_PROFILE_KEY, session],
     queryFn: () => VolunteersService.getMine(),
-    enabled: canReachInternet && !!userQuery.data && action !== 'sign-out',
+    enabled: canLoadRoles,
     retry: false,
   });
 
@@ -157,8 +186,8 @@ export default function AccountProfile() {
   const closeSection = useCallback(() => {
     if (logoutInFlight.current) return;
     if (section === 'account') goBack();
-    else setSection('account');
-  }, [goBack, section]);
+    else closePage(section);
+  }, [closePage, goBack, section]);
   const { gesture, slide, dismiss, closing } = useSheetDismiss(
     closeSection, reduced, !signingOut, section === 'account',
   );
@@ -174,7 +203,7 @@ export default function AccountProfile() {
   if (action === 'sign-out') {
     return (
       <SafeAreaView style={styles.signOutScrim}>
-        <Pressable accessible={false} disabled={signingOut} style={StyleSheet.absoluteFill} onPress={section === 'account' ? dismiss : goBack} />
+        <Pressable accessible={false} disabled={signingOut} style={StyleSheet.absoluteFill} onPress={dismiss} />
         <Animated.View style={[styles.signOutSheet, slide]} entering={reduced ? undefined : sheetEnter}
           pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
           {signingOut ? <View style={styles.busyGripSpace} /> :
@@ -194,120 +223,151 @@ export default function AccountProfile() {
     );
   }
 
-
-  const heading = section === 'details' ? 'Personal details' : section === 'documents' ? 'Protected documents' : 'Role applications';
+  const tabs: DrawerTabItem<AccountSection>[] = [
+    { key: 'account', label: 'Account' }, ...openPages.map(page => accountPages[page]),
+  ];
+  const panelHeight = Math.min(570, Math.max(0, height * 0.86));
   return (
     <SafeAreaView style={styles.signOutScrim}>
-      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={section === 'account' ? dismiss : goBack} />
-      <Animated.View style={[styles.accountSheet, slide]} entering={reduced ? undefined : sheetEnter}
+      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
+      <Animated.View style={[styles.accountSheet, tabsOpen && { height: panelHeight }, slide]}
+        entering={reduced ? undefined : sheetEnter}
         pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
-        <DismissGrip gesture={gesture} label={section === "account" ? "Close Account" : "Return to Account"} onPress={dismiss} />
-        <ScrollView style={styles.accountScroll} contentContainerStyle={styles.accountBody} showsVerticalScrollIndicator={false}>
-          <AuthReveal key={section} active reduced={reduced} delay={0} duration={190}
-            initialOpacity={0.84} distance={section === "account" ? -8 : 8} style={styles.accountContent}>
-        {section !== 'account' && <View style={styles.sectionHeader}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to Account" onPress={() => setSection('account')} style={styles.accountBack}>
-            <ChevronLeft size={20} color={authColors.ink} />
-          </Pressable>
-          <Text accessibilityRole="header" style={styles.signOutTitle}>{heading}</Text>
-        </View>}
-        {!user ? (
-          <View style={styles.stack}>
-            {userQuery.isLoading ? <ActivityIndicator accessibilityLabel="Loading profile" color={authColors.red} /> :
-              <Text accessibilityLiveRegion="polite" style={styles.body}>
-                {canReachInternet ? 'Could not load your profile.' : 'You’re offline. Reconnect to see your account.'}
-              </Text>}
-            {canReachInternet && userQuery.isError && <AccountLink title="Retry" description="Refresh account details" onPress={() => void userQuery.refetch()} />}
-          </View>
-        ) : section === 'account' ? (
-          <>
-            <View style={styles.identity}>
-              <View style={styles.avatar}>
-                {avatar.status === 'ready' ? <Image source={{ uri: avatar.uri }} style={styles.avatarImage} accessibilityLabel="Your profile photo" /> :
-                  <Text style={styles.initials}>{(user.name ?? '').trim().slice(0, 1).toUpperCase() || 'B'}</Text>}
+        {tabsOpen ? (
+          <GestureDetector gesture={gesture} touchAction="pan-x">
+            <View style={styles.tabStrip}>
+              <DrawerTabs items={tabs} selected={section} onSelect={setSection} onClose={closePage}
+                scrollable={tabs.length > 2} />
+            </View>
+          </GestureDetector>
+        ) : <DismissGrip gesture={gesture} label="Close Account" onPress={dismiss} />}
+        <View style={tabsOpen ? styles.panes : styles.accountScroll}>
+          <HomeTabPane name="account-overview" active={section === 'account'} reduced={reduced || !tabsOpen}
+            inline={!tabsOpen}>
+            <ScrollView style={styles.accountScroll} contentContainerStyle={styles.accountBody} showsVerticalScrollIndicator={false}>
+              <View style={styles.accountContent}>
+                {!user ? (
+                  <View style={styles.stack}>
+                    {userQuery.isLoading ? <ActivityIndicator accessibilityLabel="Loading profile" color={authColors.red} /> :
+                      <Text accessibilityLiveRegion="polite" style={styles.body}>
+                        {canReachInternet ? 'Could not load your profile.' : 'You’re offline. Reconnect to see your account.'}
+                      </Text>}
+                    {canReachInternet && userQuery.isError && <AccountLink title="Retry" description="Refresh account details" onPress={() => void userQuery.refetch()} />}
+                  </View>
+                ) : (
+                  <>
+                    <View style={styles.identity}>
+                      <View style={styles.avatar}>
+                        {avatar.status === 'ready' ? <Image source={{ uri: avatar.uri }} style={styles.avatarImage} accessibilityLabel="Your profile photo" /> :
+                          <Text style={styles.initials}>{(user.name ?? '').trim().slice(0, 1).toUpperCase() || 'B'}</Text>}
+                      </View>
+                      <View style={styles.identityCopy}>
+                        <Text accessibilityRole="header" style={styles.signOutTitle}>{textOrNotProvided(user.name)}</Text>
+                        <Text style={[styles.verification, user.is_verified === false && styles.verificationPending]}>
+                          {user.is_verified === false ? 'Not verified' : user.role === 'user' ? 'Verified citizen' : formatRole(user.role)}
+                        </Text>
+                      </View>
+                      <Pressable accessibilityRole="button" onPress={dismiss} style={styles.accountBack}>
+                        <Text style={styles.accountLinkLabel}>Done</Text>
+                      </Pressable>
+                    </View>
+                    {!canReachInternet && <Text style={styles.accountNotice}>You’re offline. Showing saved details.</Text>}
+                    {avatar.status === 'error' && canReachInternet && <AccountLink title="Couldn’t load your photo" description="Retry"
+                      onPress={() => setPhotoAttempt(value => value + 1)} />}
+                    {user.is_verified === false && <Text style={styles.accountNotice}>Verify your identity to apply for roles.</Text>}
+                    <AccountLink title="Personal details" description="Name, phone and email" onPress={() => openPage('details')} />
+                    <AccountLink title="Protected documents" description="Identity photos" onPress={() => openPage('documents')} />
+                    <AccountLink title="Role applications" description="Guardian, Volunteer and Organization" onPress={() => openPage('roles')} />
+                  </>
+                )}
               </View>
-              <View style={styles.identityCopy}>
-                <Text accessibilityRole="header" style={styles.signOutTitle}>{textOrNotProvided(user.name)}</Text>
-                <Text style={[styles.verification, user.is_verified === false && styles.verificationPending]}>
-                  {user.is_verified === false ? 'Not verified' : user.role === 'user' ? 'Verified citizen' : formatRole(user.role)}
-                </Text>
-              </View>
-              <Pressable accessibilityRole="button" onPress={dismiss} style={styles.accountBack}>
-                <Text style={styles.accountLinkLabel}>Done</Text>
-              </Pressable>
-            </View>
-            {!canReachInternet && <Text style={styles.accountNotice}>You’re offline. Showing saved details.</Text>}
-            {avatar.status === 'error' && canReachInternet && <AccountLink title="Couldn’t load your photo" description="Retry"
-              onPress={() => setPhotoAttempt(value => value + 1)} />}
-            {user.is_verified === false && <Text style={styles.accountNotice}>Verify your identity to apply for roles.</Text>}
-            <AccountLink title="Personal details" description="Name, phone and email" onPress={() => setSection('details')} />
-            <AccountLink title="Protected documents" description="Identity photos" onPress={() => setSection('documents')} />
-            <AccountLink title="Role applications" description="Guardian, Volunteer and Organization" onPress={() => setSection('roles')} />
-          </>
-        ) : section === 'details' ? (
-          <>
-            <View style={styles.detailGroup}>
-              <AccountDetail label="Name" value={textOrNotProvided(user.name)} />
-              <AccountDetail label="Age" value={textOrNotProvided(user.age)} />
-            </View>
-            <View style={styles.detailGroup}>
-              <AccountDetail label="Phone" value={textOrNotProvided(user.phone_number)} />
-              <AccountDetail label="Email" value={textOrNotProvided(user.email)} />
-            </View>
-            <AccountDetail label="Joined" value={formatMemberSince(user.created_at)} />
-          </>
-        ) : section === 'documents' ? (
-          user.is_verified === false || !canReachInternet ? (
-            <Text style={styles.accountNotice}>{canReachInternet ? 'Documents are hidden until your identity is verified.' : 'Reconnect to view your documents.'}</Text>
-          ) : <ProtectedDocuments key={`${session}:${user.id}`} userId={user.id} />
-        ) : user.is_verified === false ? (
-          <Text style={styles.accountNotice}>Verify your identity to apply for roles.</Text>
-        ) : !canReachInternet ? (
-          <Text style={styles.accountNotice}>Reconnect to check your applications.</Text>
-        ) : (
-          <View style={styles.stack}>
-            <AccountRoleCard role="guardian"
-              status={guardian ? { label: guardianStatusLabel(guardian), tone: guardian.is_approved ? 'ok' : 'warn' }
-                : guardianDraft ? { label: 'Draft saved' } : undefined}
-              details={guardian
-                ? `${textOrNotProvided(guardian.certificate_type)} · ${guardian.total_responses} responses · ${guardian.successful_responses} successful`
-                : undefined}
-              action={guardian
-                ? guardian.is_approved ? { label: 'Open Guardian alerts', onPress: () => router.push('/(online)/guardian-incidents') } : undefined
-                : guardianQuery.isSuccess && !guardianQuery.isFetching ? {
-                  label: guardianDraft ? 'Continue guardian application' : 'Apply to be a guardian',
-                  onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/guardian', params: { from: 'profile' } }),
-                } : undefined} />
-            <AccountRoleCard role="volunteer"
-              status={volunteer ? { label: volunteer.stage.replace(/_/g, ' ') }
-                : volunteerDraft ? { label: 'Draft saved' } : undefined}
-              action={volunteer ? { label: 'View volunteer application', onPress: () => router.push({ pathname: '/(online)/volunteer-status', params: { from: 'account' } }) }
-                : volunteerQuery.isSuccess && !volunteerQuery.isFetching ? {
-                  label: volunteerDraft ? 'Continue volunteer application' : 'Apply to volunteer',
-                  onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params: { from: 'profile' } }),
-                } : undefined} />
-            <AccountRoleCard role="organization"
-              status={organizationDraft && !organization ? { label: 'Draft saved' } : undefined}
-              details={organization?.name}
-              action={organization ? { label: 'View organization status', onPress: () => router.push({ pathname: '/(online)/organization-status', params: { from: 'account' } }) }
-                : organizationQuery.isSuccess && !organizationQuery.isFetching ? {
-                  label: organizationDraft ? 'Continue organization application' : 'Apply as an organization',
-                  onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } }),
-                } : undefined} />
-            {rolesLoading && <Text accessibilityLiveRegion="polite" style={styles.caption}>Checking roles and applications…</Text>}
-            {rolesFailed && (
-              <RoleStatusAction label="Retry roles and applications" variant="secondary" onPress={() => {
-                if (guardianQuery.isError) void guardianQuery.refetch();
-                if (organizationQuery.isError) void organizationQuery.refetch();
-                if (volunteerQuery.isError) void volunteerQuery.refetch();
-              }} />
-            )}
-          </View>
-        )}
-          </AuthReveal>
-        </ScrollView>
+            </ScrollView>
+          </HomeTabPane>
+          {user && openPages.includes('details') && (
+            <AccountPane page="details" active={section === 'details'} reduced={reduced}>
+              <>
+                <View style={styles.detailGroup}>
+                  <AccountDetail label="Name" value={textOrNotProvided(user.name)} />
+                  <AccountDetail label="Age" value={textOrNotProvided(user.age)} />
+                </View>
+                <View style={styles.detailGroup}>
+                  <AccountDetail label="Phone" value={textOrNotProvided(user.phone_number)} />
+                  <AccountDetail label="Email" value={textOrNotProvided(user.email)} />
+                </View>
+                <AccountDetail label="Joined" value={formatMemberSince(user.created_at)} />
+              </>
+            </AccountPane>
+          )}
+          {user && section === 'documents' && (
+            <AccountPane page="documents" active reduced={reduced}>
+              {user.is_verified === false || !canReachInternet ? (
+                <Text style={styles.accountNotice}>{canReachInternet ? 'Documents are hidden until your identity is verified.' : 'Reconnect to view your documents.'}</Text>
+              ) : <ProtectedDocuments key={`${session}:${user.id}`} userId={user.id} />}
+            </AccountPane>
+          )}
+          {user && openPages.includes('roles') && (
+            <AccountPane page="roles" active={section === 'roles'} reduced={reduced}>
+              {user.is_verified === false ? (
+                  <Text style={styles.accountNotice}>Verify your identity to apply for roles.</Text>
+                ) : !canReachInternet ? (
+                  <Text style={styles.accountNotice}>Reconnect to check your applications.</Text>
+                ) : (
+                  <View style={styles.stack}>
+                    <AccountRoleCard role="guardian"
+                      status={guardian ? { label: guardianStatusLabel(guardian), tone: guardian.is_approved ? 'ok' : 'warn' }
+                        : guardianDraft ? { label: 'Draft saved' } : undefined}
+                      details={guardian
+                        ? `${textOrNotProvided(guardian.certificate_type)} · ${guardian.total_responses} responses · ${guardian.successful_responses} successful`
+                        : undefined}
+                      action={guardian
+                        ? guardian.is_approved ? { label: 'Open Guardian alerts', onPress: () => router.push('/(online)/guardian-incidents') } : undefined
+                        : guardianQuery.isSuccess && !guardianQuery.isFetching ? {
+                          label: guardianDraft ? 'Continue guardian application' : 'Apply to be a guardian',
+                          onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/guardian', params: { from: 'profile' } }),
+                        } : undefined} />
+                    <AccountRoleCard role="volunteer"
+                      status={volunteer ? { label: volunteer.stage.replace(/_/g, ' ') }
+                        : volunteerDraft ? { label: 'Draft saved' } : undefined}
+                      action={volunteer ? { label: 'View volunteer application', onPress: () => router.push({ pathname: '/(online)/volunteer-status', params: { from: 'account' } }) }
+                        : volunteerQuery.isSuccess && !volunteerQuery.isFetching ? {
+                          label: volunteerDraft ? 'Continue volunteer application' : 'Apply to volunteer',
+                          onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params: { from: 'profile' } }),
+                        } : undefined} />
+                    <AccountRoleCard role="organization"
+                      status={organizationDraft && !organization ? { label: 'Draft saved' } : undefined}
+                      details={organization?.name}
+                      action={organization ? { label: 'View organization status', onPress: () => router.push({ pathname: '/(online)/organization-status', params: { from: 'account' } }) }
+                        : organizationQuery.isSuccess && !organizationQuery.isFetching ? {
+                          label: organizationDraft ? 'Continue organization application' : 'Apply as an organization',
+                          onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } }),
+                        } : undefined} />
+                    {rolesLoading && <Text accessibilityLiveRegion="polite" style={styles.caption}>Checking roles and applications…</Text>}
+                    {rolesFailed && (
+                      <RoleStatusAction label="Retry roles and applications" variant="secondary" onPress={() => {
+                        if (guardianQuery.isError) void guardianQuery.refetch();
+                        if (organizationQuery.isError) void organizationQuery.refetch();
+                        if (volunteerQuery.isError) void volunteerQuery.refetch();
+                      }} />
+                    )}
+                  </View>)}
+            </AccountPane>
+          )}
+        </View>
       </Animated.View>
     </SafeAreaView>
+  );
+}
+
+function AccountPane({ page, active, reduced, children }: {
+  page: AccountPage; active: boolean; reduced: boolean; children: React.ReactNode;
+}) {
+  return (
+    <HomeTabPane name={'account-' + page} active={active} reduced={reduced}>
+      <ScrollView contentContainerStyle={[styles.accountBody, styles.accountContent]} showsVerticalScrollIndicator={false}>
+        <Text accessibilityRole="header" style={styles.signOutTitle}>{accountPages[page].title}</Text>
+        {children}
+      </ScrollView>
+    </HomeTabPane>
   );
 }
 
@@ -327,7 +387,8 @@ const styles = StyleSheet.create({
   accountScroll: { flexGrow: 0, flexShrink: 1 },
   accountBody: { padding: 22, paddingTop: 6 },
   accountContent: { gap: 10 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tabStrip: { paddingHorizontal: 16, flexShrink: 0 },
+  panes: { flex: 1, minHeight: 0 },
   accountLink: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1,
     borderColor: authColors.line, borderRadius: 22 },
   accountLinkLabel: { color: authColors.ink, fontFamily: authFonts.bold, fontSize: 14 },

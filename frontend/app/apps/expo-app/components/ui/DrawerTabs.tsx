@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { authColors, authFonts } from '../../app/config/authTheme';
 
@@ -10,21 +11,41 @@ export type DrawerTabItem<Key extends string> = {
   closeLabel?: string;
 };
 
-export function DrawerTabs<Key extends string>({ items, selected, onSelect, onClose, disabled }: {
+export function DrawerTabs<Key extends string>({ items, selected, onSelect, onClose, disabled, scrollable = false }: {
   items: readonly DrawerTabItem<Key>[];
   selected: Key;
   onSelect: (tab: Key) => void;
   onClose?: (tab: Key) => void;
   disabled?: boolean;
+  scrollable?: boolean;
 }) {
-  return (
+  const scroll = useRef<ScrollView>(null);
+  const bounds = useRef<Partial<Record<Key, { x: number; width: number }>>>({});
+  const viewport = useRef(0);
+
+  const revealSelected = useCallback(() => {
+    const position = bounds.current[selected];
+    if (!scrollable || !position || !viewport.current) return;
+    scroll.current?.scrollTo({
+      x: Math.max(0, position.x + position.width / 2 - viewport.current / 2), animated: false,
+    });
+  }, [scrollable, selected]);
+
+  useEffect(revealSelected, [revealSelected]);
+  const content = (
     <View style={styles.strip} accessibilityRole="tablist">
       <View style={styles.baseline} pointerEvents="none" />
       {items.map(item => {
         const active = selected === item.key;
         const closeLabel = onClose && item.closeLabel;
         return (
-          <View key={item.key} style={[styles.tabSlot, !!closeLabel && styles.closableSlot, active && styles.selectedSlot]}>
+          <View key={item.key}
+            onLayout={scrollable ? ({ nativeEvent: { layout } }) => {
+              bounds.current[item.key] = layout;
+              if (active) revealSelected();
+            } : undefined}
+            style={[styles.tabSlot, !!closeLabel && styles.closableSlot,
+              scrollable && (closeLabel ? styles.scrollClosable : styles.scrollTab), active && styles.selectedSlot]}>
             <View pointerEvents="none" style={[styles.face, active && styles.selectedFace]} />
             <DrawerTab label={item.label} selected={active} disabled={disabled} onPress={() => onSelect(item.key)} />
             {closeLabel && onClose && (
@@ -38,6 +59,15 @@ export function DrawerTabs<Key extends string>({ items, selected, onSelect, onCl
       })}
     </View>
   );
+  return scrollable ? (
+    <ScrollView horizontal ref={scroll} showsHorizontalScrollIndicator={false} style={styles.scroll}
+      onLayout={event => {
+        viewport.current = event.nativeEvent.layout.width;
+        revealSelected();
+      }}>
+      {content}
+    </ScrollView>
+  ) : content;
 }
 
 function DrawerTab({ label, selected, disabled, onPress }: {
@@ -45,7 +75,7 @@ function DrawerTab({ label, selected, disabled, onPress }: {
 }) {
   const color = selected ? authColors.ink : authColors.muted;
   return (
-    <Pressable accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected, disabled }} disabled={disabled}
+    <Pressable accessibilityRole="tab" accessibilityLabel={label} aria-selected={selected} accessibilityState={{ selected, disabled }} disabled={disabled}
       onPress={onPress} style={styles.tab}>
       <Text numberOfLines={1} style={[styles.label, { color }]}>{label}</Text>
     </Pressable>
@@ -54,6 +84,9 @@ function DrawerTab({ label, selected, disabled, onPress }: {
 
 const styles = StyleSheet.create({
   strip: { flexDirection: 'row', flexShrink: 0, gap: 4, height: drawerTabHeight },
+  scroll: { flexGrow: 0, flexShrink: 0 },
+  scrollTab: { width: 86, flex: 0 },
+  scrollClosable: { width: 130, flex: 0 },
   baseline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: authColors.line },
   tabSlot: { flex: 1, flexDirection: 'row', minWidth: 0 },
   closableSlot: { minWidth: 104 },

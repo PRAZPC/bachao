@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
@@ -14,6 +14,7 @@ import { authColors, authFonts } from '../../app/config/authTheme';
 import ApiClient from '../../app/services/api/client';
 import { UserService, type EmergencyContact } from '../../app/services/api/user.service';
 import { HomeIcon } from '../home/HomeIcon';
+import { ProfileSheetHeader } from './ProfileSheetHeader';
 
 type Editor = { kind: 'edit'; contact?: EmergencyContact } | { kind: 'remove'; contact: EmergencyContact };
 
@@ -32,11 +33,19 @@ export function ContactsSheet({ session, offline, reduced, onClose }: {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
+  const scroll = useRef<ScrollView>(null);
+  const listOffset = useRef(0);
+  const stage = editor?.kind ?? 'list';
+
+  useLayoutEffect(() => {
+    scroll.current?.scrollTo({ y: stage === 'list' ? listOffset.current : 0, animated: false });
+  }, [stage]);
 
   function back() {
     if (pending.current) return;
     if (!editor) onClose();
     else {
+      Keyboard.dismiss();
       setEditor(null);
       setError('');
     }
@@ -75,6 +84,7 @@ export function ContactsSheet({ session, offline, reduced, onClose }: {
             : [...contacts, saved] };
         });
       }
+      Keyboard.dismiss();
       setEditor(null);
       if (editor.contact?.id === 'primary') void client.invalidateQueries({ queryKey: ['profile', 'user', session] });
     } catch {
@@ -95,16 +105,14 @@ export function ContactsSheet({ session, offline, reduced, onClose }: {
         <Pressable accessible={false} onPress={dismiss} style={StyleSheet.absoluteFill} />
         <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : sheetEnter} pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
           {saving ? <View style={styles.busyGripSpace} /> : <DismissGrip gesture={gesture} label={editor ? 'Cancel changes' : 'Close Contacts'} onPress={dismiss} />}
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <AuthReveal key={editor?.kind ?? 'list'} active reduced={reduced} delay={0} duration={190}
+          <ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+            onScroll={stage === 'list' ? event => { listOffset.current = event.nativeEvent.contentOffset.y; } : undefined}
+            scrollEventThrottle={64}>
+          <AuthReveal key={stage} active reduced={reduced} delay={0} duration={190}
             initialOpacity={0.84} distance={editor ? 8 : -8} style={styles.stage}>
-          <View style={styles.header}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={dismiss} style={styles.back}>
-              <HomeIcon name="back" />
-            </Pressable>
-            <Text accessibilityRole="header" style={styles.title}>{editor?.kind === 'remove' ? `Remove ${editor.contact.name || 'contact'}?` :
-              editor?.kind === 'edit' ? editor.contact ? 'Edit contact' : 'Add contact' : 'Contacts'}</Text>
-          </View>
+          <ProfileSheetHeader back={!!editor} disabled={saving} onPress={dismiss}
+            title={editor?.kind === 'remove' ? `Remove ${editor.contact.name || 'contact'}?`
+              : editor?.kind === 'edit' ? editor.contact ? 'Edit contact' : 'Add contact' : 'Contacts'} />
           {offline && <Text style={styles.notice}>You’re offline. Reconnect to add or edit contacts.</Text>}
           {!!error && <Text accessibilityRole="alert" style={styles.notice}>{error}</Text>}
           {editor ? (
@@ -144,7 +152,7 @@ export function ContactsSheet({ session, offline, reduced, onClose }: {
                     </Pressable>
                     <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${contact.name || 'contact'}`}
                       accessibilityState={{ disabled: offline }} disabled={offline}
-                      onPress={() => setEditor({ kind: 'remove', contact })}
+                      onPress={() => { setError(''); setEditor({ kind: 'remove', contact }); }}
                       android_ripple={{ color: authColors.line }} style={[styles.iconButton, offline && styles.iconDisabled]}>
                       <Trash2 size={18} color={authColors.error} strokeWidth={1.8} />
                     </Pressable>
@@ -173,9 +181,6 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { padding: 22, paddingTop: 6 },
   stage: { gap: 10 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  back: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, fontFamily: authFonts.heading, color: authColors.ink, fontSize: 22 },
   label: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 14 },
   caption: { fontFamily: authFonts.body, color: authColors.muted, fontSize: 13 },
   notice: { borderRadius: 15, padding: 11, backgroundColor: '#FDF1D8', color: '#6B4700', fontFamily: authFonts.semibold, fontSize: 13 },
@@ -185,7 +190,7 @@ const styles = StyleSheet.create({
   iconButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: authColors.soft, overflow: 'hidden',
     alignItems: 'center', justifyContent: 'center' },
   iconDisabled: { opacity: 0.45 },
-  field: { paddingHorizontal: 14, minHeight: 44, borderWidth: 1, borderColor: authColors.line, borderRadius: 14, color: authColors.ink },
+  field: { paddingHorizontal: 14, minHeight: 48, borderWidth: 1, borderColor: authColors.line, borderRadius: 14, color: authColors.ink },
   primary: { minHeight: 56, borderRadius: 28, backgroundColor: authColors.ink, alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: '#FFFFFF', fontFamily: authFonts.bold, fontSize: 14 },
   secondary: { minHeight: 48, borderRadius: 24, backgroundColor: '#1111130F', alignItems: 'center', justifyContent: 'center' },

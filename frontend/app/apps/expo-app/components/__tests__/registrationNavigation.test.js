@@ -1,6 +1,9 @@
 import React from 'react';
 import { Animated, Text, TextInput } from 'react-native';
 import { act, create } from 'react-test-renderer';
+import * as ImagePicker from 'expo-image-picker';
+import DocumentUpload from '../../app/(auth)/document-upload';
+import { DrawerTabs } from '../ui/DrawerTabs';
 import Verification from '../../app/(auth)/otp-verify';
 import RolePicker from '../../app/(auth)/user-type-select';
 import RegistrationDraft from '../../app/services/registrationDraft';
@@ -21,6 +24,9 @@ jest.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+jest.mock('../auth/IdentityPhotoSlot', () => ({ IdentityPhotoSlot: 'IdentityPhotoSlot' }));
+jest.mock('../auth/PhotoSourceDialog', () => ({ PhotoSourceDialog: 'PhotoSourceDialog' }));
 jest.mock('../onboarding/EntryButton', () => ({ EntryButton: 'EntryButton' }));
 jest.mock('../ui', () => ({
   AppBar: 'AppBar', Button: 'Button', Card: 'Card', ProgressBars: 'ProgressBars',
@@ -28,7 +34,8 @@ jest.mock('../ui', () => ({
 jest.mock('../../app/services/api', () => ({ UserService: { verifyPhone: jest.fn(), registerStep1: jest.fn() } }));
 jest.mock('../../app/services/registrationDraft', () => ({
   __esModule: true,
-  default: { startVerified: jest.fn().mockResolvedValue(undefined), clear: jest.fn(), hasSession: jest.fn() },
+  default: { startVerified: jest.fn().mockResolvedValue(undefined), clear: jest.fn(), hasSession: jest.fn(),
+    getPhotos: jest.fn(), selectPhoto: jest.fn() },
 }));
 
 let tree;
@@ -164,4 +171,36 @@ test('role selection without a session routes to the document recovery screen', 
   mount(<RolePicker />);
   expect(tree.root.findByType('Redirect').props.href).toBe('/(auth)/document-upload');
   expect(tree.root.findAllByType('Card')).toHaveLength(0);
+});
+
+
+test('registration photo tabs retain each attachment and require all three before continuing', async () => {
+  mockParams = {};
+  const photos = { citizenshipFront: null, citizenshipBack: null, photo: null };
+  RegistrationDraft.getPhotos.mockReturnValue(photos);
+  RegistrationDraft.selectPhoto.mockImplementation(key => uri => {
+    photos[key] = uri;
+    return { ...photos };
+  });
+  const tabs = () => tree.root.findByType(DrawerTabs).props;
+  const slot = () => tree.root.findByType('IdentityPhotoSlot').props;
+  const choose = async uri => {
+    ImagePicker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: false, assets: [{ uri, mimeType: 'image/png' }] });
+    act(() => slot().onPress());
+    await act(async () => { tree.root.findByType('PhotoSourceDialog').props.onGallery(); });
+  };
+  mount(<DocumentUpload />);
+  expect(verifyButton().disabled).toBe(true);
+  await choose('file:///front.png');
+  act(() => tabs().onSelect('photo'));
+  await choose('file:///selfie.png');
+  act(() => tabs().onSelect('citizenshipFront'));
+  expect(slot().uri).toBe('file:///front.png');
+  expect(verifyButton().disabled).toBe(true);
+
+  act(() => tabs().onSelect('citizenshipBack'));
+  await choose('file:///back.png');
+  expect(verifyButton().disabled).toBe(false);
+  act(() => verifyButton().onPress());
+  expect(mockRouter.push).toHaveBeenCalledWith('/(auth)/profile-setup');
 });
