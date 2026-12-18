@@ -3,6 +3,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import AccountDetails from '../../app/(online)/account-details';
 import Profile from '../../app/(online)/profile';
+import { ProtectedDocuments } from '../profile/ProtectedDocuments';
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
@@ -16,6 +17,7 @@ jest.mock('expo-router', () => ({
   Redirect: 'Redirect',
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
+jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
   return { ...actual, __esModule: true, default: actual.default, useReducedMotion: () => true };
@@ -141,4 +143,28 @@ test('the Profile sign-out path opens confirmation and can go back without signi
   expect(findButton('Sign out')).toBeDefined();
   act(() => findButton('Stay signed in').props.onPress());
   expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+test('Account keeps independent tabs open and locks documents again when switched away', async () => {
+  await mount();
+  const tab = label => tree.root.findAllByType(Pressable).find(button =>
+    button.props.accessibilityRole === 'tab' && button.props.accessibilityLabel === label);
+  act(() => tab('Account').props.onPress());
+  act(() => action('Personal details').props.onPress());
+  expect(tab('Details').props.accessibilityState.selected).toBe(true);
+  expect(tab('Applications')).toBeDefined();
+
+  act(() => tab('Account').props.onPress());
+  act(() => action('Protected documents').props.onPress());
+  expect(tree.root.findAllByType(ProtectedDocuments)).toHaveLength(1);
+  act(() => tab('Details').props.onPress());
+  expect(tree.root.findAllByType(ProtectedDocuments)).toHaveLength(0);
+  expect(tab('Documents')).toBeDefined();
+
+  const close = tree.root.findAllByType(Pressable).find(button =>
+    button.props.accessibilityLabel === 'Close Personal details');
+  act(() => close.props.onPress());
+  expect(tab('Details')).toBeUndefined();
+  expect(tab('Account').props.accessibilityState.selected).toBe(true);
+  expect(mockBack).not.toHaveBeenCalled();
 });

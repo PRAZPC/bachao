@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { UserService } from '../../app/services/api/user.service';
 import type { UserProfile } from '../../app/services/api/types';
-import { HomeIcon } from '../home/HomeIcon';
+import { ProfileSheetHeader } from './ProfileSheetHeader';
 
 const groups = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
 type Details = Pick<UserProfile, 'blood_group' | 'medical_allergies' | 'medical_conditions'>;
@@ -31,16 +31,25 @@ export function MedicalIdSheet({ details, offline, reduced, onSave, onClose }: {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const pending = useRef(false);
+  const scroll = useRef<ScrollView>(null);
+  useLayoutEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [editing]);
   const empty = !(details.blood_group || details.medical_allergies || details.medical_conditions);
 
   function back() {
     if (pending.current) return;
     if (!editing) return onClose();
+    Keyboard.dismiss();
+    setFailed(false);
+    setEditing(false);
+  }
+
+  function edit() {
     setBlood(details.blood_group || '');
     setAllergies(details.medical_allergies || '');
     setConditions(details.medical_conditions || '');
-    setFailed(false);
-    setEditing(false);
+    setEditing(true);
   }
 
   async function save() {
@@ -50,6 +59,7 @@ export function MedicalIdSheet({ details, offline, reduced, onSave, onClose }: {
     setFailed(false);
     try {
       onSave(await UserService.saveMedicalId({ blood_group: blood || null, allergies, conditions }));
+      Keyboard.dismiss();
       setEditing(false);
     } catch {
       setFailed(true);
@@ -69,15 +79,11 @@ export function MedicalIdSheet({ details, offline, reduced, onSave, onClose }: {
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
         <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : sheetEnter} pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
           {saving ? <View style={styles.busyGripSpace} /> : <DismissGrip gesture={gesture} label={editing ? 'Cancel changes' : 'Close Medical ID'} onPress={dismiss} />}
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <AuthReveal key={editing ? 'edit' : 'details'} active reduced={reduced} delay={0} duration={190}
             initialOpacity={0.84} distance={editing ? 8 : -8} style={styles.stage}>
-          <View style={styles.header}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={dismiss} style={styles.back}>
-              <HomeIcon name="back" />
-            </Pressable>
-            <Text accessibilityRole="header" style={styles.title}>Medical ID</Text>
-          </View>
+          <ProfileSheetHeader title={editing ? 'Edit Medical ID' : 'Medical ID'} back={editing}
+            disabled={saving} onPress={dismiss} />
           {editing ? (
             <>
               <Text style={styles.caption}>Blood group</Text>
@@ -102,11 +108,11 @@ export function MedicalIdSheet({ details, offline, reduced, onSave, onClose }: {
             <>
               {empty && <Text style={styles.notice}>Nothing added yet.</Text>}
               <View style={styles.summary}>
-                <View style={styles.cell}><Text style={styles.caption}>Blood</Text><Text style={styles.label}>{blood || 'Not set'}</Text></View>
-                <View style={styles.cell}><Text style={styles.caption}>Allergies</Text><Text style={styles.label}>{allergies || 'Not set'}</Text></View>
+                <View style={styles.cell}><Text style={styles.caption}>Blood</Text><Text style={styles.label}>{details.blood_group || 'Not set'}</Text></View>
+                <View style={styles.cell}><Text style={styles.caption}>Allergies</Text><Text style={styles.label}>{details.medical_allergies || 'Not set'}</Text></View>
               </View>
-              {!!conditions && <View style={styles.summary}>
-                <View style={styles.cell}><Text style={styles.caption}>Conditions</Text><Text style={styles.label}>{conditions}</Text></View>
+              {!!details.medical_conditions && <View style={styles.summary}>
+                <View style={styles.cell}><Text style={styles.caption}>Conditions</Text><Text style={styles.label}>{details.medical_conditions}</Text></View>
               </View>}
             </>
           )}
@@ -115,7 +121,7 @@ export function MedicalIdSheet({ details, offline, reduced, onSave, onClose }: {
           </Text>}
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: offline || saving, busy: saving }}
             disabled={offline || saving} style={[styles.action, (offline || saving) && styles.disabled]}
-            onPress={() => editing ? void save() : setEditing(true)}>
+            onPress={editing ? () => { void save(); } : edit}>
             <Text style={[styles.label, styles.white]}>{saving ? 'Saving…' : editing ? 'Save' : empty ? 'Add details' : 'Edit'}</Text>
           </Pressable>
           </AuthReveal>
@@ -135,16 +141,13 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { padding: 22, paddingTop: 6 },
   stage: { gap: 10 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  back: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
-  title: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 22 },
   caption: { fontFamily: authFonts.semibold, color: authColors.muted, fontSize: 12 },
   label: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderColor: authColors.line, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 13 },
+  chip: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: authColors.line, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 13 },
   selected: { backgroundColor: authColors.ink },
   white: { color: '#FFFFFF' },
-  field: { paddingHorizontal: 14, paddingVertical: 10, minHeight: 42, borderWidth: 1, borderColor: authColors.line,
+  field: { paddingHorizontal: 14, paddingVertical: 10, minHeight: 48, borderWidth: 1, borderColor: authColors.line,
     borderRadius: 14, fontFamily: authFonts.body, color: authColors.ink },
   notice: { borderRadius: 15, padding: 11, backgroundColor: '#FDF1D8', color: '#6B4700', fontFamily: authFonts.semibold, fontSize: 13 },
   summary: { flexDirection: 'row', borderWidth: 1, borderColor: authColors.line, borderRadius: 22 },

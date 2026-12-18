@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useReducedMotion } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { runOnJS, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuthReveal } from '../../components/auth/AuthReveal';
@@ -13,6 +14,7 @@ import { PhotoSourceDialog } from '../../components/auth/PhotoSourceDialog';
 import { VerificationHeader } from '../../components/auth/VerificationHeader';
 import { EntryButton } from '../../components/onboarding/EntryButton';
 import { Button } from '../../components/ui';
+import { DrawerTabs } from '../../components/ui/DrawerTabs';
 import { authColors, authFonts } from '../config/authTheme';
 import RegistrationDraft from '../services/registrationDraft';
 
@@ -23,6 +25,8 @@ const photoSlots = [
 ] as const;
 
 type PhotoKey = typeof photoSlots[number]['key'];
+
+const photoTabs = photoSlots.map(({ key, title }) => ({ key, label: title }));
 
 export default function DocumentUploadScreen() {
   const router = useRouter();
@@ -36,6 +40,9 @@ export default function DocumentUploadScreen() {
   const pickerOpen = useRef(false);
   const [choosing, setChoosing] = useState<PhotoKey | null>(null);
   const rejectedSlot = photoSlots.find(slot => slot.key === invalidPhoto);
+  const [selectedKey, setSelectedKey] = useState<PhotoKey>(() =>
+    rejectedSlot?.key ?? photoSlots.find(({ key }) => !documents[key])?.key ?? photoSlots[0].key);
+  const selectedSlot = photoSlots.find(({ key }) => key === selectedKey) ?? photoSlots[0];
   const [notice, setNotice] = useState<{ message: string; error?: boolean; settings?: boolean } | null>(() =>
     rejectedSlot ? { message: `That photo couldn't be uploaded. Tap ${rejectedSlot.title} to choose a JPEG or PNG.`, error: true } : null);
   const [rejected, setRejected] = useState<PhotoKey | null>(rejectedSlot?.key ?? null);
@@ -73,7 +80,6 @@ export default function DocumentUploadScreen() {
         return;
       }
       if (asset.mimeType && !['image/jpeg', 'image/jpg', 'image/png'].includes(asset.mimeType)) {
-        setRejected(key);
         setNotice({ message: 'Choose a JPEG or PNG image. Your other photos are kept.', error: true });
         return;
       }
@@ -94,7 +100,23 @@ export default function DocumentUploadScreen() {
 
   const bottom = Math.max(36, insets.bottom + 12);
   const busy = picking || scanning !== null;
-  const canContinue = !busy && !rejected && photoSlots.every(({ key }) => documents[key]);
+  const selectPhoto = useCallback((key: PhotoKey) => {
+    if (busy || choice || key === selectedKey) return;
+    setSelectedKey(key);
+    setNotice(null);
+  }, [busy, choice, selectedKey]);
+  const swipePhoto = useCallback((direction: number) => {
+    const index = photoSlots.findIndex(({ key }) => key === selectedKey);
+    const next = photoSlots[index + direction];
+    if (next) selectPhoto(next.key);
+  }, [selectPhoto, selectedKey]);
+  const photoSwipe = useMemo(() => Gesture.Pan().enabled(!busy && !choice)
+    .activeOffsetX([-22, 22]).failOffsetY([-16, 16]).maxPointers(1)
+    .onEnd(({ translationX }) => {
+      if (Math.abs(translationX) >= 42) runOnJS(swipePhoto)(translationX < 0 ? 1 : -1);
+    }), [busy, choice, swipePhoto]);
+  const photosAdded = photoSlots.filter(({ key }) => documents[key] && rejected !== key).length;
+  const canContinue = !busy && photosAdded === photoSlots.length;
 
   if (!RegistrationDraft.hasSession()) {
     return (
@@ -130,21 +152,26 @@ export default function DocumentUploadScreen() {
             <Text accessibilityRole="header" style={styles.title}>Add 3 photos</Text>
           </AuthReveal>
           <AuthReveal duration={700} active={active} reduced={reduced} delay={200} style={styles.subtitleBlock}>
-            <Text style={styles.subtitle}>Guardians trust verified people. Tap each to add.</Text>
+            <Text style={styles.subtitle}>Guardians trust verified people. Choose each tab to add a photo.</Text>
           </AuthReveal>
           <AuthReveal duration={700} active={active} reduced={reduced} delay={200} style={styles.list}>
-            {photoSlots.map(({ key, ...slot }) => (
-              <View key={key} style={styles.slotGroup}>
+            <DrawerTabs items={photoTabs} selected={selectedKey} disabled={busy || !!choice} onSelect={selectPhoto} />
+            <Text style={styles.progress} accessibilityLiveRegion="polite">{photosAdded} of 3 added</Text>
+            <GestureDetector gesture={photoSwipe} touchAction="pan-y">
+              <View style={styles.slotGroup}>
                 <IdentityPhotoSlot
-                  {...slot}
-                  uri={documents[key]}
-                  scanning={scanning === key}
-                  rejected={rejected === key}
+                  title={selectedSlot.title}
+                  subtitle={selectedSlot.subtitle}
+                  guide={selectedSlot.guide}
+                  uri={documents[selectedKey]}
+                  scanning={scanning === selectedKey}
+                  rejected={rejected === selectedKey}
                   reduced={reduced}
                   disabled={busy}
-                  onPress={() => Platform.OS === 'web' && !documents[key] ? void pickDocument(key, 'gallery') : setChoosing(key)}
+                  onPress={() => Platform.OS === 'web' && !documents[selectedKey]
+                    ? void pickDocument(selectedKey, 'gallery') : setChoosing(selectedKey)}
                 />
-                {notice && (rejected ?? 'citizenshipBack') === key && (
+                {notice && (
                   <View style={[styles.notice, notice.error && styles.noticeError]}>
                     <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{notice.message}</Text>
                     {notice.settings && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => {
@@ -155,7 +182,7 @@ export default function DocumentUploadScreen() {
                   </View>
                 )}
               </View>
-            ))}
+            </GestureDetector>
           </AuthReveal>
         </View>
       </ScrollView>
@@ -188,6 +215,7 @@ const styles = StyleSheet.create({
   subtitleBlock: { marginTop: 8 },
   subtitle: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 14, lineHeight: 21 },
   list: { marginTop: 22, gap: 12 },
+  progress: { color: authColors.muted, fontFamily: authFonts.semibold, fontSize: 13, lineHeight: 18 },
   slotGroup: { gap: 8 },
   notice: { backgroundColor: '#FDF1D8', padding: 11, borderRadius: 15, gap: 8, flexDirection: 'row', alignItems: 'center' },
   noticeError: { backgroundColor: '#FBE1DA' },
