@@ -22,11 +22,11 @@
     "@types/react": "catalog:",
     "expo-auth-session": "catalog:",
     "react": "catalog:",
-    "react-hook-form": "catalog:",
-    "zod": "catalog:"
+    "react-hook-form": "catalog:"
   },
   "dependencies": {
-    "expo-document-picker": "catalog:"
+    "expo-document-picker": "catalog:",
+    "zod": "catalog:"
   },
   "eslintConfig": {
     "root": true,

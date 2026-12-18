@@ -13,8 +13,8 @@ catalogs:
       specifier: ^14.0.2
       version: 14.0.4
     '@hookform/resolvers':
-      specifier: ^3.9.1
-      version: 3.10.0
+      specifier: 5.2.2
+      version: 5.2.2
     '@manypkg/cli':
       specifier: ^0.23.0
       version: 0.23.0
@@ -232,8 +232,8 @@ catalogs:
       specifier: 18.3.1
       version: 18.3.1
     react-hook-form:
-      specifier: ^7.54.2
-      version: 7.54.2
+      specifier: ^7.55.0
+      version: 7.93.0
     react-is:
       specifier: 18.3.1
       version: 18.3.1
@@ -289,10 +289,12 @@ catalogs:
       specifier: ^5.7.2
       version: 5.7.3
     zod:
-      specifier: ^3.24.1
-      version: 3.24.1
+      specifier: 4.6.6
+      version: 4.6.6
 
 overrides:
+  form-data@3: 3.0.5
+  form-data@4: 4.0.6
   '@babel/helpers@<7.26.10': 7.26.10
   '@babel/plugin-transform-modules-systemjs@<7.29.4': 7.29.4
   '@babel/runtime@<7.26.10': 7.26.10
@@ -537,10 +539,13 @@ importers:
       expo-document-picker:
         specifier: 'catalog:'
         version: 13.0.2(expo@52.0.49(@babel/core@7.29.6)(@babel/preset-env@7.26.0(@babel/core@7.29.6))(@expo/metro-runtime@4.0.1(react-native@0.76.9(@babel/core@7.29.6)(@babel/preset-env@7.26.0(@babel/core@7.29.6))(@types/react@18.3.18)(react@18.3.1)))(react-native-webview@13.16.0(react-native@0.76.9(@babel/core@7.29.6)(@babel/preset-env@7.26.0(@babel/core@7.29.6))(@types/react@18.3.18)(react@18.3.1))(react@18.3.1))(react-native@0.76.9(@babel/core@7.29.6)(@babel/preset-env@7.26.0(@babel/core@7.29.6))(@types/react@18.3.18)(react@18.3.1))(react@18.3.1))
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@hookform/resolvers':
         specifier: 'catalog:'
-        version: 3.10.0(react-hook-form@7.54.2(react@18.3.1))
+        version: 5.2.2(react-hook-form@7.93.0(@types/react@18.3.18)(react@18.3.1))
       '@kit/eslint-config':
         specifier: workspace:*
         version: link:../../../tooling/eslint-config
@@ -576,16 +581,17 @@ importers:
         version: 18.3.1
       react-hook-form:
         specifier: 'catalog:'
-        version: 7.54.2(react@18.3.1)
-      zod:
-        specifier: 'catalog:'
-        version: 3.24.1
+        version: 7.93.0(@types/react@18.3.18)(react@18.3.1)
 
   packages/features/auth:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@hookform/resolvers':
         specifier: 'catalog:'
-        version: 3.10.0(react-hook-form@7.54.2(react@18.3.1))
+        version: 5.2.2(react-hook-form@7.93.0(@types/react@18.3.18)(react@18.3.1))
       '@kit/eslint-config':
         specifier: workspace:*
         version: link:../../../tooling/eslint-config
@@ -615,10 +621,7 @@ importers:
         version: 18.3.1
       react-hook-form:
         specifier: 'catalog:'
-        version: 7.54.2(react@18.3.1)
-      zod:
-        specifier: 'catalog:'
-        version: 3.24.1
+        version: 7.93.0(@types/react@18.3.18)(react@18.3.1)
 
   packages/supabase:
     dependencies:
@@ -640,6 +643,9 @@ importers:
       react-native-get-random-values:
         specifier: 'catalog:'
         version: 1.11.0(react-native@0.76.9(@babel/core@7.29.6)(@babel/preset-env@7.26.0(@babel/core@7.29.6))(@types/react@18.3.18)(react@19.0.0))
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@kit/eslint-config':
         specifier: workspace:*
@@ -656,9 +662,6 @@ importers:
       '@types/aes-js':
         specifier: 'catalog:'
         version: 3.1.4
-      zod:
-        specifier: 'catalog:'
-        version: 3.24.1
 
   packages/ui:
     dependencies:
@@ -1888,10 +1891,10 @@ packages:
   '@floating-ui/utils@0.2.8':
     resolution: {integrity: sha512-kym7SodPp8/wloecOpcmSnWJsK7M0E5Wg8UcFA+uO4B9s5d0ywXOEro/8HM9x0rW+TljRzul/14UYz3TleT3ig==}
 
-  '@hookform/resolvers@3.10.0':
-    resolution: {integrity: sha512-79Dv+3mDF7i+2ajj7SkypSKHhl1cbln1OGavqrsF7p6mbUv11xpqpacPsGDCTRvCSjEEIez2ef1NveSVL3b0Ag==}
+  '@hookform/resolvers@5.2.2':
+    resolution: {integrity: sha512-A/IxlMLShx3KjV/HeTcTfaMxdwy690+L/ZADoeaTltLx+CVuzkeVIPuybK3jrRfw7YZnmdKsVVHAlEPIAEUNlA==}
     peerDependencies:
-      react-hook-form: ^7.0.0
+      react-hook-form: ^7.55.0
 
   '@humanfs/core@0.19.1':
     resolution: {integrity: sha512-5DyQ4+1JEUzejeK1JGICcideyfUbGixgS9jNgex5nqkW+cY7WZhxBigmieN5Qnw9ZosSNVC9KQKyb+GUaGyKUA==}
@@ -3161,6 +3164,9 @@ packages:
 
   '@sinonjs/fake-timers@10.3.0':
     resolution: {integrity: sha512-V4BG07kuYSUkTCSBHG8G8TNhM+F19jXFWnQtzj+we8DrkpSBCee9Z3Ms8yiGer/dlmhe35/Xdgyo3/0rQKg7YA==}
+
+  '@standard-schema/utils@0.3.0':
+    resolution: {integrity: sha512-e7Mew686owMaPJVNNLs55PUvgz371nKgwsc4vxE49zsODpJEnxgxRo2y/OKrqueavXgZNMDVj3DdHFlaSAeU8g==}
 
   '@supabase/auth-js@2.67.3':
     resolution: {integrity: sha512-NJDaW8yXs49xMvWVOkSIr8j46jf+tYHV0wHhrwOaLLMZSFO4g6kKAf+MfzQ2RaD06OCUkUHIzctLAxjTgEVpzw==}
@@ -5457,12 +5463,12 @@ packages:
     resolution: {integrity: sha512-Ld2g8rrAyMYFXBhEqMz8ZAHBi4J4uS1i/CxGMDnjyFWddMXLVcDp051DZfu+t7+ab7Wv6SMqpWmyFIj5UbfFvg==}
     engines: {node: '>=14'}
 
-  form-data@3.0.2:
-    resolution: {integrity: sha512-sJe+TQb2vIaIyO783qN6BlMYWMw3WBOHA1Ay2qxsnjuafEOQFJ2JakedOQirT6D5XPRxDvS7AHYyem9fTpb4LQ==}
+  form-data@3.0.5:
+    resolution: {integrity: sha512-j23EibVLnp4zNXGW7LjryXYa2X6U/M96yoOX+ybZxwkYajdxRNEqYY3zhh7y0i6kfISKS2jr+EJq1YTUDEv5+w==}
     engines: {node: '>= 6'}
 
-  form-data@4.0.1:
-    resolution: {integrity: sha512-tzN8e4TX8+kkxGPK8D5u0FNmjPUjw3lwC9lSLxxoB/+GtsJG91CO8bSWy73APlgAZzZbXEYZJuxjkHH2w+Ezhw==}
+  form-data@4.0.6:
+    resolution: {integrity: sha512-vKatAh4SlVfgbv+YtmhiRjhEMJsYpsG1Y2rMQtR+SVSbytsSD1YGzDIcrAJmdFec88u/+VoGmxnl+80gL1tRCQ==}
     engines: {node: '>= 6'}
 
   formdata-polyfill@4.0.10:
@@ -5715,6 +5721,10 @@ packages:
 
   hasown@2.0.2:
     resolution: {integrity: sha512-0hJU9SCPvmMzIBdZFqNPXWa6dqh7WdH0cII9y+CyS8rG3nL48Bclra9HmKhVVUHyPWNH5Y7xDwAB7bfgSjkUMQ==}
+    engines: {node: '>= 0.4'}
+
+  hasown@2.0.4:
+    resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
   header-case@1.0.1:
@@ -7499,11 +7509,15 @@ packages:
       react: ^16.6.0 || ^17.0.0 || ^18.0.0
       react-dom: ^16.6.0 || ^17.0.0 || ^18.0.0
 
-  react-hook-form@7.54.2:
-    resolution: {integrity: sha512-eHpAUgUjWbZocoQYUHposymRb4ZP6d0uwUnooL2uOybA9/3tPUvoAKqEWK1WaSiTxxOfTpffNZP7QwlnM3/gEg==}
+  react-hook-form@7.93.0:
+    resolution: {integrity: sha512-2SOCGeOwo6l9e9ztFj43WaqfxHYmum0hPtESqbfLxMJVdcDtHk6SU0Jp5ErBDNYilCO6hRJeMu79cqZuMQAhsA==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
+      '@types/react': '*'
       react: ^16.8.0 || ^17 || ^18 || ^19
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   react-is@16.13.1:
     resolution: {integrity: sha512-24e6ynE2H+OKt4kqsOvNd8kBpV65zoxbA4BVsEOB3ARVWQki/DHzaUoC5KuON/BiccDaCCTZBuOcfZs70kR8bQ==}
@@ -9046,8 +9060,8 @@ packages:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
 
-  zod@3.24.1:
-    resolution: {integrity: sha512-muH7gBL9sI1nciMZV67X5fTKKBLtwpZ5VBp1vsOQzj1MhrBZ4wlVCm3gedKZWLp0Oyel8sIGfeiz54Su+OVT+A==}
+  zod@4.6.6:
+    resolution: {integrity: sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==}
 
   zustand@4.5.6:
     resolution: {integrity: sha512-ibr/n1hBzLLj5Y+yUcU7dYw8p6WnIVzdJbnX+1YpaScvZVF2ziugqHs+LAmHw4lWO9c/zRj+K1ncgWDQuthEdQ==}
@@ -10126,7 +10140,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 2.1.5
       debug: 4.4.3
-      minimatch: 3.1.2
+      minimatch: 3.1.4
     transitivePeerDependencies:
       - supports-color
 
@@ -10157,7 +10171,7 @@ snapshots:
       ignore: 5.3.2
       import-fresh: 3.3.0
       js-yaml: 4.1.0
-      minimatch: 3.1.2
+      minimatch: 3.1.4
       strip-json-comments: 3.1.1
     transitivePeerDependencies:
       - supports-color
@@ -10213,7 +10227,7 @@ snapshots:
       debug: 4.4.3
       env-editor: 0.4.2
       fast-glob: 3.3.3
-      form-data: 3.0.2
+      form-data: 3.0.5
       freeport-async: 2.0.0
       fs-extra: 8.1.0
       getenv: 1.0.0
@@ -10614,9 +10628,10 @@ snapshots:
 
   '@floating-ui/utils@0.2.8': {}
 
-  '@hookform/resolvers@3.10.0(react-hook-form@7.54.2(react@18.3.1))':
+  '@hookform/resolvers@5.2.2(react-hook-form@7.93.0(@types/react@18.3.18)(react@18.3.1))':
     dependencies:
-      react-hook-form: 7.54.2(react@18.3.1)
+      '@standard-schema/utils': 0.3.0
+      react-hook-form: 7.93.0(@types/react@18.3.18)(react@18.3.1)
 
   '@humanfs/core@0.19.1': {}
 
@@ -12204,6 +12219,8 @@ snapshots:
   '@sinonjs/fake-timers@10.3.0':
     dependencies:
       '@sinonjs/commons': 3.0.1
+
+  '@standard-schema/utils@0.3.0': {}
 
   '@supabase/auth-js@2.67.3':
     dependencies:
@@ -14642,7 +14659,7 @@ snapshots:
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
       lodash.merge: 4.6.2
-      minimatch: 3.1.2
+      minimatch: 3.1.4
       natural-compare: 1.4.0
       optionator: 0.9.4
     optionalDependencies:
@@ -15351,16 +15368,20 @@ snapshots:
       cross-spawn: 7.0.6
       signal-exit: 4.1.0
 
-  form-data@3.0.2:
+  form-data@3.0.5:
     dependencies:
       asynckit: 0.4.0
       combined-stream: 1.0.8
+      es-set-tostringtag: 2.1.0
+      hasown: 2.0.4
       mime-types: 2.1.35
 
-  form-data@4.0.1:
+  form-data@4.0.6:
     dependencies:
       asynckit: 0.4.0
       combined-stream: 1.0.8
+      es-set-tostringtag: 2.1.0
+      hasown: 2.0.4
       mime-types: 2.1.35
 
   formdata-polyfill@4.0.10:
@@ -15640,6 +15661,10 @@ snapshots:
       has-symbols: 1.1.0
 
   hasown@2.0.2:
+    dependencies:
+      function-bind: 1.1.2
+
+  hasown@2.0.4:
     dependencies:
       function-bind: 1.1.2
 
@@ -16552,7 +16577,7 @@ snapshots:
       decimal.js: 10.4.3
       domexception: 4.0.0
       escodegen: 2.1.0
-      form-data: 4.0.1
+      form-data: 4.0.6
       html-encoding-sniffer: 3.0.0
       http-proxy-agent: 5.0.0
       https-proxy-agent: 5.0.1
@@ -17762,9 +17787,11 @@ snapshots:
       react-fast-compare: 3.2.2
       shallowequal: 1.1.0
 
-  react-hook-form@7.54.2(react@18.3.1):
+  react-hook-form@7.93.0(@types/react@18.3.18)(react@18.3.1):
     dependencies:
       react: 18.3.1
+    optionalDependencies:
+      '@types/react': 18.3.18
 
   react-is@16.13.1: {}
 
@@ -19597,7 +19624,7 @@ snapshots:
 
   yocto-queue@0.1.0: {}
 
-  zod@3.24.1: {}
+  zod@4.6.6: {}
 
   zustand@4.5.6(@types/react@18.3.18)(react@18.3.1):
     dependencies:
