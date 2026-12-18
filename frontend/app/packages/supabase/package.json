@@ -14,8 +14,7 @@
     "@kit/prettier-config": "workspace:*",
     "@kit/tailwind-config": "workspace:*",
     "@kit/typescript-config": "workspace:*",
-    "@types/aes-js": "catalog:",
-    "zod": "catalog:"
+    "@types/aes-js": "catalog:"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "catalog:",
@@ -23,7 +22,8 @@
     "@tanstack/react-query": "catalog:",
     "aes-js": "catalog:",
     "expo-secure-store": "catalog:",
-    "react-native-get-random-values": "catalog:"
+    "react-native-get-random-values": "catalog:",
+    "zod": "catalog:"
   },
   "eslintConfig": {
     "root": true,
