@@ -32,6 +32,7 @@ import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { GuardiansService } from '../services/api/guardians.service';
 import { OrganizationsService } from '../services/api/organization.service';
 import { useForegroundLocation } from '../hooks/useForegroundLocation';
+import { locationAccuracyContext } from '../services/devicePosition';
 import { usePositionPlace } from '../hooks/usePositionLabel';
 
 const idle: EmergencySheetState = { kind: 'idle' };
@@ -54,10 +55,10 @@ export default function HomeScreen() {
   const reduced = useReducedMotion();
   const tileEntrance = useHomeTileEntrance(reduced);
   const { canReachInternet } = useNetworkStatus();
-  const { location, locating, denied: locationDenied, refreshLocation } = useForegroundLocation(focused);
+  const { location, fix, locating, denied: locationDenied, refreshLocation } = useForegroundLocation(focused);
   const placeName = usePositionPlace(location);
   const where = useMemo(() => location && placeName ? {
-    ...location, ...placeName, accuracy: location.accuracyM ?? 5000,
+    ...location, ...placeName, accuracy: location.accuracyM,
   } : null, [location, placeName]);
   const [manualOffline, setManualOffline] = useState(false);
   const [state, setState] = useState<EmergencySheetState>(idle);
@@ -185,11 +186,7 @@ export default function HomeScreen() {
     reducedMotion: reduced,
   }), [collapsed, latitude, longitude, recenter, reduced, review, reviewHeight, sheetBottom, sheetHeight, showsMapOverlay, tracking, trackingHeight, trackingMap]);
   const place = where ? where.address || coordinatesText(where.latitude, where.longitude) : locating ? 'Finding your location' : 'Location unavailable';
-  const positionStatus = where && Date.now() - where.timestamp > 60_000 ? 'Last known'
-    : where && where.accuracy > 50 ? 'Approximate' : 'Current position';
-  const accuracy = where && Number.isFinite(where.accuracy) && where.accuracy > 0
-    ? positionStatus + ' · ±' + Math.round(where.accuracy) + ' m'
-    : where ? positionStatus + ' · Accuracy unavailable' : 'Kathmandu map';
+  const accuracy = fix ? locationAccuracyContext(fix, fix.kind === 'last_known') : 'Kathmandu map';
 
   function selectTab(tab: HomeTab) {
     if (reviewBusy) return;
