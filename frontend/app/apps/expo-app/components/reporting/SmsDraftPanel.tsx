@@ -7,9 +7,9 @@ import { ReportSheet } from './ReportSheet';
 export type SmsDraftStage = 'prepared' | 'waiting' | 'unsent';
 
 export function SmsDraftPanel({
-  bottom, recipient, localSmoke, title, message, location, stage, feedback, onBack, onOpen, onCopy, onNotSent, onSent,
+  bottom, recipient, localDraft, title, message, location, stage, feedback, onBack, onOpen, onCopy, onNotSent, onSent,
 }: {
-  bottom: number; recipient?: string; localSmoke: boolean; title: string; message: string; location: string;
+  bottom: number; recipient?: string; localDraft: boolean; title: string; message: string; location: string;
   stage: SmsDraftStage; feedback: string; onBack: () => void;
   onOpen: () => void; onCopy: () => void; onNotSent: () => void; onSent: () => void;
 }) {
@@ -27,8 +27,8 @@ export function SmsDraftPanel({
         ) : (
           <View style={styles.gateway}>
             <View style={styles.gatewayArt} />
-            <Text accessibilityRole="header" style={styles.gatewayName}>{localSmoke ? 'Local SMS draft' : 'Bachau Gateway'}</Text>
-            <Text style={styles.caption}>{localSmoke ? 'No recipient' : recipient + ' · Not sent yet'}</Text>
+            <Text accessibilityRole="header" style={styles.gatewayName}>{localDraft ? 'Local SMS draft' : 'Bachau Gateway'}</Text>
+            <Text style={styles.caption}>{localDraft ? 'No recipient' : recipient + ' · Not sent yet'}</Text>
           </View>
         )}
         <View style={styles.bubble}>
@@ -44,7 +44,7 @@ export function SmsDraftPanel({
             <Path d="M0 0L16 16Q5 16 0 11Z" fill="#34C759" />
           </Svg>
         </View>
-        <Text style={styles.status}>{prepared ? localSmoke ? 'Inspect the draft, then cancel it.' : 'Tap Send in Messages' :
+        <Text style={styles.status}>{prepared ? localDraft ? 'Inspect the draft, then cancel it.' : 'Tap Send in Messages' :
           unsent ? 'You left the draft unsent.' : 'Delivery is confirmed when the gateway matches your text.'}</Text>
         {!!feedback && <Text accessibilityRole="alert" style={styles.feedback}>{feedback}</Text>}
         {stage !== 'prepared' && <SmsDeliverySteps stage={stage} />}
