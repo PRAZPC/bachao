@@ -186,11 +186,12 @@ def report(checks):
     return blocked
 
 
-def expo_environment(*, smoke=False):
+def expo_environment(*, smoke=False, sms_draft=False):
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("EXPO_", "REACT_NATIVE_", "BACHAO_DEV_"))
            and key not in ("CI", "NODE_OPTIONS", "NODE_PATH", "RCT_METRO_PORT")}
     return {**env, **APP_ENV, "EXPO_PUBLIC_BACHAO_LOCAL_SMOKE": "1" if smoke else "0",
+            "EXPO_PUBLIC_BACHAO_LOCAL_SMS_DRAFT": "1" if sms_draft or smoke else "0",
             "EXPO_NO_DOTENV": "1", "EXPO_NO_TELEMETRY": "1", "EXPO_OFFLINE": "1",
             "NODE_ENV": "development", "BABEL_ENV": "development", "BROWSER": "none"}
 
@@ -240,7 +241,7 @@ def app_checks(layout):
                               f"Set {expected} in the app dotenv files or unset the shell variable.", True)
         elif bad_sources:
             yield key, Result("WARN", f"configured recipient in {', '.join(bad_sources)} is disabled; effective value is empty",
-                              "Use --smoke for recipient-free drafts. Clear the configured recipient for manual local runs.")
+                              "Use --sms-draft for a recipient-free draft with device location. Clear the configured recipient for manual local runs.")
         elif len(values) > 1:
             issue = "conflicting" if len({value for value, _ in values}) > 1 else "duplicate"
             yield key, Result("WARN", f"{issue} definitions found; effective value is {expected}",

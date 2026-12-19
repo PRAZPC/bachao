@@ -159,6 +159,11 @@ class ConfigurationTests(Fixture):
         self.assertEqual(env["EXPO_PUBLIC_BACHAO_LOCAL_SMOKE"], "0")
         self.assertEqual(config.expo_environment(smoke=True)["EXPO_PUBLIC_BACHAO_LOCAL_SMOKE"], "1")
         self.assertTrue(dev.parse_args(["restart", "--smoke"]).smoke)
+        self.assertEqual(env["EXPO_PUBLIC_BACHAO_LOCAL_SMS_DRAFT"], "0")
+        draft_env = config.expo_environment(sms_draft=True)
+        self.assertEqual(draft_env["EXPO_PUBLIC_BACHAO_LOCAL_SMS_DRAFT"], "1")
+        self.assertEqual(draft_env["EXPO_PUBLIC_BACHAO_LOCAL_SMOKE"], "0")
+        self.assertTrue(dev.parse_args(["restart", "--sms-draft"]).sms_draft)
 
     def test_backend_secrets_and_database_are_independent_of_shell(self):
         os.environ.update(database_url="postgres://secret@prod.example", SECRET_KEY="manual-secret",
