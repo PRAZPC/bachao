@@ -1,10 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { useLocalSearchParams } from 'expo-router';
-import { SOSReview } from '../../components/reporting/SOSReview';
+import { HomeExperience } from '../../components/home/HomeExperience';
 import ApiClient from '../services/api/client';
 
 export default function SOSPreviewScreen() {
-  const params = useLocalSearchParams();
   const session = useSyncExternalStore(
     ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion,
   );
@@ -18,5 +16,5 @@ export default function SOSPreviewScreen() {
     return () => { active = false; };
   }, [session]);
 
-  return <SOSReview params={params} allowOnline={signedInSession === session} />;
+  return <HomeExperience guest={signedInSession !== session} legacyEntry="review" />;
 }

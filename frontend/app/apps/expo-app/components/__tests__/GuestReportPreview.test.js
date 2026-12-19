@@ -4,7 +4,7 @@ import SOSPreviewScreen from '../../app/(offline)/sos-preview';
 import ApiClient from '../../app/services/api/client';
 
 jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ type: 'medical' }) }));
-jest.mock('../reporting/SOSReview', () => ({ SOSReview: 'SOSReview' }));
+jest.mock('../home/HomeExperience', () => ({ HomeExperience: 'HomeExperience' }));
 jest.mock('../../app/services/api/client', () => ({
   __esModule: true,
   default: {
@@ -28,18 +28,18 @@ test('a guest can review immediately and online delivery requires a signed-in se
   let tree;
   try {
     await act(async () => { tree = create(<SOSPreviewScreen />); });
-    const review = () => tree.root.findByType('SOSReview').props;
-    expect(review()).toMatchObject({ params: { type: 'medical' }, allowOnline: false });
+    const review = () => tree.root.findByType('HomeExperience').props;
+    expect(review()).toMatchObject({ legacyEntry: 'review', guest: true });
     await act(async () => resolveToken(null));
-    expect(review().allowOnline).toBe(false);
+    expect(review().guest).toBe(true);
 
     ApiClient.getToken.mockResolvedValueOnce('signed-in-fixture');
     await act(async () => { session++; notify(); });
-    expect(review().allowOnline).toBe(true);
+    expect(review().guest).toBe(false);
 
     ApiClient.getToken.mockResolvedValueOnce(null);
     await act(async () => { session++; notify(); });
-    expect(review().allowOnline).toBe(false);
+    expect(review().guest).toBe(true);
   } finally {
     if (tree) act(() => tree.unmount());
   }

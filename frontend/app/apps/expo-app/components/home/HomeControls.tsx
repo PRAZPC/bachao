@@ -8,10 +8,11 @@ import { HomeIcon, type HomeIconName } from './HomeIcon';
 const tabs = ['home', 'services', 'activity', 'profile'] as const;
 export type HomeTab = typeof tabs[number];
 const tabNames: Record<HomeTab, string> = { home: 'Home', services: 'Services', activity: 'Activity', profile: 'Profile' };
+const guestTabs: readonly HomeTab[] = ['home', 'services', 'profile'];
 const segmentEase = Easing.bezier(0.34, 1.3, 0.5, 1);
 
 export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts, alertsExpanded, onRecenter, canAlert, showRecenter, showMapButtons = true, reduced }: {
-  top: number; location: string; accuracy: string; offline: boolean; onMode: (offline: boolean) => void;
+  top: number; location: string; accuracy: string; offline: boolean; onMode?: (offline: boolean) => void;
   onAlerts?: () => void; alertsExpanded?: boolean; onRecenter: () => void; canAlert: boolean; showRecenter: boolean; showMapButtons?: boolean; reduced: boolean;
 }) {
   const thumb = useRef(new Animated.Value(offline ? 1 : 0)).current;
@@ -34,7 +35,7 @@ export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts
             <Text numberOfLines={1} style={styles.accuracy}>{accuracy}</Text>
           </View>
         </HomeGlass>
-        <HomeGlass style={styles.mode}>
+        {onMode ? <HomeGlass style={styles.mode}>
           <Animated.View pointerEvents="none" style={[styles.thumb, {
             transform: [{ translateX: thumb.interpolate({ inputRange: [0, 1], outputRange: [0, 61] }) }],
           }]} />
@@ -44,7 +45,9 @@ export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts
               <Text style={[styles.modeLabel, offline === value && styles.modeActive]}>{value ? 'Offline' : 'Online'}</Text>
             </Pressable>
           ))}
-        </HomeGlass>
+        </HomeGlass> : <HomeGlass style={styles.guestMode}>
+          <Text style={[styles.modeLabel, styles.modeActive]}>SMS reporting</Text>
+        </HomeGlass>}
       </View>
       <Text style={styles.attribution}>OpenFreeMap {'\u00a9'} OpenMapTiles, data {'\u00a9'} OpenStreetMap</Text>
       {showMapButtons && onAlerts && <HomeGlass style={[styles.round, styles.alerts]}>
@@ -54,7 +57,7 @@ export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts
         </Pressable>
       </HomeGlass>}
       {showMapButtons && showRecenter && (
-        <HomeGlass style={[styles.round, styles.recenter]}>
+        <HomeGlass style={[styles.round, styles.recenter, !onAlerts && styles.recenterAlone]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Recenter" onPress={onRecenter} style={styles.center}>
             <HomeIcon name="recenter" />
           </Pressable>
@@ -64,10 +67,11 @@ export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts
   );
 }
 
-export function HomeNavigation({ selected = 'home', bottom, reduced, onSelect }: {
-  selected?: HomeTab; bottom: number; reduced: boolean; onSelect: (tab: HomeTab) => void;
+export function HomeNavigation({ selected = 'home', bottom, reduced, onSelect, guest = false }: {
+  selected?: HomeTab; guest?: boolean; bottom: number; reduced: boolean; onSelect: (tab: HomeTab) => void;
 }) {
-  const selectedIndex = tabs.indexOf(selected);
+  const visibleTabs = guest ? guestTabs : tabs;
+  const selectedIndex = visibleTabs.indexOf(selected);
   const position = useRef(new Animated.Value(selectedIndex)).current;
   const [slotWidth, setSlotWidth] = useState(0);
 
@@ -85,7 +89,7 @@ export function HomeNavigation({ selected = 'home', bottom, reduced, onSelect }:
 
   return (
     <HomeGlass style={[styles.navigation, { bottom }]}>
-      <View style={styles.navRow} onLayout={event => setSlotWidth(event.nativeEvent.layout.width / tabs.length)}>
+      <View style={styles.navRow} onLayout={event => setSlotWidth(event.nativeEvent.layout.width / visibleTabs.length)}>
         {slotWidth > 0 && (
           <Animated.View testID="home-tab-indicator" pointerEvents="none" style={[styles.knobRing, {
             left: (slotWidth - 62) / 2,
@@ -94,11 +98,12 @@ export function HomeNavigation({ selected = 'home', bottom, reduced, onSelect }:
             <View style={styles.knob} />
           </Animated.View>
         )}
-        {tabs.map(tab => (
-          <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={tabNames[tab]}
+        {visibleTabs.map(tab => (
+          <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={guest && tab === 'profile' ? 'Sign in' : tabNames[tab]}
             accessibilityState={{ selected: selected === tab }} onPress={() => onSelect(tab)} style={styles.navItem}>
             <View pointerEvents="none" style={styles.navIcon}>
-              <HomeIcon name={tab as HomeIconName} size={22} color={selected === tab ? '#fff' : '#55555A'} />
+              {guest && tab === 'profile' ? <Text style={styles.modeLabel}>Sign in</Text>
+                : <HomeIcon name={tab as HomeIconName} size={22} color={selected === tab ? '#fff' : '#55555A'} />}
             </View>
           </Pressable>
         ))}
@@ -119,6 +124,7 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0 },
   place: { fontFamily: authFonts.bold, fontSize: 13, color: authColors.ink, lineHeight: 15.6 },
   accuracy: { fontFamily: authFonts.body, fontSize: 11, color: authColors.muted, lineHeight: 13.2 },
+  guestMode: { minHeight: 48, borderRadius: 24, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   mode: { height: 48, width: 132, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderBottomRightRadius: 8, borderBottomLeftRadius: 24, padding: 4, flexDirection: 'row' },
   thumb: { position: 'absolute', top: 4, left: 4, width: 61, height: 38, borderRadius: 20, borderBottomRightRadius: 5, backgroundColor: '#fff', elevation: 2, shadowColor: '#000', shadowOpacity: 0.10, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   modeButton: { flex: 1, alignItems: 'center', justifyContent: 'center', zIndex: 3 },
@@ -128,6 +134,7 @@ const styles = StyleSheet.create({
   round: { position: 'absolute', right: 0, width: 44, height: 44, borderRadius: 22 },
   alerts: { top: 58 },
   recenter: { top: 114 },
+  recenterAlone: { top: 58 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   navigation: { position: 'absolute', left: 22, right: 22, height: 64, borderRadius: 32, paddingHorizontal: 6, zIndex: 9 },
   navRow: { flex: 1, flexDirection: 'row', alignItems: 'center' },

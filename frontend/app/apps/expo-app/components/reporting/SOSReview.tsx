@@ -115,13 +115,14 @@ type HomeReview = {
   onTrack?: (report: ReporterTrack) => void;
 };
 
-export function SOSReview({ params, home, allowOnline = false }: {
-  params: ReviewParams; home?: HomeReview; allowOnline?: boolean;
+export function SOSReview({ params, home, allowOnline = false, guest = false }: {
+  params: ReviewParams; home?: HomeReview; allowOnline?: boolean; guest?: boolean;
 }) {
   const router = useRouter();
   const reduced = useReducedMotion();
   const homeCategory = findHomeCategory(params.homeCategory);
-  const emergencyTypeId = homeCategory?.type || (params.type as EmergencyTypeId) || 'medical';
+  const legacyType = typeof params.type === 'string' ? params.type as EmergencyTypeId : undefined;
+  const emergencyTypeId = legacyType ?? homeCategory?.type ?? 'medical';
   const [subTypeId, setSubTypeId] = useState(() =>
     typeof params.homeProblem === 'string' && homeCategory ? params.homeProblem :
       typeof params.subtype === 'string' ? params.subtype : '',
@@ -148,18 +149,18 @@ export function SOSReview({ params, home, allowOnline = false }: {
   const [sosLocation, setSosLocation] = useState<SOSLocation | null>(null);
   const locationUnavailable = sosLocation?.kind === 'unavailable';
   const { canReachInternet } = useNetworkStatus();
-  const preferOnline = (!!home || allowOnline) && canReachInternet && params.delivery !== 'sms' && !home?.offline;
+  const preferOnline = !guest && (!!home || allowOnline) && canReachInternet && params.delivery !== 'sms' && !home?.offline;
   const smsRecipients = smsDraftRecipients(getForwardingReceiver(), localDraft);
   const emergencyNumber = getEmergencyNumber(emergencyTypeId);
   const [sendStatus, setSendStatus] = useState<SendStatus>({ kind: 'idle' });
   // Get emergency type and sub-type details
   const emergencyType = getEmergencyTypeById(emergencyTypeId);
   const homeReport = findHomeReport(homeCategory?.key, subTypeId);
-  const subEmergencyType = homeCategory ? undefined : getSubEmergencyTypeById(emergencyTypeId, subTypeId);
-  const reportTitle = homeCategory?.title || emergencyType?.title || 'Emergency alert';
-  const details = homeCategory ? homeReport?.problem?.title
+  const subEmergencyType = homeCategory && !legacyType ? undefined : getSubEmergencyTypeById(emergencyTypeId, subTypeId);
+  const reportTitle = (legacyType && emergencyType?.title) || homeCategory?.title || emergencyType?.title || 'Emergency alert';
+  const details = homeCategory && !legacyType ? homeReport?.problem?.title
     : subEmergencyType ? getSubTypeDisplayName(emergencyTypeId, subTypeId) : undefined;
-  const reportCode = homeCategory?.code || getBackendCodeForEmergency(emergencyTypeId, subTypeId);
+  const reportCode = legacyType || !homeCategory ? getBackendCodeForEmergency(emergencyTypeId, subTypeId) : homeCategory.code;
   const reportSubType = subEmergencyType ? emergencyTypeId + '.' + subTypeId : homeReport?.problem?.subType;
   const detailOptions = homeCategory
     ? homeProblems.filter(item => item.category === homeCategory.key).map(item => ({ id: item.key, title: item.title }))
