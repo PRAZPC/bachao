@@ -1,7 +1,6 @@
 import { useReducedMotion } from 'react-native-reanimated';
-import { coordinatesText } from '../services/placeName';
 // frontend/app/expo-apps/app/(online)/sub-emergency.tsx
-import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -28,7 +27,8 @@ import { BlurView } from 'expo-blur';
 import SearchBar from '../../components/SearchBar';
 import IncidentMap from '../../components/IncidentMap';
 import type { MapPin } from '../services/mapHtml';
-import { LocationService } from '../services/locationService';
+import { useForegroundLocation } from '../hooks/useForegroundLocation';
+import { usePositionLabel } from '../hooks/usePositionLabel';
 import { 
   EMERGENCY_TYPES, 
   SUB_EMERGENCY_TYPES, 
@@ -108,27 +108,16 @@ const OnlineSubEmergencyScreen = () => {
   const emergencyTypeId = (params.type as EmergencyTypeId) || 'medical';
   const [isPressingCard, setIsPressingCard] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [userLocation, setUserLocation] = useState<{latitude: number, longitude: number}>({
-    latitude: 27.7172,
-    longitude: 85.3242
-  });
   const [isExpanded, setIsExpanded] = useState(true);
   const [mapZoom, setMapZoom] = useState(14);
-  const [currentAddress, setCurrentAddress] = useState('Finding location…');
-  const [userPoint, setUserPoint] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locateToken, setLocateToken] = useState(0);
-  // The blue "You" pin shows only a real position, never the Kathmandu default.
-  const markUserPoint = (loc: { latitude: number; longitude: number }) => {
-    const d = LocationService.getDefaultLocation();
-    const isDefault = loc.latitude === d.latitude && loc.longitude === d.longitude;
-    setUserPoint(isDefault ? null : { latitude: loc.latitude, longitude: loc.longitude });
-    return !isDefault;
-  };
-  const mePins: MapPin[] = userPoint
-    ? [{ id: 'me', kind: 'me', lat: userPoint.latitude, lng: userPoint.longitude, title: 'You' }]
+  const { location: userLocation, locating, refreshLocation } = useForegroundLocation(true);
+  const placeLabel = usePositionLabel(userLocation);
+  const currentAddress = placeLabel ?? (locating ? 'Finding location…' : 'Location unavailable');
+  const mePins: MapPin[] = userLocation
+    ? [{ id: 'me', kind: 'me', lat: userLocation.latitude, lng: userLocation.longitude, title: 'You' }]
     : [];
-  const [isLoadingLocation, setIsLoadingLocation] = useState(true);
-  
+
   const animatedHeight = useRef(new Animated.Value(BOTTOM_SHEET_MAX_HEIGHT)).current;
   const lastHeight = useRef(BOTTOM_SHEET_MAX_HEIGHT);
 
@@ -141,49 +130,11 @@ const OnlineSubEmergencyScreen = () => {
   // Filter based on search
   const filteredSubEmergencies = filterSubEmergencyTypes(emergencyTypeId, searchQuery);
 
-  useEffect(() => {
-    loadUserLocation();
-  }, []);
-
-  const loadUserLocation = async () => {
-    try {
-      setIsLoadingLocation(true);
-      const location = await LocationService.getCurrentLocation();
-      
-      setUserLocation({
-        latitude: location.latitude,
-        longitude: location.longitude
-      });
-      setCurrentAddress(markUserPoint(location)
-        ? location.address || coordinatesText(location.latitude, location.longitude) : 'Location unavailable');
-      
-    } catch (error) {
-      console.log('Error loading location:', error);
-      const defaultLocation = LocationService.getDefaultLocation();
-      setUserLocation({
-        latitude: defaultLocation.latitude,
-        longitude: defaultLocation.longitude
-      });
-      setCurrentAddress('Location unavailable');
-    } finally {
-      setIsLoadingLocation(false);
-    }
-  };
-
-  const handleLocateMe = async () => {
-    try {
-      const freshLocation = await LocationService.forceUpdateLocation();
-      setUserLocation({
-        latitude: freshLocation.latitude,
-        longitude: freshLocation.longitude
-      });
-      setCurrentAddress(markUserPoint(freshLocation)
-        ? freshLocation.address || coordinatesText(freshLocation.latitude, freshLocation.longitude) : 'Location unavailable');
-      setLocateToken((t) => t + 1);
-      setMapZoom(16);
-    } catch (error) {
-      console.log('Error updating location:', error);
-    }
+  const handleLocateMe = () => {
+    refreshLocation();
+    if (!userLocation) return;
+    setLocateToken(token => token + 1);
+    setMapZoom(16);
   };
 
   const settleSheet = useCallback((height: number) => {
@@ -271,7 +222,7 @@ const OnlineSubEmergencyScreen = () => {
         <IncidentMap
           fill
           pins={mePins}
-          view={{ lat: userLocation.latitude, lng: userLocation.longitude, zoom: mapZoom, token: locateToken }}
+          view={userLocation ? { lat: userLocation.latitude, lng: userLocation.longitude, zoom: mapZoom, token: locateToken } : null}
         />
         
         {/* Top Floating UI - Header */}

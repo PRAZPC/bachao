@@ -283,7 +283,7 @@ export class LocationService {
   /**
    * Position for an SOS report. Never returns the Kathmandu default point.
    * Tries raw GPS (8 s limit, no reverse geocoding, so it works without internet),
-   * then the newest of: the OS last-known position, our own saved fix, the old cache.
+   * then the newest device fix from the OS or the saved SOS location.
    * Returns kind 'unavailable' when no real position exists.
    */
   static async getLocationForSOS(force = false, maxAge = recentPositionAge): Promise<SOSLocation> {
@@ -359,13 +359,6 @@ export class LocationService {
       }
     } catch {
       // ignore a damaged entry
-    }
-
-    try {
-      const cached = await this.getCachedLocation();
-      if (cached) add(cached.latitude, cached.longitude, cached.accuracy, cached.timestamp);
-    } catch {
-      // ignore
     }
 
     return out;
