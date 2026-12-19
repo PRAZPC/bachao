@@ -130,6 +130,7 @@ function initializeHomeMap() {
     map.touchZoomRotate.disableRotation();
     let mapWidth = 0;
     let mapHeight = 0;
+    let resizeFrame;
     function resizeMap() {
       const width = element.clientWidth;
       const height = element.clientHeight;
@@ -137,8 +138,12 @@ function initializeHomeMap() {
       mapWidth = width;
       mapHeight = height;
       map.resize();
+      if (latestState?.directions || latestState?.tracking) updateCamera?.(latestState);
     }
-    window.resizeHomeMap = () => requestAnimationFrame(resizeMap);
+    window.resizeHomeMap = () => {
+      if (resizeFrame !== undefined) return;
+      resizeFrame = requestAnimationFrame(() => { resizeFrame = undefined; resizeMap(); });
+    };
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(window.resizeHomeMap).observe(element);
     }
@@ -177,6 +182,7 @@ function initializeHomeMap() {
     const guardianMarker = new maplibregl.Marker({ element: guardianElement });
     let destinationMarker;
     let lastDirectionsFit = '';
+    let lastDirectionsRoute;
     let guardianVisible = false;
     let previousGuardian = null;
     let renderedGuardian = null;
@@ -318,17 +324,24 @@ function initializeHomeMap() {
 
       if (lastRecenter !== recenter) manual = false;
       lastRecenter = recenter;
-      const fitKey = JSON.stringify([point?.lat, point?.lng, end, route.length, bottom, recenter]);
-      if (manual || fitKey === lastDirectionsFit) return;
+      const height = element.clientHeight || 700;
+      const width = element.clientWidth || 390;
+      const top = Math.min(148, height * 0.24);
+      const paddedBottom = Math.min(bottom + 24, height - top - 72);
+      const start = route[0];
+      const fitKey = JSON.stringify([end, !!point, start, route.length, bottom, width, height, recenter]);
+      const projected = point && map.project([point.lng, point.lat]);
+      const outside = projected && (projected.x < 36 || projected.x > width - 36 ||
+        projected.y < top || projected.y > height - paddedBottom);
+      if (manual || (fitKey === lastDirectionsFit && (!outside || (lastDirectionsRoute?.lat === point?.lat && lastDirectionsRoute?.lng === point?.lng)))) return;
       lastDirectionsFit = fitKey;
+      lastDirectionsRoute = point;
       const bounds = new maplibregl.LngLatBounds(end, end);
       if (point) bounds.extend([point.lng, point.lat]);
       if (liveUserPoint) bounds.extend([liveUserPoint.lng, liveUserPoint.lat]);
       for (const [lat, lng] of route) bounds.extend([lng, lat]);
-      const height = element.clientHeight || 700;
-      const top = Math.min(148, height * 0.24);
       map.fitBounds(bounds, {
-        padding: { top, left: 36, right: 36, bottom: Math.min(bottom + 24, height - top - 72) },
+        padding: { top, left: 36, right: 36, bottom: paddedBottom },
         maxZoom: 16.8, duration: reducedMotion || !element.classList.contains('ready') ? 0 : 550,
       });
     }
@@ -378,7 +391,7 @@ function initializeHomeMap() {
       }
       previousGuardian = guardian;
       if (guardianFrame === null) drawRoute(route);
-      const center = point || base;
+      const firstPoint = !!point && !previousPoint;
       const moved = point?.lat !== previousPoint?.lat || point?.lng !== previousPoint?.lng;
       if (moved) {
         if (point) {
@@ -422,10 +435,10 @@ function initializeHomeMap() {
             maxZoom: 16.5, duration: reducedMotion || !element.classList.contains('ready') ? 0 : 550,
           });
         }
-      } else if (!manual && (moved || recentered || trackingChanged || directionsEnded)) {
+      } else if (!manual && point && (firstPoint || recentered || trackingChanged || directionsEnded)) {
         const offset = (175 - (Math.min(bottom, 560) + 30)) / 2;
         map.easeTo({
-          center: [center.lng, center.lat], zoom: center.zoom, offset: [0, offset],
+          center: [point.lng, point.lat], zoom: point.zoom, offset: [0, offset],
           duration: reducedMotion || !element.classList.contains('ready') ? 0 : 700,
         });
       }
