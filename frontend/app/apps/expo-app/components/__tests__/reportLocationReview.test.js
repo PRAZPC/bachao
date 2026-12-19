@@ -1,12 +1,14 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { clearDevicePosition, rememberDevicePosition } from '../../app/services/devicePosition';
 import { LocationService, needsLocationReview } from '../../app/services/locationService';
 
-jest.mock('@react-native-async-storage/async-storage', () => ({ setItem: jest.fn() }));
+jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(), setItem: jest.fn() }));
 jest.mock('expo-location', () => ({
   Accuracy: { Balanced: 3 },
   getForegroundPermissionsAsync: jest.fn(),
   getCurrentPositionAsync: jest.fn(),
+  getLastKnownPositionAsync: jest.fn(),
 }));
 
 afterEach(clearDevicePosition);
@@ -43,4 +45,17 @@ test('confirmation refreshes a reading outside its age limit', async () => {
     kind: 'fresh', latitude: 27.688, longitude: 85.369, accuracyM: 18,
   });
   expect(Location.getCurrentPositionAsync).toHaveBeenCalledTimes(1);
+});
+
+
+test('unavailable GPS never substitutes a legacy cached place for a report', async () => {
+  Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: true });
+  Location.getCurrentPositionAsync.mockRejectedValue(new Error('No GPS'));
+  Location.getLastKnownPositionAsync.mockResolvedValue(null);
+  AsyncStorage.getItem.mockImplementation(async key => key === 'bachau_location_cache'
+    ? JSON.stringify({ latitude: 27.72, longitude: 85.31, timestamp: Date.now() })
+    : null);
+
+  await expect(LocationService.getLocationForSOS()).resolves.toEqual({ kind: 'unavailable' });
+  expect(AsyncStorage.getItem).not.toHaveBeenCalledWith('bachau_location_cache');
 });
