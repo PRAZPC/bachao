@@ -327,3 +327,24 @@ test('the live map hides its fallback and resizes without moving the camera', ()
   expect(harness.map.resize).toHaveBeenCalledTimes(3);
   expect(harness.map.fitBounds).toHaveBeenCalledTimes(before);
 });
+
+
+test('keeps the map camera steady as the device moves or loses a fix', () => {
+  const harness = mapHarness();
+  harness.load();
+  const home = { ...state, tracking: null };
+  harness.update(home);
+  harness.update({ ...home, point: { ...report, lat: report.lat + 0.0001 } });
+  harness.update({ ...home, point: null });
+  expect(harness.map.easeTo).toHaveBeenCalledTimes(1);
+  expect(harness.map.easeTo.mock.calls[0][0].center).toEqual([report.lng, report.lat]);
+});
+
+test('does not reframe directions when only the origin jitters inside the viewport', () => {
+  const harness = mapHarness();
+  harness.load();
+  const directions = { ...state, tracking: null, directions: { destination: guardian, route } };
+  harness.update(directions);
+  harness.update({ ...directions, point: { ...report, lat: report.lat + 0.00005 } });
+  expect(harness.map.fitBounds).toHaveBeenCalledTimes(1);
+});

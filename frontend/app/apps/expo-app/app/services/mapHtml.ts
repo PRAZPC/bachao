@@ -144,8 +144,13 @@ var routeLine = null;
 window.__setRoute = function (pts) {
   if (!map) { return; }
   try {
-    if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
-    if (pts && pts.length > 1) { routeLine = L.polyline(pts, { color: '#2563eb', weight: 5, opacity: 0.8 }).addTo(map); }
+    if (pts && pts.length > 1) {
+      if (routeLine) routeLine.setLatLngs(pts);
+      else routeLine = L.polyline(pts, { color: '#2563eb', weight: 5, opacity: 0.8 }).addTo(map);
+    } else if (routeLine) {
+      map.removeLayer(routeLine);
+      routeLine = null;
+    }
   } catch (e) { }
 };
 var box = document.getElementById('map');
@@ -172,7 +177,17 @@ if (typeof L === 'undefined') {
     });
     window.__setPins(INITIAL);
     if (INITIAL_VIEW) { map.setView([INITIAL_VIEW.lat, INITIAL_VIEW.lng], INITIAL_VIEW.zoom); }
-    setTimeout(function () { try { map.invalidateSize(); } catch (e) { } }, 50);
+    var resizeFrame;
+    function scheduleResize() {
+      if (resizeFrame !== undefined) return;
+      resizeFrame = requestAnimationFrame(function () {
+        resizeFrame = undefined;
+        map.invalidateSize({ pan: false, debounceMoveend: true });
+      });
+    }
+    if (typeof ResizeObserver === 'function') new ResizeObserver(scheduleResize).observe(box);
+    window.addEventListener('resize', scheduleResize);
+    scheduleResize();
   } catch (e) {
     map = null;
     if (box) { box.textContent = 'The map could not be shown.'; }
