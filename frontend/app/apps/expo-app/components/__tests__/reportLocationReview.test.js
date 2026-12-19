@@ -18,10 +18,11 @@ test('a substantially different position must be reviewed before the report goes
   expect(needsLocationReview(reviewed, { ...reviewed, latitude: 27.67003, timestamp: 2000 })).toBe(false);
 });
 
-test('a change between current and last-known positions always requires another review', () => {
+test('review stops for a last-known fallback or a move, and allows a fresh fix at the reviewed place', () => {
   const lastKnown = { ...reviewed, kind: 'last_known' };
   expect(needsLocationReview(reviewed, lastKnown)).toBe(true);
-  expect(needsLocationReview(lastKnown, reviewed)).toBe(true);
+  expect(needsLocationReview(lastKnown, reviewed)).toBe(false);
+  expect(needsLocationReview(lastKnown, { ...reviewed, latitude: 27.674 })).toBe(true);
 });
 
 test('imprecise readings cannot hide a move of more than 100 metres', () => {

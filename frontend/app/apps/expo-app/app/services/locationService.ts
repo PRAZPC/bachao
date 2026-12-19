@@ -33,7 +33,7 @@ export function asSOSFix(position: DevicePosition): SOSFix {
 export type SOSLocation = SOSFix | { kind: 'unavailable' };
 
 export function needsLocationReview(previous: SOSFix, next: SOSFix): boolean {
-  if (previous.kind !== next.kind) return true;
+  if (previous.kind === 'fresh' && next.kind === 'last_known') return true;
   const tolerance = Math.max(25, Math.min(100, Math.max(previous.accuracyM ?? 0, next.accuracyM ?? 0)));
   const distance = LocationService.calculateDistance(previous.latitude, previous.longitude, next.latitude, next.longitude);
   return !Number.isFinite(distance) || distance > tolerance;
