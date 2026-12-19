@@ -531,7 +531,10 @@ export function SOSReview({ params, home, allowOnline = false }: {
   const sending = checkingDelivery || sendStatus.kind === 'sending';
   const sendingLabel = sendStatus.kind === 'sending' ? 'Submitting SOS…' : 'Checking location…';
   const changedNotice = locationChanged ? (
-    <Text accessibilityRole="alert" style={smsStyles.body}>Your location changed. Review it before continuing.</Text>
+    <Text accessibilityRole="alert" style={smsStyles.body}>
+      {sosLocation?.kind === 'last_known' ? 'Review the last known location before continuing.'
+        : 'Your location changed. Review it before continuing.'}
+    </Text>
   ) : null;
   const readyToSend = !isLoading && !!smsMessage && !sending;
   const onlineControl = readyToSend && !choosingDetails ? (
