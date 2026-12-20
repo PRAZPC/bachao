@@ -4,7 +4,7 @@
 |---|---|---|
 | Backend starts, creates tables, /api/health | verified | HTTP 200 |
 | Expo web bundle compiles | verified | "Web Bundled 13547ms (3109 modules)" after `--clear` |
-| Splash and guided onboarding (#119) | verified on Galaxy S21+ 5G and web | Galaxy checked the three English screens, translucent cards, swipes, Android Back, Continue, and Get started. Web also checked Skip, reduced motion, and returning sessions. |
+| Splash and guided onboarding (#119) | verified on a physical Android phone running Expo Go and on web | On a Samsung Galaxy S21+ 5G, testing covered the three English screens, translucent cards, swipes, Android Back, Continue, and Get started. Web also checked Skip, reduced motion, and returning sessions. |
 | App renders in browser | verified | phone, OTP, document, type and profile screens load (operator-confirmed) |
 | Register (phone, OTP, photos, citizen profile) | verified | operator-confirmed in the browser: phone + OTP via /users/verify-phone, photos, citizen step2 and step3, token stored (the two citizenship slots and the emergency contact and blood group fields came later and are not browser-checked) |
 | Login (existing number + OTP 123456 via verify-phone) | verified | operator-confirmed: registered number reaches home; unknown number returns to the phone screen; reload on /home stays signed in |
