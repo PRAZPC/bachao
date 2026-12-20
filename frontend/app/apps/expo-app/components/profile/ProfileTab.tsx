@@ -2,6 +2,7 @@ import { GlassBackdrop } from '../ui/GlassBackdrop';
 import { GlassSurface } from '../ui/GlassSurface';
 import { useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { ChevronDown } from 'lucide-react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -53,11 +54,16 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
 }) {
   const session = useSyncExternalStore(ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion);
   const queryClient = useQueryClient();
+  const { organizationWorkspace, organizationSection } = useLocalSearchParams<{
+    organizationWorkspace?: string; organizationSection?: string;
+  }>();
+  const returnOrganization = typeof organizationWorkspace === 'string' && /^[1-9]\d*$/.test(organizationWorkspace)
+    ? Number(organizationWorkspace) : undefined;
   const profileKey = ['profile', 'user', session] as const;
   const [rolePickerOpen, setRolePickerOpen] = useState(false);
   const [createOrganization, setCreateOrganization] = useState(false);
   const [workspaceConfirmOpen, setWorkspaceConfirmOpen] = useState(false);
-  const [selectedMode, setSelectedMode] = useState<{ session: number; mode: ProfileMode; organizationId?: number } | null>(null);
+  const [selectedMode, setSelectedMode] = useState<{ session: number; mode: ProfileMode; organizationId?: number; routeOrganization?: number } | null>(null);
   const [medicalOpen, setMedicalOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
   const [photoAttempt, setPhotoAttempt] = useState(0);
@@ -100,8 +106,11 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
   });
   const defaultOrganization = organizationQuery.data?.organization;
   const guardian = guardianQuery.data;
-  const requestedMode = selectedMode?.session === session ? selectedMode.mode : 'personal';
-  const requestedOrganization = requestedMode === 'organization' ? selectedMode?.organizationId : undefined;
+  const currentSelection = selectedMode?.session === session && selectedMode.routeOrganization === returnOrganization
+    ? selectedMode : null;
+  const requestedMode = currentSelection?.mode ?? (returnOrganization ? 'organization' : 'personal');
+  const requestedOrganization = requestedMode === 'organization' ? currentSelection?.organizationId ?? returnOrganization : undefined;
+  const returnToMembers = !currentSelection && organizationSection === 'members';
   const scoped = requestedOrganization !== undefined && requestedOrganization !== defaultOrganization?.id;
   const scopedWorkspace = useQuery({
     queryKey: [...organizationProfileKey, session, requestedOrganization],
@@ -126,7 +135,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
   const canSwitch = !!user?.is_verified && (guardian?.is_approved || !!organization || organizationQuery.isSuccess);
 
   function selectMode(next: ProfileMode, organizationId?: number) {
-    setSelectedMode({ session, mode: next, organizationId });
+    setSelectedMode({ session, mode: next, organizationId, routeOrganization: returnOrganization });
     setRolePickerOpen(false);
   }
 
@@ -168,7 +177,8 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
       </AuthReveal>
       {guardianPage ? <GuardianProfilePanel key={session} profile={guardian} session={session}
         active={active} offline={offline} reduced={reduced} area={place} /> : organizationPage ? (
-        organization && user ? <OrganizationProfilePanel key={organization.id} organization={organization} logo={logo} userId={user.id}
+        organization && user ? <OrganizationProfilePanel key={organization.id + ':' + returnToMembers}
+          initialSection={returnToMembers ? 'Members' : 'Overview'} organization={organization} logo={logo} userId={user.id}
           session={session} active={active} offline={offline} onLeave={() => selectMode('personal')} onConfirmVisible={setWorkspaceConfirmOpen} /> : <GlassSurface variant="panel" style={styles.notice}>
           <Text style={styles.error}>{offline ? 'Reconnect to open this organization.' :
             scopedWorkspace.isFetching || organizationQuery.isFetching ? 'Loading organization…' : 'This organization is unavailable.'}

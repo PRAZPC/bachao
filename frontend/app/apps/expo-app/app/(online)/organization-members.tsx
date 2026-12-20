@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Pressable,
+  Platform,
   Text,
   StyleSheet,
   TextInput,
@@ -76,8 +77,16 @@ export default function OrganizationMembersScreen() {
   );
 
   const goBack = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace('/(online)/home');
+    if (from === 'workspace' && organization && (Platform.OS === 'web' || !router.canGoBack())) {
+      router.replace({
+        pathname: '/(online)/home',
+        params: { tab: 'profile', organizationWorkspace: organization, organizationSection: 'members' },
+      });
+    } else if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(online)/home');
+    }
   };
 
   const addMember = async () => {

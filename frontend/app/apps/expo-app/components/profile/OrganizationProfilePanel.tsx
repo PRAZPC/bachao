@@ -21,11 +21,11 @@ const incidentCards = new Map<string, (typeof homeCategories)[number]>(homeCateg
 const stateLabel: Record<string, string> = { active: 'New', in_progress: 'Open', resolved: 'Closed', cancelled: 'Cancelled' };
 type Section = typeof sections[number];
 
-export function OrganizationProfilePanel({ organization, logo, userId, session, active, offline, onLeave, onConfirmVisible }: {
-  organization: MyOrganization; logo?: string | null; userId: number; session: number; active: boolean; offline: boolean; onLeave: () => void; onConfirmVisible: (visible: boolean) => void;
+export function OrganizationProfilePanel({ organization, logo, userId, session, active, offline, onLeave, onConfirmVisible, initialSection = 'Overview' }: {
+  organization: MyOrganization; logo?: string | null; userId: number; session: number; active: boolean; offline: boolean; onLeave: () => void; onConfirmVisible: (visible: boolean) => void; initialSection?: Section;
 }) {
   const router = useRouter();
-  const [section, setSection] = useState<Section>('Overview');
+  const [section, setSection] = useState<Section>(initialSection);
   const approved = organization.stage === 'approved';
   const member = organization.members?.find(person => person.user_id === userId);
   const role = organization.is_owner ? 'Owner' : member ? formatRole(member.role) : 'Member';
@@ -63,7 +63,7 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
   });
   const openMemberAction = (memberId: number, action: 'role' | 'remove') => router.push({
     pathname: '/(online)/organization-members',
-    params: { organization: String(organization.id), member: String(memberId), action },
+    params: { organization: String(organization.id), member: String(memberId), action, from: 'workspace' },
   });
   const status = () => router.push({
     pathname: '/(online)/organization-status', params: { organization: String(organization.id) },
@@ -171,7 +171,7 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
         })}
         {organization.can_manage_members && !offline && <Pressable accessibilityRole="button" accessibilityLabel="Add a member"
           style={[styles.row, styles.memberRow]} onPress={() => router.push({
-            pathname: '/(online)/organization-members', params: { organization: String(organization.id), action: 'invite' },
+            pathname: '/(online)/organization-members', params: { organization: String(organization.id), action: 'invite', from: 'workspace' },
           })}>
           <View style={[styles.rowAction, styles.addAction]}><Plus size={18} color={authColors.ink} /></View>
           <Text style={[styles.copy, styles.label]}>Add a member</Text>
