@@ -6,7 +6,7 @@ import { RoleApplicationProgress, RoleApplicationStatusNotice, RoleStatusAction,
 import { OrganizationsService } from '../services/api/organization.service';
 import { formatDateTime, stageMessage, stageSteps } from '../services/organizationStatus';
 import { RoleApplicationDraft } from '../services/roleApplicationDraft';
-import { organizationProfileKey, useRoleApplicationStatus } from '../../components/profile/useRoleApplicationStatus';
+import { organizationAlertAccessKey, organizationProfileKey, useRoleApplicationStatus } from '../../components/profile/useRoleApplicationStatus';
 
 export default function OrganizationStatusScreen() {
   const router = useRouter();
@@ -31,6 +31,10 @@ export default function OrganizationStatusScreen() {
   ) : null;
 
   const approved = org?.stage === 'approved';
+  const alertAccess = useRoleApplicationStatus(organizationAlertAccessKey, OrganizationsService.getAbilities,
+    { enabled: approved, poll: false });
+  const canOpenAlerts = approved && alertAccess.data?.can_receive_alerts === true &&
+    alertAccess.data.organization?.id === org.id;
 
   return (
     <RoleStatusSheet title="Organization application" dim={from !== 'account'} onBack={goBack}>
@@ -58,6 +62,10 @@ export default function OrganizationStatusScreen() {
                   disabled={!!status.notice.state || status.notice.fetching}
                   onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'status' } })}
                 />
+              )}
+              {canOpenAlerts && (
+                <RoleStatusAction label="Open Organization alerts" disabled={!!alertAccess.notice.state}
+                  onPress={() => router.push('/(online)/organization-alerts')} />
               )}
               {approved && org.can_manage_members === true && (
                 <RoleStatusAction

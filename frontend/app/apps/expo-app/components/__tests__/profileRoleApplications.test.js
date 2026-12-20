@@ -3,6 +3,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { useRoleApplicationExit } from '../../app/hooks/useRoleApplicationExit';
 import GuardianStatus from '../../app/(online)/guardian-status';
+import OrganizationStatus from '../../app/(online)/organization-status';
 import AccountDetails from '../../app/(online)/account-details';
 import Profile from '../../app/(online)/profile';
 import { ProtectedDocuments } from '../profile/ProtectedDocuments';
@@ -204,4 +205,16 @@ test('Back from a reapplication returns to its existing status screen', async ()
   await mount(Reapplication);
   act(() => exit.requestLeave());
   expect(mockDismissTo).toHaveBeenCalledWith('/(online)/volunteer-status');
+});
+
+test('Organization status only offers Alerts for the approved organization authorized to receive them', async () => {
+  mockQueries.organization = ready({ organization: { id: 17, name: 'Test organization', stage: 'approved' } });
+  mockQueries['organization-alert-access'] = ready({ can_receive_alerts: true, organization: { id: 18 } });
+  await mount(OrganizationStatus);
+  expect(action('Open Organization alerts')).toBeUndefined();
+
+  mockQueries['organization-alert-access'] = ready({ can_receive_alerts: true, organization: { id: 17 } });
+  await act(async () => { tree.update(<OrganizationStatus />); });
+  act(() => action('Open Organization alerts').props.onPress());
+  expect(mockPush).toHaveBeenCalledWith('/(online)/organization-alerts');
 });

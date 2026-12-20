@@ -6,18 +6,23 @@ import { useNetworkStatus } from '../../app/hooks/useNetworkStatus';
 
 export const guardianProfileKey = ['profile', 'guardian'] as const;
 export const organizationProfileKey = ['profile', 'organization'] as const;
+export const organizationAlertAccessKey = ['profile', 'organization-alert-access'] as const;
 export const volunteerProfileKey = ['profile', 'volunteer'] as const;
 
-export function useRoleApplicationStatus<T>(key: readonly ['profile', 'guardian' | 'organization' | 'volunteer'], load: () => Promise<T>) {
+export function useRoleApplicationStatus<T>(
+  key: readonly ['profile', 'guardian' | 'organization' | 'volunteer' | 'organization-alert-access'],
+  load: () => Promise<T>,
+  { enabled = true, poll = true }: { enabled?: boolean; poll?: boolean } = {},
+) {
   const focused = useIsFocused();
   const { canReachInternet } = useNetworkStatus();
   const session = useSyncExternalStore(ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion);
   const status = useQuery({
     queryKey: [...key, session],
     queryFn: load,
-    enabled: focused && canReachInternet,
+    enabled: enabled && focused && canReachInternet,
     retry: false,
-    refetchInterval: focused && canReachInternet ? 10000 : false,
+    refetchInterval: poll && enabled && focused && canReachInternet ? 10000 : false,
   });
   const notice = !canReachInternet ? 'offline'
     : status.isError ? 'error'
