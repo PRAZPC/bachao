@@ -1,5 +1,8 @@
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -12,6 +15,7 @@ from model.database_models import (
     Guardian, GuardianResponse, Incident, IncidentType, Organization,
     OrganizationMember, OrganizationStage, User,
 )
+from services import guardian_credentials
 from services.guardian_service import GuardianService
 from services.organization_service import OrganizationError, OrganizationService
 
@@ -88,3 +92,26 @@ class ProfileWorkspaceTest(TestCase):
         self.assertEqual(denied.exception.status_code, 409)
         OrganizationService.leave(self.org.id, self.member, self.db)
         self.assertIsNone(OrganizationService.get_for_user(self.member.id, self.db))
+
+
+    def test_credential_retry_review_privacy_and_removal(self):
+        with TemporaryDirectory() as folder, patch.object(guardian_credentials, "DOCUMENT_DIR", Path(folder)):
+            row = guardian_credentials.create(self.guardian.id, "test-credential-key", "Licence", "Demo licence",
+                                              b"fixture", "png", self.db)
+            duplicate = guardian_credentials.create(self.guardian.id, "test-credential-key", "Licence", "Demo licence",
+                                                    b"fixture", "png", self.db)
+            self.assertEqual(row.id, duplicate.id)
+            file = guardian_credentials.document_path(row.document_name)
+            self.assertTrue(file.is_file())
+            self.assertNotIn("document_name", guardian_credentials.serialize(row))
+            with self.assertRaises(HTTPException) as denied:
+                guardian_credentials.find(row.id, self.db, self.guardian.id + 1)
+            self.assertEqual(denied.exception.status_code, 404)
+            guardian_credentials.review(row.id, self.owner.id, "approved", "", self.db)
+            self.assertEqual(guardian_credentials.find(row.id, self.db).status, "approved")
+            with self.assertRaises(HTTPException):
+                guardian_credentials.review(row.id, self.owner.id, "rejected", "Too late", self.db)
+            guardian_credentials.remove(self.guardian.id, row.id, self.db)
+            self.assertFalse(file.exists())
+            with self.assertRaises(HTTPException):
+                guardian_credentials.find(row.id, self.db)

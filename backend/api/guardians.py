@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from typing import Dict, Literal, Optional
 from sqlalchemy import func
 from services.guardian_service import GuardianService
+from services import guardian_credentials
 from services.incident_service import GuardianResponseService, GuardianResponseError, IncidentService
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
@@ -160,6 +161,51 @@ def update_alert_radius(
     guardian.alert_radius_km = settings.radius_km
     db.commit()
     return {"alert_radius_km": guardian.alert_radius_km}
+
+
+def approved_guardian(db: Session, user: User):
+    guardian = GuardianService.get_guardian_by_user_id(user.id, db)
+    if not guardian or not guardian.is_approved:
+        raise HTTPException(status_code=403, detail="Only approved guardians can manage credentials")
+    return guardian
+
+
+@router.get('/credentials')
+def list_credentials(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from model.database_models import GuardianCredential
+
+    guardian = approved_guardian(db, current_user)
+    rows = db.query(GuardianCredential).filter(
+        GuardianCredential.guardian_id == guardian.id, GuardianCredential.status != "removed",
+    ).order_by(GuardianCredential.id.desc()).limit(guardian_credentials.LIMIT).all()
+    return {"credentials": [guardian_credentials.serialize(row) for row in rows]}
+
+
+@router.post('/credentials')
+async def submit_credential(
+    kind: str = Form(...), details: str = Form(...), request_key: str = Form(...),
+    document: UploadFile = File(...),
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    guardian = approved_guardian(db, current_user)
+    details = clean_guardian_field(details, "Credential details", 120)
+    if kind not in guardian_credentials.KINDS or not details or not 12 <= len(request_key) <= 80:
+        raise HTTPException(400, "Choose a credential type and enter its details")
+    existing = guardian_credentials.submitted(guardian.id, request_key, db)
+    if existing is not None:
+        return guardian_credentials.serialize(existing)
+    data, extension = await read_certificate_image(document)
+    row = guardian_credentials.create(guardian.id, request_key, kind, details, data, extension, db)
+    return guardian_credentials.serialize(row)
+
+
+@router.delete('/credentials/{credential_id}')
+def remove_credential(
+    credential_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    guardian = approved_guardian(db, current_user)
+    guardian_credentials.remove(guardian.id, credential_id, db)
+    return {"id": credential_id}
 
 
 PROFILE_NEARBY_RADIUS_KM = 2.0

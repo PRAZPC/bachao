@@ -186,6 +186,24 @@ class GuardianResponse(Base):
     incident = relationship("Incident", back_populates="guardian_responses")
     guardian = relationship("Guardian", back_populates="responses")
 
+class GuardianCredential(Base):
+    __tablename__ = "guardian_credentials"
+    __table_args__ = (UniqueConstraint("guardian_id", "request_key", name="uq_guardian_credential_request"),)
+
+    id = Column(Integer, primary_key=True)
+    guardian_id = Column(Integer, ForeignKey("guardians.id"), nullable=False, index=True)
+    request_key = Column(String(80), nullable=False)
+    kind = Column(String(24), nullable=False)
+    details = Column(String(120), nullable=False)
+    document_name = Column(String(80), nullable=True)
+    status = Column(String(16), nullable=False, default="pending", index=True)
+    review_note = Column(String(250), nullable=True)
+    reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    guardian = relationship("Guardian")
+
+
 class RegistrationSession(Base):
     __tablename__ = "registration_sessions"
     

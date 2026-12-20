@@ -197,6 +197,29 @@
                 {% endif %}
 
                 {% if can_approve %}
+                <section class="bg-white rounded-lg shadow-sm border border-gray-200 mb-8 p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Guardian credentials awaiting review</h2>
+                    {% for credential in pending_guardian_credentials %}
+                    <div class="border-t border-gray-100 py-3">
+                        <p class="text-sm font-semibold">{{ credential.guardian.user.name }} · {{ credential.kind }}</p>
+                        <p class="text-sm text-gray-600">{{ credential.details }}</p>
+                        <a href="/api/backend-dashboard/guardian-credentials/{{ credential.id }}/document" target="_blank"
+                           rel="noopener" class="text-sm text-blue-600 hover:underline">View credential photo</a>
+                        <form method="post" action="/api/backend-dashboard/guardian-credentials/{{ credential.id }}/review" class="mt-2 flex flex-wrap gap-2">
+                            <label class="sr-only" for="credential-note-{{ credential.id }}">Review note</label>
+                            <input id="credential-note-{{ credential.id }}" name="note" maxlength="250"
+                                   class="rounded border border-gray-300 px-2" placeholder="Reason is required if declined">
+                            <button type="submit" name="decision" value="approved" class="rounded bg-green-700 px-3 py-1 text-white">Approve</button>
+                            <button type="submit" name="decision" value="rejected" class="rounded bg-red-700 px-3 py-1 text-white">Decline</button>
+                        </form>
+                    </div>
+                    {% else %}
+                    <p class="text-sm text-gray-500">No credentials awaiting review.</p>
+                    {% endfor %}
+                </section>
+                {% endif %}
+
+                {% if can_approve %}
                 <div class="mb-4"><a href="/api/backend-dashboard/abilities" class="text-sm text-indigo-600 hover:underline">Emergency abilities for organizations</a></div>
                 <!-- Organization applications in progress -->
                 <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-8 p-6">

@@ -12,10 +12,11 @@ import { LocationService } from '../../app/services/locationService';
 import { getIncidentType } from '../../app/utils/smsEncoder';
 import { HomeIcon } from '../home/HomeIcon';
 import { GlassButton, GlassSurface } from '../ui/GlassSurface';
+import { GuardianCredentials } from './GuardianCredentials';
 import { guardianProfileKey } from './useRoleApplicationStatus';
 
-export function GuardianProfilePanel({ profile, session, active, offline, area }: {
-  profile: GuardianProfile; session: number; active: boolean; offline: boolean; area: string;
+export function GuardianProfilePanel({ profile, session, active, offline, reduced, area }: {
+  profile: GuardianProfile; session: number; active: boolean; offline: boolean; reduced: boolean; area: string;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -137,14 +138,8 @@ export function GuardianProfilePanel({ profile, session, active, offline, area }
       <Text style={styles.detail}>Last 30 days</Text>
     </GlassSurface>
     </View>
-    <GlassButton variant="panel" accessibilityRole="button" accessibilityLabel="View Guardian credentials"
-      onPress={() => router.push('/(online)/guardian-status')} style={styles.panel}>
-      <View style={styles.heading}>
-        <Text style={styles.title}>Credentials</Text>
-        <HomeIcon name="next" />
-      </View>
-      <Text style={styles.detail}>{profile.certificate_type || 'View your approved application'}</Text>
-    </GlassButton>
+    <GuardianCredentials certificateType={profile.certificate_type} session={session} active={active}
+      offline={offline} reduced={reduced} openApplication={() => router.push('/(online)/guardian-status')} />
   </View>;
 }
 
