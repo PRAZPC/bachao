@@ -1,6 +1,8 @@
 import { Redirect, Stack } from 'expo-router';
 import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
+import { authColors } from '../config/authTheme';
 import { Session } from '../services/session';
 
 /**
@@ -23,7 +25,11 @@ export default function OnlineLayout() {
     };
   }, []);
 
-  if (gate === 'checking') return null;
+  if (gate === 'checking') {
+    return <View style={styles.loading}>
+      <ActivityIndicator accessibilityLabel="Opening Bachao" color={authColors.red} />
+    </View>;
+  }
   if (gate === 'denied') return <Redirect href="/(auth)/sign-up" />;
 
   return (
@@ -46,3 +52,7 @@ export default function OnlineLayout() {
     </Stack>
   );
 }
+
+const styles = StyleSheet.create({
+  loading: { flex: 1, backgroundColor: authColors.paper, justifyContent: 'center', alignItems: 'center' },
+});
