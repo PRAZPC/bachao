@@ -5,20 +5,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import type { GuardianProfile } from '../../app/services/api/types';
-import type { OrganizationAccount } from '../../app/services/api/organization.service';
+import type { OrganizationAccount, OrganizationInvitation } from '../../app/services/api/organization.service';
 import { formatRole } from '../../app/services/profile-display';
 import { HomeIcon } from '../home/HomeIcon';
 import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { GlassBackdrop } from '../ui/GlassBackdrop';
+import { OrganizationInvitations } from './OrganizationInvitations';
 import { OrganizationLogo } from './OrganizationLogo';
 import { ProfileSheetHeader } from './ProfileSheetHeader';
 
 export type ProfileMode = 'personal' | 'guardian' | 'organization';
 
-export function ProfileSwitcher({ mode, name, photo, guardian, organizations, organizationId, organizationLogo, reduced, onSelect, onClose, onCreate }: {
+export function ProfileSwitcher({ mode, name, photo, guardian, organizations, organizationId, organizationLogo, invitations, offline, reduced, onSelect, onClose, onCreate, onInvitationResponse }: {
   mode: ProfileMode; name: string; photo?: ImageSourcePropType; guardian?: GuardianProfile | null;
   organizations: OrganizationAccount[]; organizationId?: number; organizationLogo?: string | null;
-  reduced: boolean; onSelect: (mode: ProfileMode, organizationId?: number) => void;
+  invitations: OrganizationInvitation[]; offline: boolean; reduced: boolean;
+  onSelect: (mode: ProfileMode, organizationId?: number) => void;
+  onInvitationResponse: (invitation: OrganizationInvitation, decision: 'accepted' | 'declined') => void;
   onClose: () => void; onCreate?: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -47,11 +50,12 @@ export function ProfileSwitcher({ mode, name, photo, guardian, organizations, or
           <Text style={styles.heading}>Personal</Text>
           {row('personal', name, 'Citizen')}
           {guardian && row('guardian', 'Guardian', guardian.is_available ? 'On duty' : 'Off duty')}
+          <OrganizationInvitations invitations={invitations} offline={offline} onResponse={onInvitationResponse} />
           {(organizations.length > 0 || onCreate) && <Text style={styles.heading}>Organizations</Text>}
           {organizations.map(organization => row('organization', organization.name,
             organization.stage === 'approved' ? organization.is_owner ? 'Owner' : 'Member' : formatRole(organization.stage),
             organization.id))}
-          {onCreate && <Pressable accessibilityRole="button" style={[styles.row, styles.create]} onPress={onCreate}>
+          {onCreate && <Pressable accessibilityRole="button" accessibilityLabel="Create an organization" style={[styles.row, styles.create]} onPress={onCreate}>
             <Text style={styles.plus}>+</Text><Text style={styles.label}>Create an organization</Text>
           </Pressable>}
         </ScrollView>

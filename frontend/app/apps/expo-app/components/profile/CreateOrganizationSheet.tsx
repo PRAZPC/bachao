@@ -1,0 +1,207 @@
+import { useRef, useState } from 'react';
+import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { authColors, authFonts } from '../../app/config/authTheme';
+import ApiClient, { ApiClientError } from '../../app/services/api/client';
+import { OrganizationsService } from '../../app/services/api/organization.service';
+import { photoSizeError } from '../../app/services/photoLimits';
+import { appendImage } from '../../app/services/registrationDraft';
+import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
+import { GlassBackdrop } from '../ui/GlassBackdrop';
+import { ProfileSheetHeader } from './ProfileSheetHeader';
+import { RoleStatusAction, RoleStatusCard } from './RoleStatusSheet';
+
+const types = ['NGO', 'Emergency service', 'Community group'] as const;
+const steps = ['Details', 'Documents', 'Review'] as const;
+const revealStep = FadeIn.duration(180);
+type Step = 0 | 1 | 2;
+
+export function CreateOrganizationSheet({ reduced, offline, session, onClose, onCreated }: {
+  reduced: boolean; offline: boolean; session: number; onClose: () => void; onCreated: (id: number) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [step, setStep] = useState<Step>(0);
+  const [name, setName] = useState('');
+  const [type, setType] = useState<typeof types[number]>('NGO');
+  const [area, setArea] = useState('');
+  const [photo, setPhoto] = useState<string>();
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [discard, setDiscard] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const mutation = useRef(false);
+  const destination = useRef<number>();
+  const { dismiss, slide, gesture, closing } = useSheetDismiss(() => {
+    if (destination.current !== undefined) onCreated(destination.current);
+    else onClose();
+  }, reduced, !busy, true, closeOrConfirm);
+
+  const hasDraft = !!(name.trim() || area.trim() || photo || acknowledged || type !== 'NGO');
+  function closeOrConfirm() {
+    if (busy || closing) return;
+    if (discard) setDiscard(false);
+    else if (hasDraft) setDiscard(true);
+    else dismiss();
+  }
+
+  function back() {
+    if (busy || closing) return;
+    setNotice('');
+    if (discard) setDiscard(false);
+    else if (step > 0) setStep(step === 2 ? 1 : 0);
+    else closeOrConfirm();
+  }
+
+  async function choosePhoto() {
+    if (offline || busy || closing) return;
+    setNotice('');
+    setBusy(true);
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1 });
+      if (picked.canceled || !picked.assets[0]) return;
+      const image = picked.assets[0];
+      const error = photoSizeError(image.fileSize);
+      if (error || (image.mimeType && !['image/png', 'image/jpeg', 'image/jpg'].includes(image.mimeType))) {
+        setNotice(error || 'Choose a JPEG or PNG photo.');
+        return;
+      }
+      setPhoto(image.uri);
+    } catch {
+      setNotice('Couldn’t open your photos. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit() {
+    if (!photo || !name.trim() || !area.trim() || !acknowledged || offline || mutation.current || closing) return;
+    mutation.current = true;
+    setBusy(true);
+    setNotice('');
+    try {
+      const form = new FormData();
+      form.append('name', name.trim());
+      form.append('organization_type', type);
+      form.append('zone', area.trim());
+      form.append('responsibility_acknowledged', 'true');
+      await appendImage(form, 'document', photo, 'organization-registration');
+      const result = await OrganizationsService.register(form);
+      if (ApiClient.getSessionVersion() !== session) return;
+      destination.current = result.organization_id;
+      dismiss();
+    } catch (error) {
+      const detail = error instanceof ApiClientError ? error.data?.detail : null;
+      setNotice(typeof detail === 'string' ? detail : 'Couldn’t submit the application. Try again.');
+    } finally {
+      mutation.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <Modal transparent animationType="none" onRequestClose={back}>
+    <GestureHandlerRootView style={styles.fill}>
+      <KeyboardAvoidingView style={styles.scrim} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Pressable accessible={false} onPress={closeOrConfirm} style={StyleSheet.absoluteFill} />
+        <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : sheetEnter}
+          accessibilityViewIsModal pointerEvents={closing ? 'none' : 'auto'}>
+          <GlassBackdrop variant="profileSheet" />
+          <DismissGrip gesture={gesture} label="Close organization application" onPress={closeOrConfirm} />
+          <ProfileSheetHeader title={discard ? 'Discard application?' : step === 2 ? 'Review' : 'Create organization'}
+            back={step > 0 || discard} disabled={busy} onPress={back} />
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+            contentContainerStyle={[styles.content, { paddingBottom: Math.max(20, insets.bottom + 6) }]}>
+            {discard ? <>
+              <Text style={styles.copy}>Your details and selected photo will be cleared.</Text>
+              <RoleStatusAction label="Discard application" variant="danger" onPress={dismiss} />
+              <RoleStatusAction label="Keep editing" variant="secondary" onPress={() => setDiscard(false)} />
+            </> : <>
+              <View style={styles.steps} accessibilityLabel={'Step ' + (step + 1) + ' of 3'}>
+                {steps.map((label, index) => <View key={label} style={styles.step}>
+                  <View style={[styles.progress, index < step && styles.complete, index === step && styles.current]} />
+                  <Text style={[styles.stepLabel, index === step && styles.selectedText]}>{label}</Text>
+                </View>)}
+              </View>
+              <Animated.View key={step} entering={reduced ? undefined : revealStep} style={styles.fields}>
+                {step === 0 ? <>
+                  <TextInput accessibilityLabel="Organization name" value={name} onChangeText={setName}
+                    placeholder="Organization name" placeholderTextColor={authColors.muted} maxLength={200} style={styles.input} />
+                  <View accessibilityLabel="Organization type" style={styles.options}>
+                    {types.map(item => <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: type === item }}
+                      onPress={() => setType(item)} style={[styles.chip, type === item && styles.selected]}>
+                      <Text style={[styles.label, type === item && styles.selectedText]}>{item}</Text>
+                    </Pressable>)}
+                  </View>
+                  <TextInput accessibilityLabel="Area you serve" value={area} onChangeText={setArea}
+                    placeholder="Area you serve" placeholderTextColor={authColors.muted} maxLength={200} style={styles.input} />
+                  <RoleStatusAction label="Continue" disabled={!name.trim() || !area.trim()} onPress={() => setStep(1)} />
+                </> : step === 1 ? <>
+                  <RoleStatusCard>
+                    <Text style={styles.title}>Registration document</Text>
+                    <Text style={styles.copy}>A clear photo of your registration or licence.</Text>
+                    {photo && <Image accessible accessibilityLabel="Registration document preview" source={{ uri: photo }}
+                      resizeMode="contain" fadeDuration={0} style={styles.preview} />}
+                    <RoleStatusAction label={photo ? 'Change photo' : 'Choose photo'} disabled={offline || busy}
+                      variant={photo ? 'secondary' : undefined} onPress={() => void choosePhoto()} />
+                  </RoleStatusCard>
+                  <View style={styles.terms}>
+                    <View style={styles.fill}>
+                      <Text style={styles.label}>I accept the organization terms</Text>
+                      <Text style={styles.copy}>You are responsible for verifying people you add as members.</Text>
+                    </View>
+                    <Switch accessibilityLabel="Accept the organization terms" value={acknowledged}
+                      onValueChange={setAcknowledged} trackColor={{ true: authColors.red }} />
+                  </View>
+                  <Text style={styles.copy}>Bachao will review your application before arranging a verification meeting.</Text>
+                  <RoleStatusAction label="Review and submit" disabled={!photo || !acknowledged || busy}
+                    onPress={() => { setNotice(''); setStep(2); }} />
+                </> : <>
+                  <View style={styles.review}>
+                    {([['Name', name], ['Type', type], ['Area', area], ['Document', 'Attached']] as const).map(([label, value]) =>
+                      <View key={label} style={styles.summary}><Text style={styles.copy}>{label}</Text><Text style={styles.label}>{value}</Text></View>)}
+                  </View>
+                  <RoleStatusAction label={busy ? 'Submitting…' : 'Submit for review'} disabled={offline || busy} onPress={() => void submit()} />
+                </>}
+              </Animated.View>
+              {(offline || notice) && <Text accessibilityRole="alert" style={styles.notice}>
+                {offline ? 'Reconnect to submit your application.' : notice}
+              </Text>}
+            </>}
+          </ScrollView>
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </GestureHandlerRootView>
+  </Modal>;
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  scrim: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10, backgroundColor: '#00000059' },
+  sheet: { width: '100%', maxWidth: 520, maxHeight: '91%', borderRadius: 34, overflow: 'hidden' },
+  content: { paddingHorizontal: 20, gap: 12, paddingTop: 4 },
+  steps: { flexDirection: 'row', gap: 8 },
+  step: { flex: 1, gap: 5, minWidth: 0 },
+  progress: { height: 5, borderRadius: 4, backgroundColor: authColors.line },
+  current: { backgroundColor: authColors.red },
+  complete: { backgroundColor: '#087263' },
+  stepLabel: { fontSize: 12, fontFamily: authFonts.semibold, color: authColors.muted },
+  fields: { gap: 10 },
+  input: { minHeight: 50, borderRadius: 17, borderWidth: 1, borderColor: authColors.line, backgroundColor: '#FFFFFFBD',
+    fontFamily: authFonts.body, fontSize: 14, color: authColors.ink, paddingHorizontal: 14 },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  chip: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 24,
+    borderWidth: 1, borderColor: authColors.line, backgroundColor: '#FFFFFFCB' },
+  selected: { backgroundColor: '#F9D8CA', borderColor: '#F2C5B3' },
+  selectedText: { color: '#822C1C' },
+  terms: { minHeight: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 4 },
+  preview: { width: '100%', height: 150, borderRadius: 16, backgroundColor: authColors.soft },
+  review: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  summary: { flexBasis: '47%', flexGrow: 1, minHeight: 62, padding: 10, borderRadius: 14, backgroundColor: '#FFFFFFBD', gap: 3 },
+  title: { color: authColors.ink, fontFamily: authFonts.heading, fontSize: 16 },
+  label: { color: authColors.ink, fontFamily: authFonts.bold, fontSize: 13, lineHeight: 18 },
+  copy: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 13, lineHeight: 18 },
+  notice: { color: '#882F1C', fontFamily: authFonts.body, fontSize: 13 },
+});

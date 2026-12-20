@@ -1,5 +1,4 @@
 import { GlassSurface } from '../ui/GlassSurface';
-import { useRouter } from 'expo-router';
 import { useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ChevronDown } from 'lucide-react-native';
@@ -20,10 +19,11 @@ import { GuardianProfilePanel } from './GuardianProfilePanel';
 import { ProfileSwitcher, type ProfileMode } from './ProfileSwitcher';
 import { OrganizationProfilePanel } from './OrganizationProfilePanel';
 import { OrganizationLogo, organizationLogoKey } from './OrganizationLogo';
-import { OrganizationsService } from '../../app/services/api/organization.service';
+import { OrganizationsService, type MyOrganizationResult } from '../../app/services/api/organization.service';
 import { guardianProfileKey, organizationProfileKey } from './useRoleApplicationStatus';
 import { HomeIcon } from '../home/HomeIcon';
 import { ProfilePreferences } from './ProfilePreferences';
+import { CreateOrganizationSheet } from './CreateOrganizationSheet';
 import { ContactsSheet } from './ContactsSheet';
 import { MedicalIdSheet } from './MedicalIdSheet';
 import { useOwnPhoto } from './useOwnPhoto';
@@ -51,10 +51,10 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
   onOpenAccount: () => void; onSignOut: () => void; onRefreshLocation: () => void;
 }) {
   const session = useSyncExternalStore(ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion);
-  const router = useRouter();
   const queryClient = useQueryClient();
   const profileKey = ['profile', 'user', session] as const;
   const [rolePickerOpen, setRolePickerOpen] = useState(false);
+  const [createOrganization, setCreateOrganization] = useState(false);
   const [selectedMode, setSelectedMode] = useState<{ session: number; mode: ProfileMode; organizationId?: number } | null>(null);
   const [medicalOpen, setMedicalOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
@@ -94,7 +94,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
     queryFn: () => OrganizationsService.getMine(undefined, true),
     enabled: active && !offline && !!user?.is_verified && !demo,
     retry: false,
-    refetchInterval: active && !offline && !!user?.is_verified && !demo ? 10_000 : false,
+    refetchInterval: active && !offline && !!user?.is_verified && !demo ? 25_000 : false,
   });
   const defaultOrganization = organizationQuery.data?.organization;
   const guardian = guardianQuery.data;
@@ -109,6 +109,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
     refetchInterval: active && !offline && scoped ? 10_000 : false,
   });
   const organization = scoped ? scopedWorkspace.isError ? null : scopedWorkspace.data?.organization : defaultOrganization;
+  const invitations = organizationQuery.data?.invitations ?? [];
   const organizations = organizationQuery.data?.accounts ?? (defaultOrganization ? [defaultOrganization] : []);
   const guardianPage = requestedMode === 'guardian' && guardian?.is_approved;
   const organizationPage = requestedMode === 'organization';
@@ -158,6 +159,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
             {organizationPage && organization ? <OrganizationLogo name={organization.name} uri={logo} size={36} /> : photo.status === 'ready'
               ? <Image source={{ uri: photo.uri }} fadeDuration={0} style={styles.switcherPhoto} />
               : <HomeIcon name="profile" color={authColors.muted} />}
+            {invitations.length > 0 && <View accessibilityLabel="Pending organization invitation" style={styles.invitationDot} />}
             <ChevronDown size={16} color={authColors.muted} />
           </Pressable>}
         </GlassSurface>
@@ -223,10 +225,22 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
     {active && rolePickerOpen && canSwitch && user && <ProfileSwitcher mode={mode} reduced={reduced}
       name={user.name} photo={photo.status === 'ready' ? { uri: photo.uri } : undefined}
       guardian={guardian?.is_approved ? guardian : null} organizations={organizations} organizationId={organization?.id} organizationLogo={logo}
+      invitations={invitations} offline={offline} onInvitationResponse={(invitation, decision) => {
+        queryClient.setQueryData<MyOrganizationResult>([...organizationProfileKey, session, 'accounts'], previous =>
+          previous ? { ...previous, invitations: previous.invitations?.filter(item => item.id !== invitation.id) } : previous);
+        void queryClient.invalidateQueries({ queryKey: [...organizationProfileKey, session] });
+        if (decision === 'accepted') selectMode('organization', invitation.organization_id);
+      }}
       onCreate={(organizationQuery.data?.can_apply ?? !defaultOrganization) && !offline && organizationQuery.isSuccess ? () => {
         setRolePickerOpen(false);
-        router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } });
+        setCreateOrganization(true);
       } : undefined} onClose={() => setRolePickerOpen(false)} onSelect={selectMode} />}
+    {active && createOrganization && user && <CreateOrganizationSheet key={session} session={session}
+      offline={offline} reduced={reduced} onClose={() => setCreateOrganization(false)} onCreated={organizationId => {
+        void queryClient.invalidateQueries({ queryKey: [...organizationProfileKey, session] });
+        setCreateOrganization(false);
+        selectMode('organization', organizationId);
+      }} />}
     {contactsOpen && user && <ContactsSheet key={session} session={session} offline={offline}
       reduced={reduced} onClose={() => setContactsOpen(false)} />}
     {medicalOpen && user && <MedicalIdSheet key={session} details={user} offline={offline} reduced={reduced}
@@ -246,6 +260,7 @@ const styles = StyleSheet.create({
   switcherTitle: { alignSelf: 'stretch', minHeight: 72, marginLeft: 0, paddingRight: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   switcher: { minHeight: 46, minWidth: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingHorizontal: 6, borderRadius: 23, backgroundColor: 'rgba(255,255,255,.65)', borderWidth: 1, borderColor: authColors.line },
+  invitationDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: authColors.red },
   switcherPhoto: { width: 34, height: 34, borderRadius: 17 },
   title: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 28, lineHeight: 29, letterSpacing: -.98 },
   sectionTitleSurface: { alignSelf: 'flex-start', borderRadius: 14, paddingVertical: 6, paddingHorizontal: 12,

@@ -43,10 +43,17 @@ export interface MyOrganization {
 
 export type OrganizationAccount = Pick<MyOrganization, 'id' | 'name' | 'stage' | 'is_owner'>;
 
+export interface OrganizationInvitation {
+    id: number;
+    organization_id: number;
+    name: string;
+}
+
 export interface MyOrganizationResult {
     organization: MyOrganization | null;
     accounts?: OrganizationAccount[];
     can_apply?: boolean;
+    invitations?: OrganizationInvitation[];
 }
 
 export interface OrganizationAbilities {
@@ -148,6 +155,16 @@ export class OrganizationsService {
     /**
      * Add a registered user to the organization by phone number
      */
+    static inviteMember(id: number, phoneNumber: string) {
+        return ApiClient.postForm<{ id: number }>('/organizations/' + id + '/invitations', { phone_number: phoneNumber }, { retries: 0 });
+    }
+
+    static respondToInvitation(id: number, decision: 'accepted' | 'declined') {
+        return ApiClient.post<{ organization_id: number; status: typeof decision }>(
+            '/organizations/invitations/' + id + '/response', { decision }, { retries: 0 },
+        );
+    }
+
     static async addMember(organizationId: number, phoneNumber: string): Promise<{ message: string; user_id: number }> {
         return ApiClient.postForm<{ message: string; user_id: number }>(
             API_ENDPOINTS.ORGANIZATIONS.MEMBERS(organizationId),

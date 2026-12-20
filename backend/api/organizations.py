@@ -2,7 +2,7 @@ from base64 import b64encode
 import logging
 import os
 import uuid
-from typing import Optional
+from typing import Literal, Optional
 from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends, Response
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
@@ -81,6 +81,7 @@ async def register_organization(
     emergency_vehicles: Optional[str] = Form(None),
     additional_details: Optional[str] = Form(None),
     contact_phone: Optional[str] = Form(None),
+    responsibility_acknowledged: Optional[bool] = Form(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -92,6 +93,8 @@ async def register_organization(
         )
     except OrganizationError as e:
         _refuse(e)
+    if responsibility_acknowledged is False:
+        raise HTTPException(status_code=400, detail="Confirm responsibility for verifying organization members")
     data, extension = await read_document_image(document)
     os.makedirs(ORG_DOCUMENT_DIR, exist_ok=True)
     path = os.path.join(ORG_DOCUMENT_DIR, f"{uuid.uuid4()}.{extension}")
@@ -99,7 +102,8 @@ async def register_organization(
     try:
         with open(path, "wb") as buffer:
             buffer.write(data)
-        org = OrganizationService.create(current_user.id, name, organization_type, path, db, details=details)
+        org = OrganizationService.create(current_user.id, name, organization_type, path, db, details=details,
+                                         responsibility_acknowledged=responsibility_acknowledged is True)
         saved = True
         return {
             "message": "Organization application submitted",
@@ -144,6 +148,10 @@ def get_my_organization(
             for item in accounts
         ]
         result["can_apply"] = not any(item.owner_id == current_user.id and item.stage in OPEN_STAGES for item in accounts)
+        result["invitations"] = [
+            {"id": invite.id, "organization_id": invite.organization_id, "name": name}
+            for invite, name in OrganizationService.pending_invitations(current_user.id, db)
+        ]
     return result
 
 
@@ -235,6 +243,38 @@ def leave_organization(
     except OrganizationError as error:
         _refuse(error)
     return {"organization_id": organization_id}
+
+
+@router.post('/{organization_id}/invitations')
+def invite_organization_member(
+    organization_id: int,
+    phone_number: str = Form(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        invitation = OrganizationService.invite_member(organization_id, current_user, phone_number, db)
+    except OrganizationError as error:
+        _refuse(error)
+    return {"id": invitation.id}
+
+
+class InvitationResponse(BaseModel):
+    decision: Literal["accepted", "declined"]
+
+
+@router.post('/invitations/{invitation_id}/response')
+def respond_to_organization_invitation(
+    invitation_id: int,
+    response: InvitationResponse,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        invitation = OrganizationService.respond_to_invitation(invitation_id, current_user, response.decision, db)
+    except OrganizationError as error:
+        _refuse(error)
+    return {"organization_id": invitation.organization_id, "status": invitation.status}
 
 
 @router.post('/{organization_id}/members')

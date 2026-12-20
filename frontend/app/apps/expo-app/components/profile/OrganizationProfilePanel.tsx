@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
-import { Pencil, Trash2 } from 'lucide-react-native';
+import { Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 
@@ -133,10 +133,14 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
               </Pressable>}
           </View>;
         })}
-        {organization.can_manage_members && !offline && <WorkspaceRow title="Manage members"
-          detail="Add members, change roles or remove access" onPress={() => router.push({
-            pathname: '/(online)/organization-members', params: { organization: String(organization.id) },
-          })} />}
+        {organization.can_manage_members && !offline && <Pressable accessibilityRole="button" accessibilityLabel="Add a member"
+          style={styles.row} onPress={() => router.push({
+            pathname: '/(online)/organization-members', params: { organization: String(organization.id), action: 'invite' },
+          })}>
+          <View style={styles.rowAction}><Plus size={18} color={authColors.ink} /></View>
+          <Text style={[styles.copy, styles.label]}>Add a member</Text>
+          <HomeIcon name="next" size={16} color={authColors.muted} />
+        </Pressable>}
       </GlassSurface>}
       {section === 'Settings' && <OrganizationSettings key={organization.id} organization={organization}
         session={session} logo={logo} offline={offline} role={role} onOpenStatus={status} />}

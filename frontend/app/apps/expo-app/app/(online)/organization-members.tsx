@@ -32,6 +32,7 @@ export default function OrganizationMembersScreen() {
   const { from, organization, member, action } = useLocalSearchParams<{
     from?: string; organization?: string; member?: string; action?: string;
   }>();
+  const inviting = action === 'invite';
   const directAction = action === 'role' || action === 'remove' ? action : undefined;
   const [gate, setGate] = useState<Gate>('loading');
   const [org, setOrg] = useState<MyOrganization | null>(null);
@@ -87,6 +88,12 @@ export default function OrganizationMembersScreen() {
     setBusy(true);
     setNotice(null);
     try {
+      if (inviting) {
+        await OrganizationsService.inviteMember(org.id, phone.trim());
+        setPhone('');
+        setNotice({ kind: 'ok', text: 'Invitation sent. Access begins when they accept.' });
+        return;
+      }
       await OrganizationsService.addMember(org.id, phone.trim());
       void queryClient.invalidateQueries({ queryKey: organizationProfileKey });
       setPhone('');
@@ -154,8 +161,8 @@ export default function OrganizationMembersScreen() {
 
   const approved = org?.stage === 'approved';
   const mayManage = approved && org?.can_manage_members === true;
-  const members = sortMembers(org?.members ?? []).filter(person => !directAction || String(person.user_id) === member);
-  const sheetTitle = directAction === 'role' ? 'Change role' : directAction === 'remove' ? 'Remove member' : 'Organization members';
+  const members = inviting ? [] : sortMembers(org?.members ?? []).filter(person => !directAction || String(person.user_id) === member);
+  const sheetTitle = inviting ? 'Add a member' : directAction === 'role' ? 'Change role' : directAction === 'remove' ? 'Remove member' : 'Organization members';
 
   return (
     <RoleStatusSheet title={sheetTitle} gripName="members" dim={from !== "status"} onBack={goBack}>
@@ -188,8 +195,9 @@ export default function OrganizationMembersScreen() {
           {mayManage && !directAction && (
             <RoleStatusCard>
               <View style={styles.stack}>
-                <Text accessibilityRole="header" style={styles.title}>Add a member</Text>
-                <Text style={styles.body}>Use the phone number on their existing Bachao account.</Text>
+                {!inviting && <Text accessibilityRole="header" style={styles.title}>Add a member</Text>}
+                <Text style={styles.body}>{inviting ? 'Use the phone number on their Bachao account. They’ll receive an invitation to accept.'
+                  : 'Use the phone number on their existing Bachao account.'}</Text>
                 <TextInput
                   accessibilityLabel="Phone number" placeholder="Phone number" style={memberStyles.phone}
                   value={phone}
@@ -199,15 +207,15 @@ export default function OrganizationMembersScreen() {
                   maxLength={20}
                   editable={!busy}
                 />
-                <RoleStatusAction label="Add member" onPress={addMember} disabled={busy || !phone.trim()} />
+                <RoleStatusAction label={inviting ? "Send invitation" : "Add member"} onPress={addMember} disabled={busy || !phone.trim()} />
               </View>
             </RoleStatusCard>
           )}
 
-          {approved && !directAction && (
+          {approved && !inviting && !directAction && (
             <Text accessibilityRole="header" style={styles.title}>Members ({members.length})</Text>
           )}
-          {approved && members.length === 0 && <Text style={styles.body}>{directAction ? 'This member is no longer available.' : 'No members yet.'}</Text>}
+          {approved && !inviting && members.length === 0 && <Text style={styles.body}>{directAction ? 'This member is no longer available.' : 'No members yet.'}</Text>}
 
           {members.map((member) => {
             const id = member.user_id;
