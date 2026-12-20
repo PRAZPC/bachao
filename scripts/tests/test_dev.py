@@ -476,7 +476,7 @@ class AndroidTests(unittest.TestCase):
         self.assertTrue(all("--list" in record for record in self.adb.calls))
         self.assertEqual(self.adb.forwards["tcp:9000"], "tcp:9001")
         self.adb.launch("phone")
-        self.assertIn("exp://127.0.0.1:8081", self.adb.calls[-1])
+        self.assertIn("exp://127.0.0.1:8081/--/launch", self.adb.calls[-1])
         self.assertEqual(self.adb.calls[-1][:3], ("-s", "phone", "shell"))
 
     def test_connection_address_change_ignores_stale_configured_serial(self):

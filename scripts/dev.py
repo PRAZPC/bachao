@@ -5,7 +5,7 @@ from pathlib import Path
 import secrets
 import sys
 
-from dev_android import Windows, connection_address
+from dev_android import EXPO_URL, Windows, connection_address
 from dev_config import (
     Layout, app_checks, backend_checks, backend_environment, dependency_checks,
     expo_environment, package_manager, report, setup, system_checks, validate_data,
@@ -101,7 +101,7 @@ def connect_phone(runtime, phone):
         raise DevError("Fix Windows localhost connectivity before restoring phone forwarding.")
     adb.forward(serial)
     adb.launch(serial)
-    print("Expo Go launch requested at exp://127.0.0.1:8081 with ports 8000 and 8081 verified.")
+    print(f"Expo Go launch requested at {EXPO_URL} with ports 8000 and 8081 verified.")
 
 
 def stop_services(runtime):
