@@ -74,7 +74,7 @@ export class GuardiansService {
         return ApiClient.get<{
             state: 'off_duty' | 'location_needed' | 'ready' | 'assigned';
             count: number;
-            alert: { id: number; type: string; created_at: string; distance_km: number | null } | null;
+            alert: { id: number; type: string; sub_type?: string | null; created_at: string; distance_km: number | null } | null;
         }>('/guardians/alert-preview', undefined, { timeoutMs: 8000, retries: 0 });
     }
 

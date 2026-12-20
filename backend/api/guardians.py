@@ -244,7 +244,7 @@ def guardian_alert_preview(
         raise HTTPException(status_code=403, detail="Guardian approval required")
 
     def item(incident, distance_km=None):
-        return {"id": incident.id, "type": incident.type.value,
+        return {"id": incident.id, "type": incident.type.value, "sub_type": incident.sub_type,
                 "created_at": incident.created_at.isoformat(), "distance_km": distance_km}
 
     current = GuardianResponseService.get_current_alert(guardian.id, db)
@@ -262,7 +262,7 @@ def guardian_alert_preview(
         GuardianResponse.guardian_id == guardian.id, GuardianResponse.response_type == "DECLINED",
     )
     candidates = (db.query(Incident.id, Incident.type, Incident.created_at, Incident.latitude,
-                           Incident.longitude, Incident.escalated_at)
+                           Incident.longitude, Incident.escalated_at, Incident.sub_type)
                   .filter(Incident.status == IncidentStatus.ACTIVE, Incident.assigned_guardian_id.is_(None),
                           or_(Incident.creator_id.is_(None), Incident.creator_id != current_user.id),
                           Incident.latitude.between(lat - margin, lat + margin),

@@ -41,12 +41,21 @@ export interface MyOrganization {
     assignable_roles?: string[]; // only sent to people who may manage members
 }
 
-export type OrganizationAccount = Pick<MyOrganization, 'id' | 'name' | 'stage' | 'is_owner'>;
+export type OrganizationAccount = Pick<MyOrganization, 'id' | 'name' | 'stage' | 'is_owner'> & {
+    member_role?: string | null;
+};
+
+export interface OrganizationInvitation {
+    id: number;
+    organization_id: number;
+    name: string;
+}
 
 export interface MyOrganizationResult {
     organization: MyOrganization | null;
     accounts?: OrganizationAccount[];
     can_apply?: boolean;
+    invitations?: OrganizationInvitation[];
 }
 
 export interface OrganizationAbilities {
@@ -62,6 +71,7 @@ export interface OrganizationIncident {
     id: number;
     external_id: string;
     type: string;
+    sub_type?: string | null;
     status: string;
     latitude: number;
     longitude: number;
@@ -75,6 +85,7 @@ export interface OrganizationIncident {
 export interface OrganizationIncidentList {
     organization: { id: number; name: string };
     incidents: OrganizationIncident[];
+    closed_incidents?: OrganizationIncident[];
     active_count?: number;
     handled_count?: number;
 }
@@ -106,8 +117,8 @@ export class OrganizationsService {
     /**
      * Active incidents the member's organization may see
      */
-    static async getIncidents(organizationId?: number | string): Promise<OrganizationIncidentList> {
-        return ApiClient.get<OrganizationIncidentList>(API_ENDPOINTS.ORGANIZATIONS.INCIDENTS, { organization_id: organizationId }, {
+    static async getIncidents(organizationId?: number | string, includeClosed = false): Promise<OrganizationIncidentList> {
+        return ApiClient.get<OrganizationIncidentList>(API_ENDPOINTS.ORGANIZATIONS.INCIDENTS, { organization_id: organizationId, include_closed: includeClosed || undefined }, {
             timeoutMs: 8000,
             retries: 0,
         });
@@ -148,6 +159,16 @@ export class OrganizationsService {
     /**
      * Add a registered user to the organization by phone number
      */
+    static inviteMember(id: number, phoneNumber: string) {
+        return ApiClient.postForm<{ id: number }>('/organizations/' + id + '/invitations', { phone_number: phoneNumber }, { retries: 0 });
+    }
+
+    static respondToInvitation(id: number, decision: 'accepted' | 'declined') {
+        return ApiClient.post<{ organization_id: number; status: typeof decision }>(
+            '/organizations/invitations/' + id + '/response', { decision }, { retries: 0 },
+        );
+    }
+
     static async addMember(organizationId: number, phoneNumber: string): Promise<{ message: string; user_id: number }> {
         return ApiClient.postForm<{ message: string; user_id: number }>(
             API_ENDPOINTS.ORGANIZATIONS.MEMBERS(organizationId),

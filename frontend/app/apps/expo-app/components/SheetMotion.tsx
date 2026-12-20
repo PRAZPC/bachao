@@ -5,7 +5,7 @@ import { FadeInUp, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, w
 
 export const sheetEnter = FadeInUp.duration(180);
 
-export function useSheetDismiss(onDismiss: () => void, reduced: boolean, enabled = true, animateExit = false) {
+export function useSheetDismiss(onDismiss: () => void, reduced: boolean, enabled = true, animateExit = false, onGestureDismiss?: () => void) {
   const offset = useSharedValue(0);
   const start = useSharedValue(0);
   const visibility = useSharedValue(1);
@@ -26,6 +26,7 @@ export function useSheetDismiss(onDismiss: () => void, reduced: boolean, enabled
       if (finished) runOnJS(onDismiss)();
     });
   }, [animateExit, enabled, onDismiss, reduced, visibility]);
+  const finishGesture = onGestureDismiss ?? dismiss;
   const gesture = useMemo(() => Gesture.Pan()
     .enabled(enabled && !closing)
     .activeOffsetY(8)
@@ -41,17 +42,17 @@ export function useSheetDismiss(onDismiss: () => void, reduced: boolean, enabled
     .onEnd(event => {
       const distance = event.translationY;
       if (distance >= 84 || (distance >= 26 && event.velocityY > 550)) {
-        runOnJS(dismiss)();
+        runOnJS(finishGesture)();
       }
     })
     .onFinalize(() => {
       offset.value = reduced ? 0 : withSpring(0, { damping: 29, stiffness: 340, overshootClamping: true });
-    }), [closing, dismiss, enabled, offset, reduced, start]);
+    }), [closing, finishGesture, enabled, offset, reduced, start]);
   const slide = useAnimatedStyle(() => ({
     opacity: visibility.value,
     transform: [{ translateY: offset.value + (1 - visibility.value) * 14 }],
   }));
-  return { gesture, slide, dismiss, closing };
+  return { gesture, slide, dismiss, closing, offset };
 }
 
 export function DismissGrip({ gesture, label, onPress }: {

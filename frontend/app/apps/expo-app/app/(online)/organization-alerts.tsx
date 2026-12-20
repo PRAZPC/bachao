@@ -75,7 +75,7 @@ export default function OrganizationAlertsScreen() {
   const [notice, setNotice] = useState<Notice>(null);
   const loading = useRef(false);
   const revision = useRef(0);
-  const { incident, organization } = useLocalSearchParams<{ incident?: string; organization?: string }>();
+  const { incident, organization, history } = useLocalSearchParams<{ incident?: string; organization?: string; history?: string }>();
   const openedFromWorkspace = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
@@ -110,9 +110,9 @@ export default function OrganizationAlertsScreen() {
         setSelectedId(null);
         return;
       }
-      const out = await OrganizationsService.getIncidents(organization);
+      const out = await OrganizationsService.getIncidents(organization, history === '1');
       if (currentRevision !== revision.current) return;
-      setIncidents(Array.isArray(out.incidents) ? out.incidents : []);
+      setIncidents([...(out.incidents ?? []), ...(out.closed_incidents ?? [])]);
       setListFailed(false);
       setLoaded(true);
     } catch (error) {
@@ -128,9 +128,10 @@ export default function OrganizationAlertsScreen() {
     } finally {
       loading.current = false;
     }
-  }, [organization]);
+  }, [organization, history]);
 
   const member = gate === 'member';
+  const activeOrganizationId = abilities?.organization?.id;
 
   // The 10 s check is the base; it also catches anything the socket missed.
   useEffect(() => {
@@ -140,17 +141,18 @@ export default function OrganizationAlertsScreen() {
 
   // The socket is a live trigger: a new alert reloads the list at once.
   useEffect(() => {
-    if (!member) return undefined;
+    if (!member || !activeOrganizationId) return undefined;
     return connectOrganizationAlerts({
       url: `${API_CONFIG.WS_URL}/ws/organizations`,
       getToken: () => ApiClient.getToken(),
       onState: setLive,
       onAlert: (a) => {
+        if (a.organizationId !== activeOrganizationId) return;
         setNotice({ kind: 'ok', text: `New alert: ${a.type}` });
         void refresh();
       },
     });
-  }, [member, refresh]);
+  }, [activeOrganizationId, member, refresh]);
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
@@ -196,7 +198,7 @@ export default function OrganizationAlertsScreen() {
     if (!canOpen) return;
     const match = incidents.find(item => String(item.id) === incident);
     if (!match) {
-      setNotice({ kind: 'error', text: 'This incident is no longer in your active list.' });
+      setNotice({ kind: 'error', text: 'This incident is no longer in your organization’s list.' });
       return;
     }
     setSelectedId(match.id);

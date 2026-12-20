@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
-import { homeCategories } from '../../app/data/homeEmergencies';
+import { homeCategories, homeProblems } from '../../app/data/homeEmergencies';
 import ApiClient from '../../app/services/api/client';
 import { GuardiansService } from '../../app/services/api/guardians.service';
 import type { GuardianAlertRadius, GuardianProfile } from '../../app/services/api/types';
@@ -57,6 +57,8 @@ export function GuardianProfilePanel({ profile, session, active, offline, reduce
     }
   }
   const category = alert && homeCategories.find(item => getIncidentType(item.code).apiType.toLowerCase() === alert.type.toLowerCase());
+  const problem = alert?.sub_type && homeProblems.find(item => item.subType === alert.sub_type);
+  const alertTitle = alert ? (problem && problem.title) || category?.title || alert.type : 'Guardian alerts';
 
   async function changeDuty(on: boolean) {
     if (inFlight.current || offline || on === profile.is_available) return;
@@ -135,6 +137,7 @@ export function GuardianProfilePanel({ profile, session, active, offline, reduce
       </Text>}
     </GlassSurface>
     <GlassButton variant="card" tone="peach" accessibilityRole="button" accessibilityLabel="Open Guardian alerts"
+      accessibilityHint={alert ? alertTitle + ' · ' + alertDetail + (alert.distance_km == null ? '' : ' · ' + alert.distance_km + ' km') : alertDetail}
       onPress={openAlerts} style={styles.panel}>
       <View style={styles.heading}>
         <Text style={styles.title}>Alerts for you</Text>
@@ -143,7 +146,7 @@ export function GuardianProfilePanel({ profile, session, active, offline, reduce
       <View style={styles.alertRow}>
         {category && <Image source={category.image} resizeMode="contain" fadeDuration={0} style={styles.art} />}
         <View style={styles.copy}>
-          <Text style={styles.label}>{alert ? category?.title ?? alert.type : 'Guardian alerts'}</Text>
+          <Text style={alert ? styles.alertTitle : styles.label}>{alertTitle}</Text>
           <Text style={styles.detail}>{alertDetail}</Text>
         </View>
         {alert?.distance_km != null && <Text style={styles.distanceBadge}>{alert.distance_km} km</Text>}
@@ -191,6 +194,7 @@ const styles = StyleSheet.create({
     color: '#fff', backgroundColor: authColors.red, textAlign: 'center', fontFamily: authFonts.bold, fontSize: 12 },
   distanceBadge: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 18, overflow: 'hidden',
     backgroundColor: '#fff', color: authColors.red, fontFamily: authFonts.bold, fontSize: 12 },
+  alertTitle: { fontFamily: authFonts.heading, fontSize: 22, lineHeight: 26, color: authColors.ink },
   alertRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   art: { width: 48, height: 48 },
   copy: { flex: 1, minWidth: 0, gap: 3 },

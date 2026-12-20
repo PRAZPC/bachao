@@ -14,6 +14,7 @@ export interface OrganizationAlert {
   type: string;
   latitude: number | null;
   longitude: number | null;
+  organizationId: number | null;
   organizationName: string | null;
 }
 
@@ -28,6 +29,7 @@ export function toOrganizationAlert(message: any): OrganizationAlert | null {
     type: i.type,
     latitude: typeof i.latitude === 'number' ? i.latitude : null,
     longitude: typeof i.longitude === 'number' ? i.longitude : null,
+    organizationId: Number.isSafeInteger(message.organization?.id) ? message.organization.id : null,
     organizationName: typeof message.organization?.name === 'string' ? message.organization.name : null,
   };
 }
@@ -39,6 +41,7 @@ export function statusChoices(
 ): string[] {
   if (!abilities || !abilities.can_update_status) return [];
   const current = String(incident.status || '').toLowerCase();
+  if (current === 'resolved' || current === 'cancelled') return [];
   return abilities.allowed_statuses.filter((s) => s !== current);
 }
 

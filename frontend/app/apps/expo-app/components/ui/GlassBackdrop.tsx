@@ -52,7 +52,7 @@ export function GlassBackdrop({ variant, tone, overMap = false }: { variant: Gla
           <Rect width={width} height={height} fill={`url(#${id})`} />
         </Svg>
       )}
-      {variant !== 'profileSheet' && (
+      {variant !== 'profileSheet' && variant !== 'profileScrim' && (
         <View style={[StyleSheet.absoluteFillObject, styles.highlight, material.bottomHighlight && styles.bottom]} />
       )}
     </View>

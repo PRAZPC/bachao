@@ -1,26 +1,30 @@
-import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import ApiClient, { ApiClientError } from '../../app/services/api/client';
 import { OrganizationsService, type MyOrganization, type MyOrganizationResult } from '../../app/services/api/organization.service';
+import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
+import { GlassBackdrop } from '../ui/GlassBackdrop';
 import { HomeIcon } from '../home/HomeIcon';
 import { OrganizationLogo, organizationLogoKey } from './OrganizationLogo';
 import { GlassSurface } from '../ui/GlassSurface';
 import { RoleStatusAction } from './RoleStatusSheet';
 import { organizationProfileKey, organizationAlertAccessKey } from './useRoleApplicationStatus';
 
-export function OrganizationSettings({ organization, session, logo, offline, role, onOpenStatus }: {
-  organization: MyOrganization; session: number; logo?: string | null; offline: boolean; role: string; onOpenStatus: () => void;
+export function OrganizationSettings({ organization, session, logo, offline, onOpenStatus }: {
+  organization: MyOrganization; session: number; logo?: string | null; offline: boolean; onOpenStatus: () => void;
 }) {
   const queryClient = useQueryClient();
   const current = { name: organization.name, zone: organization.zone ?? '', contact_phone: organization.contact_phone ?? '' };
   const [draft, setDraft] = useState<typeof current | null>(null);
   const [logoDraft, setLogoDraft] = useState<string>();
   const [logoNotice, setLogoNotice] = useState('');
-  const [confirmLeave, setConfirmLeave] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const inFlight = useRef(false);
@@ -100,30 +104,6 @@ export function OrganizationSettings({ organization, session, logo, offline, rol
     }
   }
 
-  async function leave() {
-    if (organization.is_owner || offline || inFlight.current || !confirmLeave) return;
-    inFlight.current = true;
-    setBusy(true);
-    setNotice('');
-    try {
-      await OrganizationsService.leave(organization.id);
-      if (ApiClient.getSessionVersion() !== session) return;
-      queryClient.setQueriesData<MyOrganizationResult>({ queryKey: profileKey }, previous => previous && ({
-        ...previous,
-        accounts: previous.accounts?.filter(item => item.id !== organization.id),
-        organization: previous.organization?.id === organization.id ? null : previous.organization,
-      }));
-      void queryClient.invalidateQueries({ queryKey: profileKey });
-      void queryClient.invalidateQueries({ queryKey: [...organizationAlertAccessKey, session] });
-    } catch {
-      setNotice('Couldn’t leave the organization. Try again.');
-      void queryClient.invalidateQueries({ queryKey: profileKey });
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  }
-
   return <>
     <GlassSurface variant="panel" style={styles.panel}>
       <Text accessibilityRole="header" style={styles.title}>Details</Text>
@@ -165,21 +145,127 @@ export function OrganizationSettings({ organization, session, logo, offline, rol
         <Text style={styles.label}>View application and terms</Text>
       </Pressable>}
     </GlassSurface>
-    <GlassSurface variant="panel" style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.title}>Membership</Text>
-      <Text style={styles.detail}>{role}</Text>
-      {organization.is_owner ? <Text style={styles.detail}>The owner stays with the organization.</Text> : confirmLeave ? <>
-        <Text style={styles.label}>Leave {organization.name}?</Text>
-        <Text style={styles.detail}>You’ll lose access to this organization’s alerts and incidents.</Text>
-        <RoleStatusAction label={busy ? 'Leaving…' : 'Leave organization'} variant="danger" onPress={() => void leave()} disabled={offline || busy} />
-        <RoleStatusAction label="Stay" variant="secondary" onPress={() => setConfirmLeave(false)} disabled={busy} />
-      </> : <RoleStatusAction label="Leave organization" variant="secondary" onPress={() => setConfirmLeave(true)} disabled={offline} />}
-      {(offline || notice) && <Text accessibilityLiveRegion="polite" style={styles.detail}>{offline ? 'Reconnect to make changes.' : notice}</Text>}
-    </GlassSurface>
+    {!!notice && <Text accessibilityLiveRegion="polite" style={styles.detail}>{notice}</Text>}
+    {offline && <Text style={styles.detail}>Reconnect to make changes.</Text>}
   </>;
 }
 
+export function OrganizationMembership({ organization, session, logo, offline, role, onLeave, onOpenMembers, onConfirmVisible }: {
+  organization: MyOrganization; session: number; logo?: string | null; offline: boolean; role: string;
+  onLeave: () => void; onOpenMembers: () => void; onConfirmVisible: (visible: boolean) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const inFlight = useRef(false);
+  const profileKey = [...organizationProfileKey, session];
+  useEffect(() => {
+    if (!confirmLeave) return;
+    onConfirmVisible(true);
+    return () => onConfirmVisible(false);
+  }, [confirmLeave, onConfirmVisible]);
+
+  async function leave() {
+    if (organization.is_owner || offline || inFlight.current || !confirmLeave) return;
+    inFlight.current = true;
+    setBusy(true);
+    setNotice('');
+    try {
+      await OrganizationsService.leave(organization.id);
+      if (ApiClient.getSessionVersion() !== session) return;
+      queryClient.setQueriesData<MyOrganizationResult>({ queryKey: profileKey }, previous => previous && ({
+        ...previous,
+        accounts: previous.accounts?.filter(item => item.id !== organization.id),
+        organization: previous.organization?.id === organization.id ? null : previous.organization,
+      }));
+      void queryClient.invalidateQueries({ queryKey: profileKey });
+      void queryClient.invalidateQueries({ queryKey: [...organizationAlertAccessKey, session] });
+      onLeave();
+    } catch {
+      setNotice('Couldn’t leave the organization. Try again.');
+      void queryClient.invalidateQueries({ queryKey: profileKey });
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <GlassSurface variant="panel" style={styles.panel}>
+      <View style={styles.membershipRow}>
+        <Text accessibilityRole="header" style={styles.title}>Membership</Text>
+        <Text style={styles.detail}>{role}</Text>
+      </View>
+      <View style={styles.membershipRow}>
+        <View style={styles.logoCopy}>
+          <Text style={styles.label}>Leave organization</Text>
+          <Text style={styles.detail}>{organization.is_owner
+            ? 'The owner can’t leave this organization.' : 'You’ll lose access to its alerts and incidents.'}</Text>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={organization.is_owner ? 'View members' : 'Leave organization'}
+          disabled={!organization.is_owner && offline}
+          onPress={organization.is_owner ? onOpenMembers : () => {
+            setNotice('');
+            setConfirmLeave(true);
+          }} style={[styles.membershipAction, organization.is_owner && styles.membershipOwner]}>
+          <Text style={[styles.label, !organization.is_owner && styles.leaveLabel]}>{organization.is_owner ? 'Members' : 'Leave'}</Text>
+        </Pressable>
+      </View>
+    </GlassSurface>
+    {confirmLeave && <OrganizationLeaveSheet name={organization.name} logo={logo} busy={busy} offline={offline} notice={notice}
+      onCancel={() => { setConfirmLeave(false); setNotice(''); }} onLeave={() => void leave()} />}
+  </>;
+}
+
+function OrganizationLeaveSheet({ name, logo, busy, offline, notice, onCancel, onLeave }: {
+  name: string; logo?: string | null; busy: boolean; offline: boolean; notice: string;
+  onCancel: () => void; onLeave: () => void;
+}) {
+  const reduced = useReducedMotion();
+  const { bottom } = useSafeAreaInsets();
+  const { dismiss, slide, gesture, closing } = useSheetDismiss(onCancel, reduced, !busy, true);
+  return <Modal transparent animationType="none" onRequestClose={dismiss}>
+    <GestureHandlerRootView style={styles.confirmScrim}>
+      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} disabled={busy} />
+      <Animated.View entering={reduced ? undefined : sheetEnter} style={[styles.confirmSheet, slide]}
+        accessibilityViewIsModal pointerEvents={closing ? 'none' : 'auto'}>
+        <GlassBackdrop variant="profileSheet" />
+        <DismissGrip gesture={gesture} label="Close leave confirmation" onPress={dismiss} />
+        <View style={[styles.confirmBody, { paddingBottom: Math.max(20, bottom + 6) }]}>
+          <View style={styles.leaveHeading}>
+            <OrganizationLogo name={name} uri={logo} size={46} />
+            <Text accessibilityRole="header" style={styles.leaveTitle}>Leave {name}?</Text>
+          </View>
+          <Text style={styles.leaveCopy}>You’ll stop receiving its alerts and lose access to its incidents. A manager can invite you back.</Text>
+          <View style={styles.leaveActions}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Leave organization" disabled={offline || busy}
+              onPress={onLeave} style={[styles.leaveButton, styles.leavePrimary, (offline || busy) && styles.disabled]}>
+              <Text style={styles.leavePrimaryLabel}>{busy ? 'Leaving…' : 'Leave'}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={dismiss} style={styles.leaveButton}>
+              <Text style={styles.label}>Stay</Text>
+            </Pressable>
+          </View>
+          {!!notice && <Text accessibilityRole="alert" style={styles.detail}>{notice}</Text>}
+        </View>
+      </Animated.View>
+    </GestureHandlerRootView>
+  </Modal>;
+}
+
 const styles = StyleSheet.create({
+  confirmScrim: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 10, backgroundColor: '#00000059' },
+  confirmSheet: { width: '100%', maxWidth: 520, borderRadius: 34, overflow: 'hidden', backgroundColor: '#F7F7F7E6' },
+  confirmBody: { paddingHorizontal: 20, gap: 10 },
+  leaveHeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  leaveTitle: { flex: 1, color: authColors.ink, fontFamily: authFonts.heading, fontSize: 23, lineHeight: 28, includeFontPadding: false },
+  leaveCopy: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 14, lineHeight: 21 },
+  leaveActions: { gap: 8, marginTop: 15 },
+  leaveButton: { minHeight: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: authColors.soft },
+  leavePrimary: { backgroundColor: authColors.red },
+  leavePrimaryLabel: { color: authColors.white, fontFamily: authFonts.bold, fontSize: 14 },
+  disabled: { opacity: .55 },
   panel: { borderRadius: 28, padding: 20, gap: 10 },
   title: { fontFamily: authFonts.bold, fontSize: 17, color: authColors.ink },
   label: { fontFamily: authFonts.bold, fontSize: 14, color: authColors.ink },
@@ -188,6 +274,11 @@ const styles = StyleSheet.create({
   logoRow: { minHeight: 82, flexDirection: 'row', alignItems: 'center', padding: 12, gap: 12, borderRadius: 20,
     borderWidth: 1, borderColor: authColors.line, backgroundColor: '#FFFFFFDE' },
   logoCopy: { flex: 1, gap: 5 },
+  membershipRow: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'space-between' },
+  membershipAction: { minHeight: 48, minWidth: 60, paddingHorizontal: 14, borderRadius: 24,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: '#F9E3D7' },
+  membershipOwner: { backgroundColor: authColors.soft },
+  leaveLabel: { color: '#882F1C' },
   field: { gap: 5 },
   input: { minHeight: 48, borderRadius: 16, paddingHorizontal: 12, borderWidth: 1, borderColor: authColors.line,
     backgroundColor: '#FFFFFFB8', fontFamily: authFonts.body, fontSize: 15, color: authColors.ink },

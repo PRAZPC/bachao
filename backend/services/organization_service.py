@@ -1,10 +1,10 @@
 """Organization onboarding: staged approval by Bachao staff, then members managed by the owner."""
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 from sqlalchemy.orm import Session
 from core.phone import canonical_phone_or_none
 from model.database_models import (
-    Organization, OrganizationMember, OrganizationEvent, OrganizationStage as S, User
+    Organization, OrganizationMember, OrganizationEvent, OrganizationInvitation, OrganizationStage as S, User
 )
 from services.user_service import UserService
 
@@ -38,8 +38,9 @@ def _clean(value, label: str, max_len: int, required: bool = True) -> Optional[s
     return value or None
 
 
-def _get(org_id: int, db: Session) -> Organization:
-    org = db.query(Organization).filter(Organization.id == org_id).first()
+def _get(org_id: int, db: Session, *, lock: bool = False) -> Organization:
+    query = db.query(Organization).filter(Organization.id == org_id)
+    org = (query.with_for_update() if lock else query).first()
     if not org:
         raise OrganizationError(404, "Organization not found")
     return org
@@ -105,7 +106,7 @@ class OrganizationService:
 
     @staticmethod
     def create(owner_id: int, name: str, organization_type: str, document_path: str, db: Session,
-               details: Optional[dict] = None) -> Organization:
+               details: Optional[dict] = None, *, responsibility_acknowledged: bool = False) -> Organization:
         name = _clean(name, "Organization name", MAX_NAME_LENGTH)
         organization_type = _clean(organization_type, "Organization type", MAX_TYPE_LENGTH)
         if not db.query(User.id).filter(User.id == owner_id).with_for_update().first():
@@ -124,7 +125,10 @@ class OrganizationService:
         # The owner link stays inactive until Bachao approves the organization.
         db.add(OrganizationMember(organization_id=org.id, user_id=owner_id, role="owner", is_active=False))
         db.add(OrganizationEvent(organization_id=org.id, actor_id=owner_id, from_stage=None,
-                                 to_stage=S.SUBMITTED.value, note="Application submitted"))
+                                 to_stage=S.SUBMITTED.value, note=(
+                                     "Application submitted. Applicant acknowledged responsibility for verifying members."
+                                     if responsibility_acknowledged else "Application submitted"
+                                 )))
         db.commit()
         db.refresh(org)
         return org
@@ -221,7 +225,7 @@ class OrganizationService:
 
     @staticmethod
     def leave(org_id: int, actor: User, db: Session) -> None:
-        org = _get(org_id, db)
+        org = _get(org_id, db, lock=True)
         if org.owner_id == actor.id:
             raise OrganizationError(409, "The organization owner cannot leave")
         link = db.query(OrganizationMember).filter_by(
@@ -234,8 +238,17 @@ class OrganizationService:
 
     @staticmethod
     def add_member(org_id: int, actor: User, phone_number: str, db: Session) -> OrganizationMember:
-        org = _get(org_id, db)
+        org, user = OrganizationService.member_candidate(org_id, actor, phone_number, db)
+        member = OrganizationService.activate_member(org, user, db)
+        db.commit()
+        db.refresh(member)
+        return member
+
+    @staticmethod
+    def member_candidate(org_id: int, actor: User, phone_number: str, db: Session) -> tuple[Organization, User]:
         from services.ability_service import can_manage_members
+
+        org = _get(org_id, db, lock=True)
         if not can_manage_members(org, actor.id, db):
             raise OrganizationError(403, "You may not add members to this organization")
         _expect(org, S.APPROVED)
@@ -245,24 +258,70 @@ class OrganizationService:
         user = UserService.get_user_by_phone(canonical, db)
         if not user or not user.is_active:
             raise OrganizationError(404, "No registered user with that phone number")
-        if db.query(OrganizationMember).filter(
-            OrganizationMember.organization_id == org.id, OrganizationMember.user_id == user.id
-        ).first():
+        if org.owner_id == user.id or db.query(OrganizationMember).filter_by(organization_id=org.id, user_id=user.id).first():
             raise OrganizationError(409, "That user is already a member")
-        active = db.query(OrganizationMember).filter(
-            OrganizationMember.organization_id == org.id, OrganizationMember.is_active == True
-        ).count()
+        return org, user
+
+    @staticmethod
+    def activate_member(org: Organization, user: User, db: Session) -> OrganizationMember:
+        active = db.query(OrganizationMember).filter_by(organization_id=org.id, is_active=True).count()
         if active >= MAX_MEMBERS:
             raise OrganizationError(409, "Member limit reached")
         member = OrganizationMember(organization_id=org.id, user_id=user.id, role="member", is_active=True)
         db.add(member)
-        db.commit()
-        db.refresh(member)
         return member
 
     @staticmethod
+    def invite_member(org_id: int, actor: User, phone_number: str, db: Session) -> OrganizationInvitation:
+        org, user = OrganizationService.member_candidate(org_id, actor, phone_number, db)
+        row = db.query(OrganizationInvitation).filter_by(organization_id=org.id, invitee_id=user.id).first()
+        if row is None:
+            row = OrganizationInvitation(organization_id=org.id, invitee_id=user.id, invited_by=actor.id, status="pending")
+            db.add(row)
+        elif row.status != "pending" or row.invited_by != actor.id:
+            row.status = "pending"
+            row.invited_by = actor.id
+            row.created_at = datetime.now(timezone.utc)
+        db.commit()
+        return row
+
+    @staticmethod
+    def pending_invitations(user_id: int, db: Session):
+        return (db.query(OrganizationInvitation, Organization.name).join(Organization)
+                .filter(OrganizationInvitation.invitee_id == user_id, OrganizationInvitation.status == "pending",
+                        Organization.stage == S.APPROVED)
+                .order_by(OrganizationInvitation.id.desc()).all())
+
+    @staticmethod
+    def respond_to_invitation(invite_id: int, actor: User, decision: str, db: Session) -> OrganizationInvitation:
+        from services.ability_service import can_manage_members
+
+        query = db.query(OrganizationInvitation).filter_by(id=invite_id, invitee_id=actor.id)
+        invitation = query.first()
+        if invitation is None:
+            raise OrganizationError(404, "Invitation not found")
+        org = _get(invitation.organization_id, db, lock=True)
+        invitation = query.populate_existing().with_for_update().one()
+        if invitation.status == decision:
+            return invitation
+        if invitation.status != "pending":
+            raise OrganizationError(409, "This invitation has already been answered")
+        if decision == "accepted":
+            _expect(org, S.APPROVED)
+            if not can_manage_members(org, invitation.invited_by, db):
+                raise OrganizationError(409, "The person who sent this invitation can no longer add members")
+            membership = db.query(OrganizationMember).filter_by(organization_id=org.id, user_id=actor.id).first()
+            if membership is None:
+                OrganizationService.activate_member(org, actor, db)
+            elif not membership.is_active:
+                raise OrganizationError(409, "This membership is no longer active")
+        invitation.status = decision
+        db.commit()
+        return invitation
+
+    @staticmethod
     def remove_member(org_id: int, actor: User, user_id: int, db: Session) -> None:
-        org = _get(org_id, db)
+        org = _get(org_id, db, lock=True)
         from services.ability_service import can_manage_members
         if not can_manage_members(org, actor.id, db):
             raise OrganizationError(403, "You may not remove members from this organization")
@@ -284,7 +343,7 @@ class OrganizationService:
 
     @staticmethod
     def set_member_role(org_id: int, actor: User, user_id: int, role: str, db: Session) -> OrganizationMember:
-        org = _get(org_id, db)
+        org = _get(org_id, db, lock=True)
         from services.ability_service import can_manage_members
         if not can_manage_members(org, actor.id, db):
             raise OrganizationError(403, "You may not change roles in this organization")
