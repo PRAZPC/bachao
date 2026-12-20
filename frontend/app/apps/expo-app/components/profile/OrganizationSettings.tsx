@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import ApiClient, { ApiClientError } from '../../app/services/api/client';
-import { OrganizationsService, type MyOrganization } from '../../app/services/api/organization.service';
+import { OrganizationsService, type MyOrganization, type MyOrganizationResult } from '../../app/services/api/organization.service';
 import { HomeIcon } from '../home/HomeIcon';
 import { OrganizationLogo, organizationLogoKey } from './OrganizationLogo';
 import { GlassSurface } from '../ui/GlassSurface';
@@ -39,10 +39,13 @@ export function OrganizationSettings({ organization, session, logo, offline, rol
     try {
       const saved = await OrganizationsService.saveDetails(organization.id, draft);
       if (ApiClient.getSessionVersion() !== session) return;
-      queryClient.setQueryData<{ organization: MyOrganization | null }>(profileKey, previous =>
-        previous?.organization?.id === saved.organization_id ? { organization: {
+      queryClient.setQueriesData<MyOrganizationResult>({ queryKey: profileKey }, previous => previous && ({
+        ...previous,
+        accounts: previous.accounts?.map(item => item.id === saved.organization_id ? { ...item, name: saved.name } : item),
+        organization: previous.organization?.id === saved.organization_id ? {
           ...previous.organization, name: saved.name, zone: saved.zone, contact_phone: saved.contact_phone,
-        } } : previous);
+        } : previous.organization,
+      }));
       setDraft(null);
       setNotice('Organization details saved.');
     } catch (error) {
@@ -105,13 +108,16 @@ export function OrganizationSettings({ organization, session, logo, offline, rol
     try {
       await OrganizationsService.leave(organization.id);
       if (ApiClient.getSessionVersion() !== session) return;
-      queryClient.setQueryData<{ organization: MyOrganization | null }>(profileKey, previous =>
-        previous?.organization?.id === organization.id ? { organization: null } : previous);
-      void queryClient.invalidateQueries({ queryKey: profileKey, exact: true });
+      queryClient.setQueriesData<MyOrganizationResult>({ queryKey: profileKey }, previous => previous && ({
+        ...previous,
+        accounts: previous.accounts?.filter(item => item.id !== organization.id),
+        organization: previous.organization?.id === organization.id ? null : previous.organization,
+      }));
+      void queryClient.invalidateQueries({ queryKey: profileKey });
       void queryClient.invalidateQueries({ queryKey: [...organizationAlertAccessKey, session] });
     } catch {
       setNotice('Couldn’t leave the organization. Try again.');
-      void queryClient.invalidateQueries({ queryKey: profileKey, exact: true });
+      void queryClient.invalidateQueries({ queryKey: profileKey });
     } finally {
       inFlight.current = false;
       setBusy(false);

@@ -55,7 +55,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
   const queryClient = useQueryClient();
   const profileKey = ['profile', 'user', session] as const;
   const [rolePickerOpen, setRolePickerOpen] = useState(false);
-  const [selectedMode, setSelectedMode] = useState<{ session: number; mode: ProfileMode } | null>(null);
+  const [selectedMode, setSelectedMode] = useState<{ session: number; mode: ProfileMode; organizationId?: number } | null>(null);
   const [medicalOpen, setMedicalOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
   const [photoAttempt, setPhotoAttempt] = useState(0);
@@ -90,17 +90,28 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
     retry: false,
   });
   const organizationQuery = useQuery({
-    queryKey: [...organizationProfileKey, session],
-    queryFn: () => OrganizationsService.getMine(),
+    queryKey: [...organizationProfileKey, session, "accounts"],
+    queryFn: () => OrganizationsService.getMine(undefined, true),
     enabled: active && !offline && !!user?.is_verified && !demo,
     retry: false,
     refetchInterval: active && !offline && !!user?.is_verified && !demo ? 10_000 : false,
   });
-  const organization = organizationQuery.data?.organization;
+  const defaultOrganization = organizationQuery.data?.organization;
   const guardian = guardianQuery.data;
   const requestedMode = selectedMode?.session === session ? selectedMode.mode : 'personal';
+  const requestedOrganization = requestedMode === 'organization' ? selectedMode?.organizationId : undefined;
+  const scoped = requestedOrganization !== undefined && requestedOrganization !== defaultOrganization?.id;
+  const scopedWorkspace = useQuery({
+    queryKey: [...organizationProfileKey, session, requestedOrganization],
+    queryFn: () => OrganizationsService.getMine(requestedOrganization),
+    enabled: active && !offline && scoped,
+    retry: false,
+    refetchInterval: active && !offline && scoped ? 10_000 : false,
+  });
+  const organization = scoped ? scopedWorkspace.isError ? null : scopedWorkspace.data?.organization : defaultOrganization;
+  const organizations = organizationQuery.data?.accounts ?? (defaultOrganization ? [defaultOrganization] : []);
   const guardianPage = requestedMode === 'guardian' && guardian?.is_approved;
-  const organizationPage = requestedMode === 'organization' && !!organization;
+  const organizationPage = requestedMode === 'organization';
   const mode = guardianPage ? 'guardian' : organizationPage ? 'organization' : 'personal';
   const logoQuery = useQuery({
     queryKey: organizationLogoKey(session, organization?.id ?? 0),
@@ -111,8 +122,8 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
   const logo = logoQuery.isError ? undefined : logoQuery.data?.logo;
   const canSwitch = !!user?.is_verified && (guardian?.is_approved || !!organization || organizationQuery.isSuccess);
 
-  function selectMode(next: ProfileMode) {
-    setSelectedMode({ session, mode: next });
+  function selectMode(next: ProfileMode, organizationId?: number) {
+    setSelectedMode({ session, mode: next, organizationId });
     setRolePickerOpen(false);
   }
 
@@ -137,7 +148,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
         <Rect width="100%" height="100%" fill="url(#profile-map-tint)" />
       </Svg>
     </View>
-    <ScrollView key={mode} accessibilityLabel="Profile tab" showsVerticalScrollIndicator={false}
+    <ScrollView key={organizationPage ? requestedOrganization ?? mode : mode} accessibilityLabel="Profile tab" showsVerticalScrollIndicator={false}
       contentContainerStyle={[styles.content, { paddingTop: top, paddingBottom: bottom }]}>
       <AuthReveal active reduced={reduced || !animateEntrance} delay={0} duration={800}>
         <GlassSurface variant="card" style={[styles.titleSurface, canSwitch && styles.switcherTitle]}>
@@ -152,9 +163,17 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
         </GlassSurface>
       </AuthReveal>
       {guardianPage ? <GuardianProfilePanel key={session} profile={guardian} session={session}
-        active={active} offline={offline} reduced={reduced} area={place} /> : organizationPage && organization && user ?
-        <OrganizationProfilePanel key={organization.id} organization={organization} logo={logo} userId={user.id}
-          session={session} active={active} offline={offline} /> : <>
+        active={active} offline={offline} reduced={reduced} area={place} /> : organizationPage ? (
+        organization && user ? <OrganizationProfilePanel key={organization.id} organization={organization} logo={logo} userId={user.id}
+          session={session} active={active} offline={offline} /> : <GlassSurface variant="panel" style={styles.notice}>
+          <Text style={styles.error}>{offline ? 'Reconnect to open this organization.' :
+            scopedWorkspace.isFetching || organizationQuery.isFetching ? 'Loading organization…' : 'This organization is unavailable.'}
+          </Text>
+          {!offline && scopedWorkspace.isError && <Pressable accessibilityRole="button" onPress={() => void scopedWorkspace.refetch()}>
+            <Text style={styles.retry}>Try again</Text>
+          </Pressable>}
+        </GlassSurface>
+      ) : <>
       <AuthReveal active reduced={reduced || !animateEntrance} delay={70} duration={800}>
         {!demo && (offline || userQuery.isPending) && <View style={styles.banner}>
           {!offline && <ActivityIndicator color="#6B4700" />}
@@ -189,7 +208,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
         <ProfileRoles active={active} offline={offline} session={session} user={user} guardianQuery={guardianQuery} organizationQuery={organizationQuery}
           photo={photo.status === 'ready' ? { uri: photo.uri } : undefined} onOpenAccount={onOpenAccount}
           onOpenGuardian={guardian?.is_approved ? () => selectMode('guardian') : undefined}
-          onOpenOrganization={() => selectMode('organization')} />
+          onOpenOrganization={() => selectMode('organization', defaultOrganization?.id)} />
       </AuthReveal>}
       <AuthReveal active reduced={reduced || !animateEntrance} delay={140} duration={800}>
         <GlassSurface variant="card" style={styles.sectionTitleSurface}>
@@ -203,8 +222,8 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
     </ScrollView>
     {active && rolePickerOpen && canSwitch && user && <ProfileSwitcher mode={mode} reduced={reduced}
       name={user.name} photo={photo.status === 'ready' ? { uri: photo.uri } : undefined}
-      guardian={guardian?.is_approved ? guardian : null} organization={organization} organizationLogo={logo}
-      onCreate={!organization && !offline && organizationQuery.isSuccess ? () => {
+      guardian={guardian?.is_approved ? guardian : null} organizations={organizations} organizationId={organization?.id} organizationLogo={logo}
+      onCreate={(organizationQuery.data?.can_apply ?? !defaultOrganization) && !offline && organizationQuery.isSuccess ? () => {
         setRolePickerOpen(false);
         router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } });
       } : undefined} onClose={() => setRolePickerOpen(false)} onSelect={selectMode} />}

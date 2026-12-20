@@ -211,11 +211,11 @@ def can_manage_members(org: Organization, user_id: int, db: Session) -> bool:
     return any("manage_members" in role_map.get(link.role, set()) for link in links)
 
 
-def acting_membership(user_id: int, db: Session) -> Optional[Tuple[Organization, Dict[str, dict]]]:
+def acting_membership(user_id: int, db: Session, organization_id: int | None = None) -> Optional[Tuple[Organization, Dict[str, dict]]]:
     """The organization a member acts for when they belong to several: the first one (by membership order)
-    whose role can receive alerts. The abilities, list and status routes all use this one rule."""
+    whose role can receive alerts by default. An explicit workspace must independently grant access."""
     for org, abilities in member_abilities(user_id, db):
-        if "receive_alerts" in abilities:
+        if (organization_id is None or org.id == organization_id) and "receive_alerts" in abilities:
             return org, abilities
     return None
 

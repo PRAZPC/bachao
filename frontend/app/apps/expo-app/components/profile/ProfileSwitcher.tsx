@@ -1,11 +1,11 @@
-import { Image, Modal, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import type { GuardianProfile } from '../../app/services/api/types';
-import type { MyOrganization } from '../../app/services/api/organization.service';
+import type { OrganizationAccount } from '../../app/services/api/organization.service';
 import { formatRole } from '../../app/services/profile-display';
 import { HomeIcon } from '../home/HomeIcon';
 import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
@@ -15,18 +15,19 @@ import { ProfileSheetHeader } from './ProfileSheetHeader';
 
 export type ProfileMode = 'personal' | 'guardian' | 'organization';
 
-export function ProfileSwitcher({ mode, name, photo, guardian, organization, organizationLogo, reduced, onSelect, onClose, onCreate }: {
+export function ProfileSwitcher({ mode, name, photo, guardian, organizations, organizationId, organizationLogo, reduced, onSelect, onClose, onCreate }: {
   mode: ProfileMode; name: string; photo?: ImageSourcePropType; guardian?: GuardianProfile | null;
-  organization?: MyOrganization | null; organizationLogo?: string | null; reduced: boolean; onSelect: (mode: ProfileMode) => void;
+  organizations: OrganizationAccount[]; organizationId?: number; organizationLogo?: string | null;
+  reduced: boolean; onSelect: (mode: ProfileMode, organizationId?: number) => void;
   onClose: () => void; onCreate?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const { gesture, slide, dismiss, closing } = useSheetDismiss(onClose, reduced, true, true);
-  function row(item: ProfileMode, title: string, detail: string) {
-    const selected = item === mode;
-    return <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={title + ', ' + detail}
-      style={[styles.row, selected && styles.selected]} onPress={() => onSelect(item)}>
-            {item === 'organization' ? <OrganizationLogo name={title} uri={organizationLogo} size={48} /> :
+  function row(item: ProfileMode, title: string, detail: string, id?: number) {
+    const selected = item === mode && (item !== 'organization' || id === organizationId);
+    return <Pressable key={id ?? item} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={title + ', ' + detail}
+      style={[styles.row, selected && styles.selected]} onPress={() => onSelect(item, id)}>
+            {item === 'organization' ? <OrganizationLogo name={title} uri={id === organizationId ? organizationLogo : undefined} size={48} /> :
         photo ? <Image source={photo} fadeDuration={0} style={styles.photo} /> :
           <View style={styles.icon}><HomeIcon name="profile" color={authColors.muted} /></View>}
       <View style={styles.copy}><Text style={styles.label}>{title}</Text><Text style={styles.detail}>{detail}</Text></View>
@@ -42,17 +43,18 @@ export function ProfileSwitcher({ mode, name, photo, guardian, organization, org
         <GlassBackdrop variant="profileSheet" />
         <DismissGrip gesture={gesture} label="Close account switcher" onPress={dismiss} />
         <ProfileSheetHeader title="Switch account" back={false} onPress={dismiss} />
-        <View style={styles.rows}>
+        <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.rows}>
           <Text style={styles.heading}>Personal</Text>
           {row('personal', name, 'Citizen')}
           {guardian && row('guardian', 'Guardian', guardian.is_available ? 'On duty' : 'Off duty')}
-          {(organization || onCreate) && <Text style={styles.heading}>Organizations</Text>}
-          {organization && row('organization', organization.name,
-            organization.stage === 'approved' ? organization.is_owner ? 'Owner' : 'Member' : formatRole(organization.stage))}
+          {(organizations.length > 0 || onCreate) && <Text style={styles.heading}>Organizations</Text>}
+          {organizations.map(organization => row('organization', organization.name,
+            organization.stage === 'approved' ? organization.is_owner ? 'Owner' : 'Member' : formatRole(organization.stage),
+            organization.id))}
           {onCreate && <Pressable accessibilityRole="button" style={[styles.row, styles.create]} onPress={onCreate}>
             <Text style={styles.plus}>+</Text><Text style={styles.label}>Create an organization</Text>
           </Pressable>}
-        </View>
+        </ScrollView>
       </Animated.View>
     </GestureHandlerRootView>
   </Modal>;
@@ -60,7 +62,7 @@ export function ProfileSwitcher({ mode, name, photo, guardian, organization, org
 
 const styles = StyleSheet.create({
   scrim: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10, backgroundColor: '#00000059' },
-  sheet: { width: '100%', maxWidth: 520, borderRadius: 34, overflow: 'hidden', paddingHorizontal: 20, paddingBottom: 20 },
+  sheet: { width: '100%', maxHeight: '90%', maxWidth: 520, borderRadius: 34, overflow: 'hidden', paddingHorizontal: 20, paddingBottom: 20 },
   rows: { gap: 8, paddingTop: 8 },
   heading: { fontFamily: authFonts.bold, fontSize: 13, color: authColors.muted, marginLeft: 3, marginTop: 4 },
   row: { minHeight: 68, borderRadius: 26, backgroundColor: '#FFFFFFB8', paddingHorizontal: 12,

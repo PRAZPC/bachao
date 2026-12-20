@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from core.database import get_db
 from core.auth import get_current_user
 from model.database_models import User, Organization, OrganizationLogo, OrganizationStage
-from services.organization_service import OrganizationService, OrganizationError, clean_application_details
+from services.organization_service import OrganizationService, OrganizationError, OPEN_STAGES, clean_application_details
 from services.ability_service import can_manage_members
 from api.guardians import MAX_CERTIFICATE_BYTES, IMAGE_SIGNATURES
 
@@ -120,10 +120,15 @@ async def register_organization(
 @router.get('/mine')
 def get_my_organization(
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    organization_id: int | None = None,
+    include_accounts: bool = False,
 ):
     """The signed-in user's organization (as owner or active member), or null"""
-    org = OrganizationService.get_for_user(current_user.id, db)
+    accounts = OrganizationService.accounts_for_user(current_user.id, db, organization_id)
+    org = next(iter(accounts), None)
+    if organization_id is not None and org is None:
+        raise HTTPException(status_code=404, detail="Organization not found")
     data = serialize_organization(org, current_user.id) if org else None
     if data is not None and data["is_owner"]:
         data["document_request"] = status_details(db, "organization", org.id)
@@ -132,7 +137,14 @@ def get_my_organization(
         data["can_manage_members"] = can_manage_members(org, current_user.id, db)
         if data["can_manage_members"]:
             data["assignable_roles"] = OrganizationService.assignable_roles(db)
-    return {"organization": data}
+    result = {"organization": data}
+    if include_accounts and organization_id is None:
+        result["accounts"] = [
+            {"id": item.id, "name": item.name, "stage": item.stage.value, "is_owner": item.owner_id == current_user.id}
+            for item in accounts
+        ]
+        result["can_apply"] = not any(item.owner_id == current_user.id and item.stage in OPEN_STAGES for item in accounts)
+    return result
 
 
 MAX_LOGO_BYTES = 512 * 1024

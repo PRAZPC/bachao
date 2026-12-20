@@ -216,5 +216,8 @@ test('Organization status only offers Alerts for the approved organization autho
   mockQueries['organization-alert-access'] = ready({ can_receive_alerts: true, organization: { id: 17 } });
   await act(async () => { tree.update(<OrganizationStatus />); });
   act(() => action('Open Organization alerts').props.onPress());
-  expect(mockPush).toHaveBeenCalledWith('/(online)/organization-alerts');
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: '/(online)/organization-alerts',
+    params: { organization: '17' },
+  });
 });

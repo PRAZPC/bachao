@@ -47,7 +47,7 @@ export default function OrganizationMembersScreen() {
     if (showSpinner) setGate('loading');
     const seq = ++loadSeq.current;
     try {
-      const out = await OrganizationsService.getMine();
+      const out = await OrganizationsService.getMine(organization);
       if (seq !== loadSeq.current) return; // a newer request is on its way
       const matching = out.organization && (!organization || String(out.organization.id) === organization)
         ? out.organization : null;

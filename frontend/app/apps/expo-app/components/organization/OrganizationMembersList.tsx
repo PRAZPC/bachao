@@ -13,7 +13,7 @@ export function OrganizationMembersList({ organizationId, active, onManage }: { 
   const session = useSyncExternalStore(ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion);
   const query = useQuery({
     queryKey: ['organization-member-list', session, organizationId],
-    queryFn: async () => (await OrganizationsService.getMine()).organization,
+    queryFn: async () => (await OrganizationsService.getMine(organizationId)).organization,
     enabled: active && focused,
     retry: false,
     gcTime: 0,
