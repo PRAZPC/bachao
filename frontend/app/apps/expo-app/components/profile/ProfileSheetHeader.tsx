@@ -30,5 +30,5 @@ const styles = StyleSheet.create({
     width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: authColors.line,
     alignItems: 'center', justifyContent: 'center',
   },
-  title: { flex: 1, fontFamily: authFonts.heading, color: authColors.ink, fontSize: 22 },
+  title: { flex: 1, fontFamily: authFonts.heading, color: authColors.ink, fontSize: 22, includeFontPadding: false },
 });
