@@ -4,8 +4,9 @@ import unittest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from api.dispatcher import list_active_incidents
 from core.database import Base
-from model.database_models import Guardian, GuardianResponse, Incident, IncidentStatus, IncidentType, User
+from model.database_models import Guardian, GuardianResponse, Incident, IncidentStatus, IncidentType, User, UserRole
 from services.incident_service import IncidentService
 from services.reporter_activity import reporter_activity, reporter_alerts
 
@@ -61,6 +62,20 @@ class ReporterAlertsTests(unittest.TestCase):
             response_type=kind,
             response_time=self.start + timedelta(minutes=minute),
         ))
+
+    def test_guardian_open_alerts_exclude_own_report_but_staff_can_still_see_it(self):
+        self.other.role = UserRole.GUARDIAN
+        self.guardian.is_approved = True
+        self.reporter.role = UserRole.DISPATCHER
+        self.incident("own", 1, owner=self.other, status=IncidentStatus.ACTIVE)
+        self.incident("other", 2, owner=self.reporter, status=IncidentStatus.ACTIVE)
+        self.incident("anonymous", 3, owner=None, status=IncidentStatus.ACTIVE)
+
+        guardian_alerts = list_active_incidents(self.other, self.db)
+        self.assertEqual({item["external_id"] for item in guardian_alerts}, {"other", "anonymous"})
+        self.assertTrue(all(item["creator"] is None for item in guardian_alerts))
+        staff_alerts = list_active_incidents(self.reporter, self.db)
+        self.assertEqual({item["external_id"] for item in staff_alerts}, {"own", "other", "anonymous"})
 
     def test_recent_arrival_on_older_incident_wins_over_newer_report(self):
         older = self.incident(

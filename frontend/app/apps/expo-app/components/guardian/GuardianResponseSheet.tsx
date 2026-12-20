@@ -12,7 +12,7 @@ export type GuardianEnd = 'declined' | 'unavailable' | 'safe' | 'ended';
 
 const outcome = {
   declined: ['Alert declined', 'Other guardians can still answer this alert.'],
-  unavailable: ['Alert unavailable', 'This alert is no longer open.'],
+  unavailable: ['Alert unavailable', 'You can no longer respond to this alert.'],
   safe: ['Reporter is safe', 'The reporter marked themselves safe while you were viewing.'],
   ended: ['Response ended', 'This alert is no longer assigned to you.'],
 } as const;

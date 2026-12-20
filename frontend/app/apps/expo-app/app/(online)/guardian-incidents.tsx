@@ -61,7 +61,7 @@ export default function GuardianIncidentsScreen() {
   const [incidents, setIncidents] = useState<ActiveIncident[]>([]);
   const [listFailed, setListFailed] = useState(false);
   const [listReady, setListReady] = useState(false);
-  const [declined, setDeclined] = useState<number[]>([]);
+  const [hiddenIncidents, setHiddenIncidents] = useState<number[]>([]);
   const [myAlert, setMyAlert] = useState<MyAlert | null>(null);
   const currentAlert = React.useRef<MyAlert | null>(null);
   const safeIncident = React.useRef<number | null>(null);
@@ -153,8 +153,18 @@ export default function GuardianIncidentsScreen() {
         setListReady(true);
         setListFailed(false);
       }
-    } catch {
-      if (stillCurrent()) setListFailed(true);
+    } catch (error: any) {
+      if (!stillCurrent()) return;
+      if (error?.statusCode === 403) {
+        if (selectedAlert.current !== null) {
+          clearReview();
+          setOutcome('unavailable');
+        }
+        setIncidents([]);
+        setProfile(previous => previous && { ...previous, is_approved: false });
+      } else {
+        setListFailed(true);
+      }
     }
   }, [actions, clearReview, updateMyAlert]);
 
@@ -271,16 +281,17 @@ export default function GuardianIncidentsScreen() {
         setProfile((p) => (p ? { ...p, is_available: false } : p));
         setNotice({ kind: 'ok', text: 'You took this alert. Go to the location and mark when you arrive.' });
       } else {
-        setDeclined((prev) => [...prev, incident.id]);
+        setHiddenIncidents((prev) => [...prev, incident.id]);
         setOutcome('declined');
       }
     } catch (e: any) {
-      if (e?.statusCode === 409 || e?.statusCode === 404) {
+      if ([403, 404, 409].includes(e?.statusCode)) {
         clearReview();
+        setHiddenIncidents(previous => [...previous, incident.id]);
         setOutcome('unavailable');
-        setIncidents((prev) => prev.filter((i) => i.id !== incident.id));
+      } else {
+        setNotice({ kind: 'error', text: describeRespondError(e) });
       }
-      setNotice({ kind: 'error', text: describeRespondError(e) });
     } finally {
       actions.end();
       sendingResponse.current = false;
@@ -316,7 +327,7 @@ export default function GuardianIncidentsScreen() {
     }
   };
 
-  const visible = sortIncidents(incidents.filter((i) => !declined.includes(i.id)), myPos);
+  const visible = sortIncidents(incidents.filter((i) => !hiddenIncidents.includes(i.id)), myPos);
   const now = Date.now();
 
   const openNavigation = (alert: MyAlert) => {
@@ -341,12 +352,12 @@ export default function GuardianIncidentsScreen() {
     openedIncoming.current = incident;
     if (myAlert) {
       if (myAlert.id === id) setShowResponse(true);
-    } else if (incidents.some(item => item.id === id) && !declined.includes(id)) {
+    } else if (incidents.some(item => item.id === id) && !hiddenIncidents.includes(id)) {
       reviewAlert(id);
     } else {
       setOutcome('unavailable');
     }
-  }, [approved, declined, incident, incidents, listFailed, listReady, myAlert, reviewAlert]);
+  }, [approved, hiddenIncidents, incident, incidents, listFailed, listReady, myAlert, reviewAlert]);
   const selected = reviewing ? incidents.find(incident => incident.id === selectedAlert.current) : null;
   const shown = selected ?? (showResponse ? myAlert : null);
   const heading = selected ? 'Incoming alert' : closing ? 'Close incident?' :
