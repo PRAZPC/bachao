@@ -44,6 +44,7 @@ export const glassCardTints = {
   lavender: 'rgba(230,228,250,.62)',
   mint: 'rgba(214,240,230,.62)',
   sand: 'rgba(250,236,208,.64)',
+  peach: 'rgba(250,226,213,.86)',
 };
 export type GlassCardTint = keyof typeof glassCardTints;
 
