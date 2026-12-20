@@ -8,7 +8,7 @@ from dev_config import captured, output, which
 from dev_runtime import BACKEND, DevError, Result, SERVICES, instance_id, verify_http
 
 EXPO_GO = "host.exp.exponent"
-EXPO_URL = "exp://127.0.0.1:8081"
+EXPO_URL = "exp://127.0.0.1:8081/--/launch"
 REVERSE_PORTS = ("tcp:8000", "tcp:8081")
 ADB_TIP = "Install Windows Platform-Tools or set BACHAO_ADB to the full Windows adb.exe path."
 DEVICE_TIP = ("Unlock the phone, enable Wireless debugging, and use reconnect --connect IP:PORT "

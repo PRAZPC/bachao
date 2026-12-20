@@ -130,7 +130,7 @@ The managed backend uses `.bachao-dev/data/bachao.db` and writes sample uploads 
    python3 scripts/dev.py reconnect --connect "$device"
    ```
 
-   If ADB still lists the device, `python3 scripts/dev.py reconnect` restores its missing forwards and reopens `exp://127.0.0.1:8081`. Choose `--serial SERIAL` when multiple devices are listed. A changed connection port normally needs a new connection, while the existing pairing can be reused.
+   If ADB still lists the device, `python3 scripts/dev.py reconnect` restores its missing forwards and reopens `exp://127.0.0.1:8081/--/launch`. Choose `--serial SERIAL` when multiple devices are listed. A changed connection port normally needs a new connection, while the existing pairing can be reused.
 
 ### Three-terminal workflow on Windows
 
