@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { OrganizationsService, type MyOrganization, type OrganizationIncident } from '../../app/services/api/organization.service';
 import { homeCategories } from '../../app/data/homeEmergencies';
+import { minutesAgo } from '../../app/services/guardianIncidents';
 import { getIncidentType } from '../../app/utils/smsEncoder';
 import { canRemoveMember, roleChoices, sortMembers } from '../../app/services/organizationMembers';
 import { formatRole } from '../../app/services/profile-display';
@@ -16,6 +17,8 @@ import { OrganizationLogo } from './OrganizationLogo';
 import { OrganizationSettings } from './OrganizationSettings';
 
 const sections = ['Overview', 'Alerts', 'Members', 'Settings'] as const;
+const incidentCards = new Map<string, (typeof homeCategories)[number]>(homeCategories.map(item => [getIncidentType(item.code).apiType, item] as const));
+const stateLabel: Record<string, string> = { active: 'New', in_progress: 'Open', resolved: 'Closed', cancelled: 'Cancelled' };
 type Section = typeof sections[number];
 
 export function OrganizationProfilePanel({ organization, logo, userId, session, active, offline }: {
@@ -35,17 +38,21 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
   const abilities = !access.isError && access.data?.organization?.id === organization.id ? access.data : null;
   const canReceive = !!abilities?.can_receive_alerts;
   const incidents = useQuery({
-    queryKey: ['profile', 'organization-workspace-incidents', session, organization.id],
-    queryFn: () => OrganizationsService.getIncidents(organization.id),
+    queryKey: ['profile', 'organization-workspace-incidents', session, organization.id, section === 'Alerts'],
+    queryFn: () => OrganizationsService.getIncidents(organization.id, section === 'Alerts'),
     enabled: canLoad && canReceive && section !== 'Members' && section !== 'Settings',
     retry: false,
     refetchInterval: canLoad && canReceive && (section === 'Overview' || section === 'Alerts') ? 10_000 : false,
   });
   const inbox = incidents.data?.organization.id === organization.id ? incidents.data : undefined;
   const rows = inbox?.incidents ?? [];
+  const closed = inbox?.closed_incidents ?? [];
+  const members = sortMembers(organization.members ?? []);
   const countsAvailable = !offline && canReceive && incidents.isSuccess;
   const openIncident = (incident: OrganizationIncident) => router.push({
-    pathname: '/(online)/organization-alerts', params: { incident: String(incident.id), organization: String(organization.id) },
+    pathname: '/(online)/organization-alerts',
+    params: { incident: String(incident.id), organization: String(organization.id),
+      history: incident.status === 'resolved' || incident.status === 'cancelled' ? '1' : undefined },
   });
   const openMemberAction = (memberId: number, action: 'role' | 'remove') => router.push({
     pathname: '/(online)/organization-members',
@@ -63,13 +70,23 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
       return <Text accessibilityLiveRegion="polite" style={styles.detail}>Checking incidents…</Text>;
     }
     if (!canReceive) return <Text style={styles.detail}>Your organization role doesn’t receive alerts.</Text>;
-    if (!rows.length) return <Text style={styles.detail}>No active incidents.</Text>;
-    return (section === 'Overview' ? rows.slice(0, 3) : rows).map(incident => (
-      <WorkspaceRow key={incident.id} title={formatRole(incident.type)} detail={incident.external_id}
-        badge={formatRole(incident.status)}
-        image={homeCategories.find(item => getIncidentType(item.code).apiType === incident.type)?.image}
-        onPress={abilities?.can_view_details || abilities?.can_update_status ? () => openIncident(incident) : undefined} />
-    ));
+    const renderIncident = (incident: OrganizationIncident) => {
+      const card = incidentCards.get(incident.type);
+      const age = incident.created_at && minutesAgo(incident.created_at, Date.now());
+      const detail = [incident.external_id, typeof age === 'number' ? age === 0 ? 'Just reported' : age + ' min ago' : '']
+        .filter(Boolean).join(' · ');
+      return <WorkspaceRow key={incident.id} title={card?.title ?? formatRole(incident.type)} detail={detail}
+        badge={stateLabel[incident.status] ?? formatRole(incident.status)} status={incident.status} image={card?.image}
+        onPress={abilities?.can_view_details || abilities?.can_update_status ? () => openIncident(incident) : undefined} />;
+    };
+    return <>
+      {rows.length ? (section === 'Overview' ? rows.slice(0, 3) : rows).map(renderIncident) :
+        <Text style={styles.detail}>No active incidents.</Text>}
+      {section === 'Alerts' && closed.length > 0 && <>
+        <Text accessibilityRole="header" style={[styles.title, styles.closedTitle]}>Recently closed</Text>
+        {closed.map(renderIncident)}
+      </>}
+    </>;
   }
 
   return <View style={styles.group}>
@@ -79,9 +96,9 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
         <Text accessibilityRole="header" style={styles.name}>{organization.name}</Text>
         <View style={styles.badges}>
           <Text style={[styles.badge, approved ? styles.approved : styles.pending]}>
-            {approved ? 'Verified' : formatRole(organization.stage)}
+            {approved ? 'Verified' : organization.stage === 'rejected' ? 'Declined' : 'Pending review'}
           </Text>
-          <Text style={styles.badge}>{role}</Text>
+          <Text style={[styles.badge, organization.is_owner && styles.pending]}>{role}</Text>
         </View>
       </View>
     </GlassSurface>
@@ -109,14 +126,22 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
       </GlassSurface>}
       {section === 'Overview' && <GlassSurface variant="panel" style={styles.panel}>
         <Text accessibilityRole="header" style={styles.title}>About</Text>
-        {organization.zone && <WorkspaceRow title={organization.zone} detail="Area" />}
-        <WorkspaceRow title={organization.organization_type} detail="Type" />
+        {organization.zone && <View style={styles.row}><View style={styles.copy}>
+          <Text style={styles.detail}>Area</Text><Text style={styles.label}>{organization.zone}</Text>
+        </View></View>}
+        <View style={styles.row}><View style={styles.copy}>
+          <Text style={styles.detail}>Type</Text><Text style={styles.label}>{organization.organization_type}</Text>
+        </View></View>
       </GlassSurface>}
       {section === 'Members' && <GlassSurface variant="panel" style={styles.panel}>
-        <Text accessibilityRole="header" style={styles.title}>Members</Text>
-        {sortMembers(organization.members ?? []).map(person => {
+        <View style={styles.panelHeading}>
+          <Text accessibilityRole="header" style={styles.title}>Members</Text>
+          <Text style={styles.detail}>{members.length} {members.length === 1 ? 'person' : 'people'}</Text>
+        </View>
+        {members.map(person => {
           const name = person.name || 'Organization member';
-          return <View key={person.user_id} style={styles.row}>
+          return <View key={person.user_id} style={[styles.row, styles.memberRow]}>
+            <OrganizationLogo name={name} size={46} round />
             <View style={styles.copy}>
               <Text style={styles.label}>{name}</Text>
               <Text style={styles.detail}>{formatRole(person.role)}</Text>
@@ -128,16 +153,16 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
               </Pressable>}
             {!offline && canRemoveMember(organization, person) &&
               <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${name}`}
-                onPress={() => openMemberAction(person.user_id, 'remove')} style={styles.rowAction}>
+                onPress={() => openMemberAction(person.user_id, 'remove')} style={[styles.rowAction, styles.removeAction]}>
                 <Trash2 size={17} color={authColors.red} />
               </Pressable>}
           </View>;
         })}
         {organization.can_manage_members && !offline && <Pressable accessibilityRole="button" accessibilityLabel="Add a member"
-          style={styles.row} onPress={() => router.push({
+          style={[styles.row, styles.memberRow]} onPress={() => router.push({
             pathname: '/(online)/organization-members', params: { organization: String(organization.id), action: 'invite' },
           })}>
-          <View style={styles.rowAction}><Plus size={18} color={authColors.ink} /></View>
+          <View style={[styles.rowAction, styles.addAction]}><Plus size={18} color={authColors.ink} /></View>
           <Text style={[styles.copy, styles.label]}>Add a member</Text>
           <HomeIcon name="next" size={16} color={authColors.muted} />
         </Pressable>}
@@ -155,14 +180,14 @@ function Metric({ label, value, tone }: { label: string; value?: number; tone: '
   </GlassSurface>;
 }
 
-function WorkspaceRow({ title, detail, badge, image, onPress }: {
-  title: string; detail?: string; badge?: string; image?: ImageSourcePropType; onPress?: () => void;
+function WorkspaceRow({ title, detail, badge, status, image, onPress }: {
+  title: string; detail?: string; badge?: string; status?: string; image?: ImageSourcePropType; onPress?: () => void;
 }) {
   const contents = <>
     {!!image && <Image source={image} resizeMode="contain" fadeDuration={0} style={styles.incidentArt} />}
     <View style={styles.copy}><Text style={styles.label}>{title}</Text>
       {!!detail && <Text style={styles.detail}>{detail}</Text>}</View>
-    {badge && <Text style={styles.badge}>{badge}</Text>}
+    {badge && <Text style={[styles.badge, status === 'in_progress' && styles.approved, status === 'active' && styles.fresh]}>{badge}</Text>}
     {onPress && <HomeIcon name="next" size={16} color={authColors.muted} />}
   </>;
   return onPress ? <Pressable style={styles.row} onPress={onPress} accessibilityRole="button">{contents}</Pressable>
@@ -178,9 +203,10 @@ const styles = StyleSheet.create({
   badge: { color: authColors.muted, fontFamily: authFonts.bold, borderRadius: 22, overflow: 'hidden',
     backgroundColor: authColors.soft, fontSize: 11, paddingHorizontal: 9, paddingVertical: 4 },
   approved: { color: '#087263', backgroundColor: '#E4F4EF' },
+  fresh: { color: '#775000', backgroundColor: '#FFF0CD' },
   pending: { color: '#822C1C', backgroundColor: '#F9D8CA' },
-  tabs: { gap: 8, paddingVertical: 2 },
-  tab: { minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: authColors.line,
+  tabs: { gap: 8, paddingVertical: 2, flexGrow: 1 },
+  tab: { minHeight: 44, flexGrow: 1, borderRadius: 22, borderWidth: 1, borderColor: authColors.line,
     backgroundColor: '#FFFFFFDB', paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
   tabText: { color: authColors.ink, fontFamily: authFonts.semibold, fontSize: 13 },
   selected: { backgroundColor: '#F9D8CA', borderColor: '#F2C5B3' },
@@ -193,8 +219,13 @@ const styles = StyleSheet.create({
   title: { fontFamily: authFonts.bold, fontSize: 17, lineHeight: 23, color: authColors.ink, marginBottom: 3 },
   row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: authColors.line },
-  rowAction: { minWidth: 48, minHeight: 48, borderRadius: 24, borderWidth: 1,
-    borderColor: authColors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFFDB' },
+  panelHeading: { flexDirection: 'row', gap: 8, justifyContent: 'space-between', alignItems: 'center' },
+  closedTitle: { marginTop: 14 },
+  memberRow: { minHeight: 68, paddingVertical: 8 },
+  rowAction: { minWidth: 48, minHeight: 48, borderRadius: 24,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEECE7' },
+  removeAction: { backgroundColor: '#F9E3D7' },
+  addAction: { backgroundColor: 'transparent', borderStyle: 'dashed', borderWidth: 1, borderColor: '#C6C4BF' },
   label: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 14, lineHeight: 19 },
   detail: { fontFamily: authFonts.body, color: authColors.muted, fontSize: 12, lineHeight: 17 },
 });

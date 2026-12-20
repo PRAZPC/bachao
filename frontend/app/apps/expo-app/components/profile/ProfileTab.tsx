@@ -1,3 +1,4 @@
+import { GlassBackdrop } from '../ui/GlassBackdrop';
 import { GlassSurface } from '../ui/GlassSurface';
 import { useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -222,6 +223,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
       </AuthReveal>
       </>}
     </ScrollView>
+    {active && user && (createOrganization || (rolePickerOpen && canSwitch)) && <GlassBackdrop variant="profileScrim" />}
     {active && rolePickerOpen && canSwitch && user && <ProfileSwitcher mode={mode} reduced={reduced}
       name={user.name} photo={photo.status === 'ready' ? { uri: photo.uri } : undefined}
       guardian={guardian?.is_approved ? guardian : null} organizations={organizations} organizationId={organization?.id} organizationLogo={logo}

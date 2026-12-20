@@ -75,7 +75,7 @@ export default function OrganizationAlertsScreen() {
   const [notice, setNotice] = useState<Notice>(null);
   const loading = useRef(false);
   const revision = useRef(0);
-  const { incident, organization } = useLocalSearchParams<{ incident?: string; organization?: string }>();
+  const { incident, organization, history } = useLocalSearchParams<{ incident?: string; organization?: string; history?: string }>();
   const openedFromWorkspace = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
@@ -110,9 +110,9 @@ export default function OrganizationAlertsScreen() {
         setSelectedId(null);
         return;
       }
-      const out = await OrganizationsService.getIncidents(organization);
+      const out = await OrganizationsService.getIncidents(organization, history === '1');
       if (currentRevision !== revision.current) return;
-      setIncidents(Array.isArray(out.incidents) ? out.incidents : []);
+      setIncidents([...(out.incidents ?? []), ...(out.closed_incidents ?? [])]);
       setListFailed(false);
       setLoaded(true);
     } catch (error) {
@@ -128,7 +128,7 @@ export default function OrganizationAlertsScreen() {
     } finally {
       loading.current = false;
     }
-  }, [organization]);
+  }, [organization, history]);
 
   const member = gate === 'member';
 
@@ -196,7 +196,7 @@ export default function OrganizationAlertsScreen() {
     if (!canOpen) return;
     const match = incidents.find(item => String(item.id) === incident);
     if (!match) {
-      setNotice({ kind: 'error', text: 'This incident is no longer in your active list.' });
+      setNotice({ kind: 'error', text: 'This incident is no longer in your organization’s list.' });
       return;
     }
     setSelectedId(match.id);

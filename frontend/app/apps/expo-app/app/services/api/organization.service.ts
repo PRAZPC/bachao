@@ -82,6 +82,7 @@ export interface OrganizationIncident {
 export interface OrganizationIncidentList {
     organization: { id: number; name: string };
     incidents: OrganizationIncident[];
+    closed_incidents?: OrganizationIncident[];
     active_count?: number;
     handled_count?: number;
 }
@@ -113,8 +114,8 @@ export class OrganizationsService {
     /**
      * Active incidents the member's organization may see
      */
-    static async getIncidents(organizationId?: number | string): Promise<OrganizationIncidentList> {
-        return ApiClient.get<OrganizationIncidentList>(API_ENDPOINTS.ORGANIZATIONS.INCIDENTS, { organization_id: organizationId }, {
+    static async getIncidents(organizationId?: number | string, includeClosed = false): Promise<OrganizationIncidentList> {
+        return ApiClient.get<OrganizationIncidentList>(API_ENDPOINTS.ORGANIZATIONS.INCIDENTS, { organization_id: organizationId, include_closed: includeClosed || undefined }, {
             timeoutMs: 8000,
             retries: 0,
         });

@@ -139,9 +139,14 @@ class ProfileWorkspaceTest(TestCase):
                 change_incident_status(incident.id, IncidentStatus.RESOLVED.value, self.owner, self.db)
             counts = list_my_incidents(self.owner, self.db)
             self.assertEqual((counts["active_count"], counts["handled_count"]), (0, 1))
+            history = list_my_incidents(self.owner, self.db, include_closed=True)
+            self.assertEqual([row["id"] for row in history["closed_incidents"]], [incident.id])
+            self.assertNotIn("closed_incidents", counts)
             self.assertEqual(self.db.query(OrganizationIncidentAction).count(), 1)
             membership.return_value = (other, abilities)
-            self.assertEqual(list_my_incidents(self.member, self.db)["handled_count"], 0)
+            unrelated = list_my_incidents(self.member, self.db, include_closed=True)
+            self.assertEqual(unrelated["handled_count"], 0)
+            self.assertEqual(unrelated["closed_incidents"], [])
 
     def test_organization_logo_is_owner_written_and_active_members_can_view(self):
         response = Response()

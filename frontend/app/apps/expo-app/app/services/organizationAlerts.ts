@@ -39,6 +39,7 @@ export function statusChoices(
 ): string[] {
   if (!abilities || !abilities.can_update_status) return [];
   const current = String(incident.status || '').toLowerCase();
+  if (current === 'resolved' || current === 'cancelled') return [];
   return abilities.allowed_statuses.filter((s) => s !== current);
 }
 

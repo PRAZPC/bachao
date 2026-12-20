@@ -32,6 +32,7 @@ export const glassMaterials = {
   card: {
     blur: 26, saturation: 190, brightness: 1, fill: .56, shadow: '0 10px 30px rgba(30,30,50,.09)',
   },
+  profileScrim: { blur: 8, saturation: 100, brightness: 1, fill: 0, androidBlur: true, shadow: 'none' },
   profileSheet: { blur: 30, saturation: 190, brightness: 1, fill: .86, shadow: 'none' },
   badge: {
     blur: 22, saturation: 190, brightness: 1.08, fill: 0, angle: 135, stops: [[0, .82], [1, .58]],
