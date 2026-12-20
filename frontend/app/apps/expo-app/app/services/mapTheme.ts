@@ -1,3 +1,7 @@
+import { entryColors } from '../config/entryTheme';
+
+export const mapMarkerColors = { reporter: '#2D6CFF', responder: entryColors.red } as const;
+
 // Paint overrides for the OpenFreeMap Liberty layers. Geometry, labels, and attribution stay with the base style.
 export const mapTheme: Record<string, [property: string, color: string]> = {
   background: ['background-color', '#F6F2EB'],

@@ -22,16 +22,28 @@ export function DrawerTabs<Key extends string>({ items, selected, onSelect, onCl
   const scroll = useRef<ScrollView>(null);
   const bounds = useRef<Partial<Record<Key, { x: number; width: number }>>>({});
   const viewport = useRef(0);
+  const revealFrame = useRef<number | null>(null);
 
   const revealSelected = useCallback(() => {
     const position = bounds.current[selected];
     if (!scrollable || !position || !viewport.current) return;
-    scroll.current?.scrollTo({
-      x: Math.max(0, position.x + position.width / 2 - viewport.current / 2), animated: false,
+    if (revealFrame.current !== null) cancelAnimationFrame(revealFrame.current);
+    revealFrame.current = requestAnimationFrame(() => {
+      revealFrame.current = null;
+      scroll.current?.scrollTo({
+        x: Math.max(0, position.x + position.width / 2 - viewport.current / 2), animated: false,
+      });
     });
   }, [scrollable, selected]);
 
-  useEffect(revealSelected, [revealSelected]);
+  useEffect(() => {
+    revealSelected();
+    return () => {
+      if (revealFrame.current === null) return;
+      cancelAnimationFrame(revealFrame.current);
+      revealFrame.current = null;
+    };
+  }, [revealSelected]);
   const content = (
     <View style={styles.strip} accessibilityRole="tablist">
       <View style={styles.baseline} pointerEvents="none" />
@@ -50,7 +62,7 @@ export function DrawerTabs<Key extends string>({ items, selected, onSelect, onCl
             <DrawerTab label={item.label} selected={active} disabled={disabled} onPress={() => onSelect(item.key)} />
             {closeLabel && onClose && (
               <Pressable accessibilityRole="button" accessibilityLabel={closeLabel}
-                accessibilityState={{ disabled }} disabled={disabled} onPress={() => onClose(item.key)} style={styles.close}>
+                accessibilityState={{ disabled }} disabled={disabled} onPress={() => onClose(item.key)} style={[styles.close, active ? styles.activeContent : styles.inactiveContent]}>
                 <Feather name="x" size={18} color={authColors.ink} />
               </Pressable>
             )}
@@ -61,6 +73,7 @@ export function DrawerTabs<Key extends string>({ items, selected, onSelect, onCl
   );
   return scrollable ? (
     <ScrollView horizontal ref={scroll} showsHorizontalScrollIndicator={false} style={styles.scroll}
+      onContentSizeChange={revealSelected}
       onLayout={event => {
         viewport.current = event.nativeEvent.layout.width;
         revealSelected();
@@ -76,7 +89,7 @@ function DrawerTab({ label, selected, disabled, onPress }: {
   const color = selected ? authColors.ink : authColors.muted;
   return (
     <Pressable accessibilityRole="tab" accessibilityLabel={label} aria-selected={selected} accessibilityState={{ selected, disabled }} disabled={disabled}
-      onPress={onPress} style={styles.tab}>
+      onPress={onPress} style={[styles.tab, selected ? styles.activeContent : styles.inactiveContent]}>
       <Text numberOfLines={1} style={[styles.label, { color }]}>{label}</Text>
     </Pressable>
   );
@@ -100,6 +113,8 @@ const styles = StyleSheet.create({
     flex: 1, minWidth: 48, minHeight: drawerTabHeight, alignItems: 'center',
     justifyContent: 'center', paddingHorizontal: 4,
   },
-  label: { fontFamily: authFonts.semibold, fontSize: 14, flexShrink: 1 },
+  activeContent: { paddingTop: 2 },
+  inactiveContent: { paddingTop: 7 },
+  label: { fontFamily: authFonts.semibold, fontSize: 14, flexShrink: 1, includeFontPadding: false },
   close: { width: 48, minHeight: drawerTabHeight, justifyContent: 'center', alignItems: 'center' },
 });

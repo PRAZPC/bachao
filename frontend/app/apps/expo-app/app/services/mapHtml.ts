@@ -1,3 +1,4 @@
+import { mapMarkerColors } from './mapTheme';
 import { mapUserMarkerCss, mapUserMarkerRuntime } from './mapUserMarker';
 // Builds the page that draws the incident map (Leaflet) and the small helpers around it.
 // No React Native imports, so it can be tested on its own.
@@ -103,9 +104,9 @@ const PAGE_SCRIPT = `// MAP-BEGIN
 var map = null;
 var markers = {};
 ${mapUserMarkerRuntime}
-var COLORS = { incident: '#dc2626', me: '#2563eb', guardian: '#16a34a' };
+var COLORS = { incident: '${mapMarkerColors.reporter}', me: '${mapMarkerColors.responder}', guardian: '${mapMarkerColors.responder}' };
 function pinIcon(kind) {
-  var c = COLORS[kind] || '#dc2626';
+  var c = COLORS[kind] || COLORS.incident;
   return L.divIcon({ className: '', html: '<div class="pin-' + kind + '" style="width:18px;height:18px;border-radius:50%;background:' + c + ';border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,0.5)"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
 }
 window.__setPins = function (pins) {
@@ -204,7 +205,7 @@ export function buildMapHtml(pins: readonly MapPin[] | null | undefined, view?: 
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
     '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="' + LEAFLET_CSS_HASH + '" crossorigin=""/>',
     '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="' + LEAFLET_JS_HASH + '" crossorigin=""></script>',
-    '<style>html,body,#map{margin:0;padding:0;width:100%;height:100%}body{font:13px sans-serif;color:#555}#map{background:#F6F2EB}.leaflet-tile-pane{filter:saturate(.8) sepia(.08)}.leaflet-control-attribution{font-size:10px}.has-user-pose .pin-me{visibility:hidden}' + mapUserMarkerCss + '</style>',
+    '<style>html,body,#map{margin:0;padding:0;width:100%;height:100%}body{font:13px sans-serif;color:#555}#map{background:#F6F2EB}.leaflet-tile-pane{filter:saturate(.8) sepia(.08)}.leaflet-control-attribution{font-size:10px}.has-user-pose .pin-me{visibility:hidden}body{--map-user-color:' + mapMarkerColors.responder + '}' + mapUserMarkerCss + '</style>',
     '</head><body><div id="map"></div>',
     '<script>',
     'var INITIAL = ' + safeJson(cleanPins(pins)) + ';',
