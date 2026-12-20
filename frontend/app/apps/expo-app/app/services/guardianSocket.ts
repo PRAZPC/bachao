@@ -1,5 +1,5 @@
 /**
- * Live connection to /ws/guardians for the guardian alerts screen.
+ * Live connection to /ws/guardians for approved guardians.
  * The socket only tells the screen to reload; the 10 s check stays as the base.
  * The token goes in a first message {"type":"auth","token":...}, not in the URL.
  */
@@ -36,6 +36,16 @@ export function reporterSafeIncidentId(message: any): number | undefined {
   return Number.isSafeInteger(id) && id > 0 ? id : undefined;
 }
 
+export type IncomingGuardianAlert = { incidentId: number };
+
+export function incomingGuardianAlert(message: unknown): IncomingGuardianAlert | null {
+  if (!message || typeof message !== 'object') return null;
+  const event = message as { event?: unknown; incident_id?: unknown; incident?: { id?: unknown } };
+  if (event.event !== 'GUARDIANS_PINGED' && event.event !== 'INCIDENT_ESCALATED') return null;
+  const id = event.incident_id ?? event.incident?.id;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? { incidentId: id } : null;
+}
+
 /**
  * Keeps /ws/guardians open and calls onEvent for every server event. After a drop it
  * reconnects every few seconds. Returns a function that stops it.
@@ -43,7 +53,8 @@ export function reporterSafeIncidentId(message: any): number | undefined {
 export function connectGuardianAlerts(opts: {
   url: string;
   getToken: () => Promise<string | null>;
-  onEvent: (event: string, safeIncidentId?: number) => void;
+  onEvent?: (event: string, safeIncidentId?: number) => void;
+  onIncoming?: (alert: IncomingGuardianAlert) => void;
   onState?: (state: GuardianSocketState) => void;
   makeSocket?: (url: string) => GuardianSocketLike;
   setTimer?: (f: () => void, ms: number) => unknown;
@@ -110,7 +121,7 @@ export function connectGuardianAlerts(opts: {
       }
     };
     s.onmessage = (ev) => {
-      if (stopped) return;
+      if (stopped || socket !== s) return;
       const m = parseMessage(ev.data);
       if (!m) return;
       if (m.event === 'AUTH_OK') {
@@ -118,7 +129,9 @@ export function connectGuardianAlerts(opts: {
         return;
       }
       const name = reloadEventName(m);
-      if (name) opts.onEvent(name, reporterSafeIncidentId(m));
+      if (name) opts.onEvent?.(name, reporterSafeIncidentId(m));
+      const incoming = incomingGuardianAlert(m);
+      if (incoming) opts.onIncoming?.(incoming);
     };
     s.onerror = () => {};
     s.onclose = lost;

@@ -12,7 +12,7 @@ import {
   TextInput,
   Image,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { HomeIcon } from '../../components/home/HomeIcon';
@@ -54,10 +54,13 @@ type Notice = { kind: 'ok' | 'error'; text: string } | null;
 
 export default function GuardianIncidentsScreen() {
   const router = useRouter();
+  const { incident } = useLocalSearchParams<{ incident?: string }>();
+  const openedIncoming = React.useRef<string | null>(null);
   const [gate, setGate] = useState<Gate>('loading');
   const [profile, setProfile] = useState<GuardianProfile | null>(null);
   const [incidents, setIncidents] = useState<ActiveIncident[]>([]);
   const [listFailed, setListFailed] = useState(false);
+  const [listReady, setListReady] = useState(false);
   const [declined, setDeclined] = useState<number[]>([]);
   const [myAlert, setMyAlert] = useState<MyAlert | null>(null);
   const currentAlert = React.useRef<MyAlert | null>(null);
@@ -147,6 +150,7 @@ export default function GuardianIncidentsScreen() {
           setOutcome('unavailable');
         }
         setIncidents(open);
+        setListReady(true);
         setListFailed(false);
       }
     } catch {
@@ -324,12 +328,25 @@ export default function GuardianIncidentsScreen() {
     Linking.openURL(url).catch(() => setNotice({ kind: 'error', text: 'Could not open a maps app.' }));
   };
 
-  const reviewAlert = (id: number) => {
+  const reviewAlert = useCallback((id: number) => {
     setNotice(null);
     setArrivalText('10');
     selectedAlert.current = id;
     setReviewing(true);
-  };
+  }, []);
+  useEffect(() => {
+    if (typeof incident !== 'string' || !approved || !listReady || listFailed || openedIncoming.current === incident) return;
+    const id = Number(incident);
+    if (!Number.isSafeInteger(id) || id < 1) return;
+    openedIncoming.current = incident;
+    if (myAlert) {
+      if (myAlert.id === id) setShowResponse(true);
+    } else if (incidents.some(item => item.id === id) && !declined.includes(id)) {
+      reviewAlert(id);
+    } else {
+      setOutcome('unavailable');
+    }
+  }, [approved, declined, incident, incidents, listFailed, listReady, myAlert, reviewAlert]);
   const selected = reviewing ? incidents.find(incident => incident.id === selectedAlert.current) : null;
   const shown = selected ?? (showResponse ? myAlert : null);
   const heading = selected ? 'Incoming alert' : closing ? 'Close incident?' :
