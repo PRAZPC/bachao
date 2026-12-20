@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
+  Pressable,
   Text,
   StyleSheet,
   TextInput,
@@ -41,6 +42,7 @@ export default function OrganizationMembersScreen() {
   const [notice, setNotice] = useState<Notice>(null);
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [roleFor, setRoleFor] = useState<number | null>(null);
+  const [roleDraft, setRoleDraft] = useState<string>();
   const loadSeq = useRef(0);
   const mutation = useRef(false);
 
@@ -88,17 +90,9 @@ export default function OrganizationMembersScreen() {
     setBusy(true);
     setNotice(null);
     try {
-      if (inviting) {
-        await OrganizationsService.inviteMember(org.id, phone.trim());
-        setPhone('');
-        setNotice({ kind: 'ok', text: 'Invitation sent. Access begins when they accept.' });
-        return;
-      }
-      await OrganizationsService.addMember(org.id, phone.trim());
-      void queryClient.invalidateQueries({ queryKey: organizationProfileKey });
+      await OrganizationsService.inviteMember(org.id, phone.trim());
       setPhone('');
-      setNotice({ kind: 'ok', text: 'Member added.' });
-      await load(false);
+      setNotice({ kind: 'ok', text: 'Invitation sent. Access begins when they accept.' });
     } catch (e: any) {
       setNotice({ kind: 'error', text: describeMemberError(e, 'add') });
     } finally {
@@ -117,6 +111,7 @@ export default function OrganizationMembersScreen() {
       await OrganizationsService.setMemberRole(org.id, userId, role);
       void queryClient.invalidateQueries({ queryKey: organizationProfileKey });
       setRoleFor(null);
+      setRoleDraft(undefined);
       if (directAction) {
         goBack();
         return;
@@ -162,7 +157,9 @@ export default function OrganizationMembersScreen() {
   const approved = org?.stage === 'approved';
   const mayManage = approved && org?.can_manage_members === true;
   const members = inviting ? [] : sortMembers(org?.members ?? []).filter(person => !directAction || String(person.user_id) === member);
-  const sheetTitle = inviting ? 'Add a member' : directAction === 'role' ? 'Change role' : directAction === 'remove' ? 'Remove member' : 'Organization members';
+  const directName = directAction ? (members[0]?.name || 'member') : undefined;
+  const sheetTitle = inviting ? 'Add a member' : directAction === 'role' ? 'Role for ' + directName :
+    directAction === 'remove' ? 'Remove ' + directName + '?' : 'Organization members';
 
   return (
     <RoleStatusSheet title={sheetTitle} gripName="members" dim={from !== "status"} onBack={goBack}>
@@ -196,8 +193,7 @@ export default function OrganizationMembersScreen() {
             <RoleStatusCard>
               <View style={styles.stack}>
                 {!inviting && <Text accessibilityRole="header" style={styles.title}>Add a member</Text>}
-                <Text style={styles.body}>{inviting ? 'Use the phone number on their Bachao account. They’ll receive an invitation to accept.'
-                  : 'Use the phone number on their existing Bachao account.'}</Text>
+                <Text style={styles.body}>Use the phone number on their Bachao account. They’ll receive an invitation to accept.</Text>
                 <TextInput
                   accessibilityLabel="Phone number" placeholder="Phone number" style={memberStyles.phone}
                   value={phone}
@@ -207,7 +203,7 @@ export default function OrganizationMembersScreen() {
                   maxLength={20}
                   editable={!busy}
                 />
-                <RoleStatusAction label={inviting ? "Send invitation" : "Add member"} onPress={addMember} disabled={busy || !phone.trim()} />
+                <RoleStatusAction label="Send invitation" onPress={addMember} disabled={busy || !phone.trim()} />
               </View>
             </RoleStatusCard>
           )}
@@ -225,28 +221,35 @@ export default function OrganizationMembersScreen() {
             return (
               <RoleStatusCard key={id}>
                 <View style={styles.stack}>
-                  <Text style={styles.title}>{name}</Text>
-                  <RoleStatusLabel label={roleLabel(member.role)} tone="neutral" />
-                  <Text style={styles.body}>{member.phone_number || 'No phone number'}</Text>
+                  {!directAction && <>
+                    <Text style={styles.title}>{name}</Text>
+                    <RoleStatusLabel label={roleLabel(member.role)} tone="neutral" />
+                    <Text style={styles.body}>{member.phone_number || 'No phone number'}</Text>
+                  </>}
 
                   {removable && (confirmId === id || directAction === 'remove') ? (
                     <>
-                      <Text style={styles.body}>Remove {name} from this organization?</Text>
+                      <Text style={styles.body}>They’ll lose access to this organization’s alerts and incidents.</Text>
                       <RoleStatusAction label="Confirm removal" variant="danger" disabled={busy} onPress={() => removeMember(id)} />
                       <RoleStatusAction label="Keep member" variant="ghost" disabled={busy} onPress={directAction ? goBack : () => setConfirmId(null)} />
                     </>
                   ) : (roleFor === id || directAction === 'role') && roles.length > 0 ? (
                     <>
-                      {roles.map((role) => (
-                        <RoleStatusAction
-                          key={role}
-                          label={'Make ' + roleLabel(role)}
-                          variant="secondary"
-                          disabled={busy}
-                          onPress={() => changeRole(id, role)}
-                        />
-                      ))}
-                      <RoleStatusAction label="Cancel role change" variant="ghost" disabled={busy} onPress={directAction ? goBack : () => setRoleFor(null)} />
+                      <View style={memberStyles.roleOptions}>
+                        {[member.role, ...roles].map(role => {
+                          const selected = (roleDraft ?? member.role) === role;
+                          return <Pressable accessibilityRole="button" key={role}
+                            accessibilityState={{ selected, disabled: busy }} disabled={busy}
+                            style={[memberStyles.roleChip, selected && memberStyles.roleSelected]}
+                            onPress={() => setRoleDraft(role)}>
+                            <Text style={[memberStyles.roleText, selected && memberStyles.roleSelectedText]}>{roleLabel(role)}</Text>
+                          </Pressable>;
+                        })}
+                      </View>
+                      <RoleStatusAction label="Save role" disabled={busy || !roleDraft || !roles.includes(roleDraft)}
+                        onPress={() => { if (roleDraft && roles.includes(roleDraft)) void changeRole(id, roleDraft); }} />
+                      <RoleStatusAction label="Cancel role change" variant="ghost" disabled={busy}
+                        onPress={directAction ? goBack : () => { setRoleFor(null); setRoleDraft(undefined); }} />
                     </>
                   ) : directAction ? (
                     <Text style={styles.body}>This action is unavailable for this member.</Text>
@@ -260,6 +263,7 @@ export default function OrganizationMembersScreen() {
                           onPress={() => {
                             setConfirmId(null);
                             setRoleFor(id);
+                            setRoleDraft(undefined);
                           }}
                         />
                       )}
@@ -270,6 +274,7 @@ export default function OrganizationMembersScreen() {
                           disabled={busy}
                           onPress={() => {
                             setRoleFor(null);
+                            setRoleDraft(undefined);
                             setConfirmId(id);
                           }}
                         />
@@ -287,6 +292,12 @@ export default function OrganizationMembersScreen() {
 }
 
 const memberStyles = StyleSheet.create({
+  roleOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  roleChip: { minHeight: 44, minWidth: 58, paddingHorizontal: 13, borderRadius: 23, borderWidth: 1,
+    borderColor: authColors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: authColors.white },
+  roleSelected: { backgroundColor: authColors.ink, borderColor: authColors.ink },
+  roleText: { color: authColors.ink, fontFamily: authFonts.bold, fontSize: 13, textTransform: 'capitalize' },
+  roleSelectedText: { color: authColors.white },
   phone: { minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: authColors.line,
     backgroundColor: authColors.white, paddingHorizontal: 14, color: authColors.ink,
     fontFamily: authFonts.body, fontSize: 14 },

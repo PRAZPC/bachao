@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
-import { Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,9 +12,7 @@ import { OrganizationsService } from '../../app/services/api/organization.servic
 import { photoSizeError } from '../../app/services/photoLimits';
 import { appendImage } from '../../app/services/registrationDraft';
 import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
-import { GlassBackdrop } from '../ui/GlassBackdrop';
 import { ProfileSheetHeader } from './ProfileSheetHeader';
-import { RoleStatusAction, RoleStatusCard } from './RoleStatusSheet';
 
 const types = ['NGO', 'Emergency service', 'Community group'] as const;
 const steps = ['Details', 'Documents', 'Review'] as const;
@@ -106,11 +105,10 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
 
   return <Modal transparent animationType="none" onRequestClose={back}>
     <GestureHandlerRootView style={styles.fill}>
-      <KeyboardAvoidingView style={styles.scrim} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={[styles.scrim, { paddingBottom: Math.max(10, insets.bottom) }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable accessible={false} onPress={closeOrConfirm} style={StyleSheet.absoluteFill} />
         <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : sheetEnter}
           accessibilityViewIsModal pointerEvents={closing ? 'none' : 'auto'}>
-          <GlassBackdrop variant="profileSheet" />
           <DismissGrip gesture={gesture} label="Close organization application" onPress={closeOrConfirm} />
           <View style={styles.sheetHeader}>
             <ProfileSheetHeader title={discard ? 'Discard application?' : step === 2 ? 'Review' : 'Create organization'}
@@ -120,12 +118,19 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
             contentContainerStyle={[styles.content, { paddingBottom: Math.max(20, insets.bottom + 6) }]}>
             {discard ? <>
               <Text style={styles.copy}>Your details and selected photo will be cleared.</Text>
-              <RoleStatusAction label="Discard application" variant="danger" onPress={dismiss} />
-              <RoleStatusAction label="Keep editing" variant="secondary" onPress={() => setDiscard(false)} />
+              <OrganizationFormAction label="Discard application" variant="danger" onPress={dismiss} />
+              <OrganizationFormAction label="Keep editing" variant="secondary" onPress={() => setDiscard(false)} />
             </> : <>
               <View style={styles.steps} accessibilityLabel={'Step ' + (step + 1) + ' of 3'}>
                 {steps.map((label, index) => <View key={label} style={styles.step}>
-                  <View style={[styles.progress, index < step && styles.complete, index === step && styles.current]} />
+                  <View style={[styles.progress, index < step && styles.complete]}>
+                    {index === step && <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+                      <Defs><LinearGradient id="org-step" x1="0%" x2="100%" y1="0%" y2="0%">
+                        <Stop offset="0" stopColor={authColors.red} /><Stop offset="1" stopColor="#FC8A70" />
+                      </LinearGradient></Defs>
+                      <Rect width="100%" height="100%" fill="url(#org-step)" />
+                    </Svg>}
+                  </View>
                   <Text style={[styles.stepLabel, index === step && styles.selectedText]}>{label}</Text>
                 </View>)}
               </View>
@@ -142,33 +147,40 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
                   </View>
                   <TextInput ref={areaField} accessibilityLabel="Area you serve" returnKeyType="done" value={area} onChangeText={setArea}
                     placeholder="Area you serve" placeholderTextColor={authColors.muted} maxLength={200} style={styles.input} />
-                  <RoleStatusAction label="Continue" disabled={!name.trim() || !area.trim()} onPress={() => { Keyboard.dismiss(); setStep(1); }} />
+                  <OrganizationFormAction label="Continue" disabled={!name.trim() || !area.trim()} onPress={() => { Keyboard.dismiss(); setStep(1); }} />
                 </> : step === 1 ? <>
-                  <RoleStatusCard>
+                  <View style={styles.documentCard}>
                     <Text style={styles.title}>Registration document</Text>
                     <Text style={styles.copy}>A clear photo of your registration or licence.</Text>
                     {photo && <Image accessible accessibilityLabel="Registration document preview" source={{ uri: photo }}
                       resizeMode="contain" fadeDuration={0} style={styles.preview} />}
-                    <RoleStatusAction label={photo ? 'Change photo' : 'Choose photo'} disabled={offline || busy}
+                    <OrganizationFormAction label={photo ? 'Change photo' : 'Choose photo'} disabled={offline || busy}
                       variant={photo ? 'secondary' : undefined} onPress={() => void choosePhoto()} />
-                  </RoleStatusCard>
-                  <View style={styles.terms}>
+                  </View>
+                  <Pressable accessibilityRole="switch" accessibilityLabel="Accept the organization terms"
+                    accessibilityState={{ checked: acknowledged, disabled: busy }} disabled={busy}
+                    onPress={() => setAcknowledged(value => !value)} style={styles.terms}>
                     <View style={styles.fill}>
                       <Text style={styles.label}>I accept the organization terms</Text>
-                      <Text style={styles.copy}>You are responsible for verifying people you add as members.</Text>
+                      <Text style={styles.copy}>Members are verified by you.</Text>
                     </View>
-                    <Switch accessibilityLabel="Accept the organization terms" value={acknowledged}
-                      onValueChange={setAcknowledged} trackColor={{ true: authColors.red }} />
-                  </View>
+                    <View style={[styles.switchTrack, acknowledged && styles.switchActive]}>
+                      <View style={styles.switchThumb} />
+                    </View>
+                  </Pressable>
                   <Text style={styles.copy}>Bachao will review your application before arranging a verification meeting.</Text>
-                  <RoleStatusAction label="Review and submit" disabled={!photo || !acknowledged || busy}
+                  <OrganizationFormAction label="Review and submit" disabled={!photo || !acknowledged || busy}
                     onPress={() => { setNotice(''); setStep(2); }} />
                 </> : <>
                   <View style={styles.review}>
-                    {([['Name', name], ['Type', type], ['Area', area], ['Document', 'Attached']] as const).map(([label, value]) =>
-                      <View key={label} style={styles.summary}><Text style={styles.copy}>{label}</Text><Text style={styles.label}>{value}</Text></View>)}
+                    {([[['Name', name], ['Type', type]], [['Area', area], ['Document', 'Attached']]] as const).map(row =>
+                      <View key={row[0][0]} style={styles.summaryRow}>
+                        {row.map(([label, value], index) => <View key={label} style={[styles.summary, index > 0 && styles.summaryDivider]}>
+                          <Text style={styles.copy}>{label}</Text><Text style={styles.summaryValue}>{value}</Text>
+                        </View>)}
+                      </View>)}
                   </View>
-                  <RoleStatusAction label={busy ? 'Submitting…' : 'Submit for review'} disabled={offline || busy} onPress={() => void submit()} />
+                  <OrganizationFormAction label={busy ? 'Submitting…' : 'Submit for review'} disabled={offline || busy} onPress={() => void submit()} />
                 </>}
               </Animated.View>
               {(offline || notice) && <Text accessibilityRole="alert" style={styles.notice}>
@@ -182,19 +194,28 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
   </Modal>;
 }
 
+function OrganizationFormAction({ label, disabled, onPress, variant }: {
+  label: string; disabled?: boolean; onPress: () => void; variant?: 'secondary' | 'danger';
+}) {
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
+    onPress={onPress} style={[styles.action, variant === 'secondary' && styles.actionSecondary,
+      variant === 'danger' && styles.actionDanger, disabled && styles.actionDisabled]}>
+    <Text style={[styles.actionLabel, variant === 'secondary' && styles.actionSecondaryLabel]}>{label}</Text>
+  </Pressable>;
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   scrim: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10, backgroundColor: '#00000059' },
-  sheet: { width: '100%', maxWidth: 520, maxHeight: '91%', backgroundColor: '#F7F7F7E6', borderRadius: 34, overflow: 'hidden' },
+  sheet: { width: '100%', maxWidth: 520, maxHeight: '91%', backgroundColor: 'rgba(236,236,235,.96)', borderRadius: 34, overflow: 'hidden' },
   sheetHeader: { paddingHorizontal: 20 },
   content: { paddingHorizontal: 20, gap: 12, paddingTop: 4 },
   steps: { flexDirection: 'row', gap: 8 },
   step: { flex: 1, gap: 5, minWidth: 0 },
-  progress: { height: 5, borderRadius: 4, backgroundColor: authColors.line },
-  current: { backgroundColor: authColors.red },
-  complete: { backgroundColor: '#087263' },
+  progress: { height: 7, borderRadius: 5, overflow: 'hidden', backgroundColor: authColors.line },
+  complete: { backgroundColor: authColors.red },
   stepLabel: { fontSize: 12, fontFamily: authFonts.semibold, color: authColors.muted },
-  fields: { gap: 10 },
+  fields: { gap: 12 },
   input: { minHeight: 50, borderRadius: 17, borderWidth: 1, borderColor: authColors.line, backgroundColor: '#FFFFFFBD',
     fontFamily: authFonts.body, fontSize: 14, color: authColors.ink, paddingHorizontal: 14 },
   options: { flexDirection: 'row', flexWrap: 'wrap', maxWidth: 316, gap: 8 },
@@ -203,10 +224,24 @@ const styles = StyleSheet.create({
   selected: { backgroundColor: authColors.ink, borderColor: authColors.ink },
   chipText: { color: authColors.white },
   selectedText: { color: '#822C1C' },
-  terms: { minHeight: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 4 },
+  documentCard: { borderRadius: 22, backgroundColor: authColors.white, padding: 14, gap: 10 },
+  terms: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13,
+    borderRadius: 20, backgroundColor: authColors.white },
+  switchTrack: { width: 46, height: 28, borderRadius: 15, backgroundColor: '#D6D6D8', justifyContent: 'center', paddingHorizontal: 3 },
+  switchActive: { backgroundColor: authColors.red, alignItems: 'flex-end' },
+  switchThumb: { width: 22, height: 22, borderRadius: 11, backgroundColor: authColors.white },
   preview: { width: '100%', height: 150, borderRadius: 16, backgroundColor: authColors.soft },
-  review: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  summary: { flexBasis: '47%', flexGrow: 1, minHeight: 62, padding: 10, borderRadius: 14, backgroundColor: '#FFFFFFBD', gap: 3 },
+  review: { gap: 10 },
+  summaryRow: { flexDirection: 'row', borderRadius: 22, overflow: 'hidden', backgroundColor: '#FFFFFFD1' },
+  summary: { flex: 1, minWidth: 0, minHeight: 62, paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
+  summaryDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: authColors.line },
+  summaryValue: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 16, lineHeight: 20 },
+  action: { minHeight: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: authColors.ink, paddingHorizontal: 14 },
+  actionSecondary: { backgroundColor: authColors.soft },
+  actionDanger: { backgroundColor: authColors.red },
+  actionDisabled: { backgroundColor: '#868686' },
+  actionLabel: { color: authColors.white, fontFamily: authFonts.bold, fontSize: 14, textAlign: 'center' },
+  actionSecondaryLabel: { color: authColors.ink },
   title: { color: authColors.ink, fontFamily: authFonts.heading, fontSize: 16 },
   label: { color: authColors.ink, fontFamily: authFonts.bold, fontSize: 13, lineHeight: 18 },
   copy: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 13, lineHeight: 18 },
