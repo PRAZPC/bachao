@@ -1,24 +1,25 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { Pencil, Trash2 } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { OrganizationsService, type MyOrganization, type OrganizationIncident } from '../../app/services/api/organization.service';
+import { homeCategories } from '../../app/data/homeEmergencies';
+import { getIncidentType } from '../../app/utils/smsEncoder';
+import { canRemoveMember, roleChoices, sortMembers } from '../../app/services/organizationMembers';
 import { formatRole } from '../../app/services/profile-display';
 import { HomeIcon } from '../home/HomeIcon';
 import { GlassSurface } from '../ui/GlassSurface';
+import { OrganizationLogo } from './OrganizationLogo';
 import { OrganizationSettings } from './OrganizationSettings';
 
 const sections = ['Overview', 'Alerts', 'Members', 'Settings'] as const;
 type Section = typeof sections[number];
 
-export function organizationInitials(name: string) {
-  return name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase();
-}
-
-export function OrganizationProfilePanel({ organization, userId, session, active, offline }: {
-  organization: MyOrganization; userId: number; session: number; active: boolean; offline: boolean;
+export function OrganizationProfilePanel({ organization, logo, userId, session, active, offline }: {
+  organization: MyOrganization; logo?: string | null; userId: number; session: number; active: boolean; offline: boolean;
 }) {
   const router = useRouter();
   const [section, setSection] = useState<Section>('Overview');
@@ -40,9 +41,15 @@ export function OrganizationProfilePanel({ organization, userId, session, active
     retry: false,
     refetchInterval: canLoad && canReceive && (section === 'Overview' || section === 'Alerts') ? 10_000 : false,
   });
-  const rows = incidents.data?.organization.id === organization.id ? incidents.data.incidents : [];
+  const inbox = incidents.data?.organization.id === organization.id ? incidents.data : undefined;
+  const rows = inbox?.incidents ?? [];
+  const countsAvailable = !offline && canReceive && incidents.isSuccess;
   const openIncident = (incident: OrganizationIncident) => router.push({
     pathname: '/(online)/organization-alerts', params: { incident: String(incident.id) },
+  });
+  const openMemberAction = (memberId: number, action: 'role' | 'remove') => router.push({
+    pathname: '/(online)/organization-members',
+    params: { organization: String(organization.id), member: String(memberId), action },
   });
   const status = () => router.push('/(online)/organization-status');
 
@@ -58,13 +65,14 @@ export function OrganizationProfilePanel({ organization, userId, session, active
     return (section === 'Overview' ? rows.slice(0, 3) : rows).map(incident => (
       <WorkspaceRow key={incident.id} title={formatRole(incident.type)} detail={incident.external_id}
         badge={formatRole(incident.status)}
+        image={homeCategories.find(item => getIncidentType(item.code).apiType === incident.type)?.image}
         onPress={abilities?.can_view_details || abilities?.can_update_status ? () => openIncident(incident) : undefined} />
     ));
   }
 
   return <View style={styles.group}>
     <GlassSurface variant="panel" style={styles.identity}>
-      <View style={styles.monogram}><Text style={styles.initials}>{organizationInitials(organization.name)}</Text></View>
+      <OrganizationLogo name={organization.name} uri={logo} size={62} />
       <View style={styles.copy}>
         <Text accessibilityRole="header" style={styles.name}>{organization.name}</Text>
         <View style={styles.badges}>
@@ -90,7 +98,8 @@ export function OrganizationProfilePanel({ organization, userId, session, active
     </GlassSurface> : <>
       {section === 'Overview' && <View style={styles.metrics}>
         <Metric label="Members" value={organization.members?.length} tone="lavender" />
-        <Metric label="Active now" value={!offline && canReceive && incidents.isSuccess ? rows.length : undefined} tone="mint" />
+        <Metric label="Active now" value={countsAvailable ? inbox?.active_count ?? rows.length : undefined} tone="mint" />
+        <Metric label="Handled" value={countsAvailable ? inbox?.handled_count : undefined} tone="sand" />
       </View>}
       {(section === 'Overview' || section === 'Alerts') && <GlassSurface variant="panel" style={styles.panel}>
         <Text accessibilityRole="header" style={styles.title}>{section === 'Overview' ? 'Needs attention' : 'Incidents'}</Text>
@@ -103,26 +112,46 @@ export function OrganizationProfilePanel({ organization, userId, session, active
       </GlassSurface>}
       {section === 'Members' && <GlassSurface variant="panel" style={styles.panel}>
         <Text accessibilityRole="header" style={styles.title}>Members</Text>
-        {(organization.members ?? []).map(person => <WorkspaceRow key={person.user_id}
-          title={person.name || 'Organization member'} detail={formatRole(person.role)} />)}
+        {sortMembers(organization.members ?? []).map(person => {
+          const name = person.name || 'Organization member';
+          return <View key={person.user_id} style={styles.row}>
+            <View style={styles.copy}>
+              <Text style={styles.label}>{name}</Text>
+              <Text style={styles.detail}>{formatRole(person.role)}</Text>
+            </View>
+            {!offline && roleChoices(organization, person).length > 0 &&
+              <Pressable accessibilityRole="button" accessibilityLabel={`Change role for ${name}`}
+                onPress={() => openMemberAction(person.user_id, 'role')} style={styles.rowAction}>
+                <Pencil size={17} color={authColors.ink} />
+              </Pressable>}
+            {!offline && canRemoveMember(organization, person) &&
+              <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${name}`}
+                onPress={() => openMemberAction(person.user_id, 'remove')} style={styles.rowAction}>
+                <Trash2 size={17} color={authColors.red} />
+              </Pressable>}
+          </View>;
+        })}
         {organization.can_manage_members && !offline && <WorkspaceRow title="Manage members"
           detail="Add members, change roles or remove access" onPress={() => router.push('/(online)/organization-members')} />}
       </GlassSurface>}
       {section === 'Settings' && <OrganizationSettings key={organization.id} organization={organization}
-        session={session} offline={offline} role={role} onOpenStatus={status} />}
+        session={session} logo={logo} offline={offline} role={role} onOpenStatus={status} />}
     </>}
   </View>;
 }
 
-function Metric({ label, value, tone }: { label: string; value?: number; tone: 'lavender' | 'mint' }) {
-  return <GlassSurface variant="card" tone={tone} style={[styles.panel, styles.copy]}>
+function Metric({ label, value, tone }: { label: string; value?: number; tone: 'lavender' | 'mint' | 'sand' }) {
+  return <GlassSurface variant="card" tone={tone} style={[styles.panel, styles.copy, styles.metricPanel]}>
     <Text style={styles.label}>{label}</Text>
     <Text style={styles.count}>{value ?? '—'}</Text>
   </GlassSurface>;
 }
 
-function WorkspaceRow({ title, detail, badge, onPress }: { title: string; detail?: string; badge?: string; onPress?: () => void }) {
+function WorkspaceRow({ title, detail, badge, image, onPress }: {
+  title: string; detail?: string; badge?: string; image?: ImageSourcePropType; onPress?: () => void;
+}) {
   const contents = <>
+    {!!image && <Image source={image} resizeMode="contain" fadeDuration={0} style={styles.incidentArt} />}
     <View style={styles.copy}><Text style={styles.label}>{title}</Text>
       {!!detail && <Text style={styles.detail}>{detail}</Text>}</View>
     {badge && <Text style={styles.badge}>{badge}</Text>}
@@ -134,9 +163,7 @@ function WorkspaceRow({ title, detail, badge, onPress }: { title: string; detail
 
 const styles = StyleSheet.create({
   group: { gap: 12 },
-  identity: { borderRadius: 28, padding: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  monogram: { width: 62, height: 62, borderRadius: 20, backgroundColor: '#EDEBFA', alignItems: 'center', justifyContent: 'center' },
-  initials: { color: '#363B7C', fontFamily: authFonts.bold, fontSize: 22 },
+  identity: { minHeight: 146, borderRadius: 28, padding: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
   name: { color: authColors.ink, fontFamily: authFonts.heading, fontSize: 24, lineHeight: 28 },
   copy: { flex: 1, minWidth: 0, gap: 4 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 3 },
@@ -150,12 +177,16 @@ const styles = StyleSheet.create({
   tabText: { color: authColors.ink, fontFamily: authFonts.semibold, fontSize: 13 },
   selected: { backgroundColor: '#F9D8CA', borderColor: '#F2C5B3' },
   selectedText: { color: '#822C1C' },
+  incidentArt: { width: 48, height: 48 },
+  metricPanel: { minHeight: 112, paddingHorizontal: 13, justifyContent: 'center' },
   metrics: { flexDirection: 'row', gap: 10 },
   count: { fontFamily: authFonts.wordmark, fontSize: 38, color: authColors.ink },
   panel: { borderRadius: 28, padding: 20, gap: 6 },
   title: { fontFamily: authFonts.bold, fontSize: 17, lineHeight: 23, color: authColors.ink, marginBottom: 3 },
   row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: authColors.line },
+  rowAction: { minWidth: 48, minHeight: 48, borderRadius: 24, borderWidth: 1,
+    borderColor: authColors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFFDB' },
   label: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 14, lineHeight: 19 },
   detail: { fontFamily: authFonts.body, color: authColors.muted, fontSize: 12, lineHeight: 17 },
 });

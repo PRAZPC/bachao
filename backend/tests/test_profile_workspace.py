@@ -1,18 +1,22 @@
+from asyncio import run
+from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Response, UploadFile
 from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from api.guardians import AlertRadiusRequest, recent_guardian_reply_minutes, update_alert_radius
+from api.organization_incidents import change_incident_status, list_my_incidents
+from api.organizations import MAX_LOGO_BYTES, get_organization_logo, set_organization_logo
 from core.database import Base
 from model.database_models import (
-    Guardian, GuardianResponse, Incident, IncidentType, Organization,
+    Guardian, GuardianResponse, Incident, IncidentStatus, IncidentType, Organization, OrganizationIncidentAction,
     OrganizationMember, OrganizationStage, User,
 )
 from services import guardian_credentials
@@ -115,3 +119,46 @@ class ProfileWorkspaceTest(TestCase):
             self.assertFalse(file.exists())
             with self.assertRaises(HTTPException):
                 guardian_credentials.find(row.id, self.db)
+
+
+    def test_workspace_counts_only_its_resolutions_and_does_not_double_count_retries(self):
+        incident = Incident(external_id="workspace-report", type=IncidentType.MEDICAL, latitude=27.7, longitude=85.3,
+                            status=IncidentStatus.ACTIVE, source="APP", creator_id=self.member.id)
+        other = Organization(owner_id=self.member.id, name="Another team", organization_type="NGO",
+                             document_path="fixture.png", stage=OrganizationStage.APPROVED)
+        self.db.add_all([incident, other])
+        self.db.commit()
+        abilities = {
+            "receive_alerts": {"incident_types": [IncidentType.MEDICAL.value]},
+            "update_incident_status": {"allowed_statuses": [IncidentStatus.RESOLVED.value]},
+        }
+        with patch("api.organization_incidents.ability_service.acting_membership", return_value=(self.org, abilities)) as membership, \
+                patch("api.organization_incidents.publish"):
+            self.assertEqual(list_my_incidents(self.owner, self.db)["active_count"], 1)
+            for _ in range(2):
+                change_incident_status(incident.id, IncidentStatus.RESOLVED.value, self.owner, self.db)
+            counts = list_my_incidents(self.owner, self.db)
+            self.assertEqual((counts["active_count"], counts["handled_count"]), (0, 1))
+            self.assertEqual(self.db.query(OrganizationIncidentAction).count(), 1)
+            membership.return_value = (other, abilities)
+            self.assertEqual(list_my_incidents(self.member, self.db)["handled_count"], 0)
+
+    def test_organization_logo_is_owner_written_and_active_members_can_view(self):
+        response = Response()
+        self.assertIsNone(get_organization_logo(self.org.id, response, self.member, self.db)["logo"])
+        image = bytes.fromhex("89504E470D0A1A0A") + b"fixture"
+        def upload(actor, content):
+            return run(set_organization_logo(self.org.id, response, UploadFile(BytesIO(content)), actor, self.db))
+        for actor, content, status in ((self.member, image, 404), (self.owner, b"invalid", 400),
+                                        (self.owner, image + bytes(MAX_LOGO_BYTES), 400)):
+            with self.assertRaises(HTTPException) as denied:
+                upload(actor, content)
+            self.assertEqual(denied.exception.status_code, status)
+        saved = upload(self.owner, image)
+        self.assertTrue(saved["logo"].startswith("data:image/png;base64,"))
+        self.assertEqual(get_organization_logo(self.org.id, response, self.member, self.db), saved)
+        self.assertEqual(response.headers["Cache-Control"], "private, no-store")
+        OrganizationService.leave(self.org.id, self.member, self.db)
+        with self.assertRaises(HTTPException) as denied:
+            get_organization_logo(self.org.id, response, self.member, self.db)
+        self.assertEqual(denied.exception.status_code, 404)

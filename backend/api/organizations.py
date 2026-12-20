@@ -1,13 +1,14 @@
+from base64 import b64encode
 import logging
 import os
 import uuid
 from typing import Optional
-from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends
+from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends, Response
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from core.database import get_db
 from core.auth import get_current_user
-from model.database_models import User, OrganizationStage
+from model.database_models import User, Organization, OrganizationLogo, OrganizationStage
 from services.organization_service import OrganizationService, OrganizationError, clean_application_details
 from services.ability_service import can_manage_members
 from api.guardians import MAX_CERTIFICATE_BYTES, IMAGE_SIGNATURES
@@ -132,6 +133,61 @@ def get_my_organization(
         if data["can_manage_members"]:
             data["assignable_roles"] = OrganizationService.assignable_roles(db)
     return {"organization": data}
+
+
+MAX_LOGO_BYTES = 512 * 1024
+
+
+def logo_organization(organization_id: int, actor: User, db: Session, *, write: bool = False):
+    query = db.query(Organization).filter(Organization.id == organization_id, Organization.stage == OrganizationStage.APPROVED)
+    org = (query.with_for_update() if write else query).first()
+    if not org or (actor.id != org.owner_id and (write or not any(
+        member.is_active and member.user_id == actor.id for member in org.members
+    ))):
+        raise HTTPException(status_code=404, detail="Organization not found")
+    return org
+
+
+def logo_payload(logo: OrganizationLogo | None) -> dict:
+    uri = f"data:{logo.content_type};base64,{b64encode(logo.content).decode('ascii')}" if logo else None
+    return {"logo": uri}
+
+
+@router.get('/{organization_id}/logo')
+def get_organization_logo(
+    organization_id: int,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    logo_organization(organization_id, current_user, db)
+    response.headers["Cache-Control"] = "private, no-store"
+    return logo_payload(db.get(OrganizationLogo, organization_id))
+
+
+@router.post('/{organization_id}/logo')
+async def set_organization_logo(
+    organization_id: int,
+    response: Response,
+    image: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    logo_organization(organization_id, current_user, db, write=True)
+    content = await image.read(MAX_LOGO_BYTES + 1)
+    if len(content) > MAX_LOGO_BYTES:
+        raise HTTPException(status_code=400, detail="Logo must be 512 KB or smaller")
+    content_type = next(("image/png" if extension == "png" else "image/jpeg"
+                         for signature, extension in IMAGE_SIGNATURES if content.startswith(signature)), None)
+    if content_type is None:
+        raise HTTPException(status_code=400, detail="Choose a JPEG or PNG logo")
+    logo = db.get(OrganizationLogo, organization_id) or OrganizationLogo(organization_id=organization_id)
+    logo.content_type = content_type
+    logo.content = content
+    db.add(logo)
+    db.commit()
+    response.headers["Cache-Control"] = "private, no-store"
+    return logo_payload(logo)
 
 
 class OrganizationDetailsRequest(BaseModel):

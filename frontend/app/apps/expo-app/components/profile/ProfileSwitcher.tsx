@@ -10,14 +10,14 @@ import { formatRole } from '../../app/services/profile-display';
 import { HomeIcon } from '../home/HomeIcon';
 import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { GlassBackdrop } from '../ui/GlassBackdrop';
-import { organizationInitials } from './OrganizationProfilePanel';
+import { OrganizationLogo } from './OrganizationLogo';
 import { ProfileSheetHeader } from './ProfileSheetHeader';
 
 export type ProfileMode = 'personal' | 'guardian' | 'organization';
 
-export function ProfileSwitcher({ mode, name, photo, guardian, organization, reduced, onSelect, onClose, onCreate }: {
+export function ProfileSwitcher({ mode, name, photo, guardian, organization, organizationLogo, reduced, onSelect, onClose, onCreate }: {
   mode: ProfileMode; name: string; photo?: ImageSourcePropType; guardian?: GuardianProfile | null;
-  organization?: MyOrganization | null; reduced: boolean; onSelect: (mode: ProfileMode) => void;
+  organization?: MyOrganization | null; organizationLogo?: string | null; reduced: boolean; onSelect: (mode: ProfileMode) => void;
   onClose: () => void; onCreate?: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -26,9 +26,9 @@ export function ProfileSwitcher({ mode, name, photo, guardian, organization, red
     const selected = item === mode;
     return <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={title + ', ' + detail}
       style={[styles.row, selected && styles.selected]} onPress={() => onSelect(item)}>
-      {item !== 'organization' && photo ? <Image source={photo} fadeDuration={0} style={styles.photo} /> :
-        <View style={styles.icon}>{item === 'organization' ? <Text style={styles.label}>{organizationInitials(title)}</Text> :
-          <HomeIcon name="profile" color={authColors.muted} />}</View>}
+            {item === 'organization' ? <OrganizationLogo name={title} uri={organizationLogo} size={48} /> :
+        photo ? <Image source={photo} fadeDuration={0} style={styles.photo} /> :
+          <View style={styles.icon}><HomeIcon name="profile" color={authColors.muted} /></View>}
       <View style={styles.copy}><Text style={styles.label}>{title}</Text><Text style={styles.detail}>{detail}</Text></View>
       {selected && <HomeIcon name="safe" size={20} color="#087263" />}
     </Pressable>;

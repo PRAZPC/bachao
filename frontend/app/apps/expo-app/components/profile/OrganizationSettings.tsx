@@ -1,20 +1,25 @@
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import ApiClient, { ApiClientError } from '../../app/services/api/client';
 import { OrganizationsService, type MyOrganization } from '../../app/services/api/organization.service';
+import { HomeIcon } from '../home/HomeIcon';
+import { OrganizationLogo, organizationLogoKey } from './OrganizationLogo';
 import { GlassSurface } from '../ui/GlassSurface';
 import { RoleStatusAction } from './RoleStatusSheet';
 import { organizationProfileKey, organizationAlertAccessKey } from './useRoleApplicationStatus';
 
-export function OrganizationSettings({ organization, session, offline, role, onOpenStatus }: {
-  organization: MyOrganization; session: number; offline: boolean; role: string; onOpenStatus: () => void;
+export function OrganizationSettings({ organization, session, logo, offline, role, onOpenStatus }: {
+  organization: MyOrganization; session: number; logo?: string | null; offline: boolean; role: string; onOpenStatus: () => void;
 }) {
   const queryClient = useQueryClient();
   const current = { name: organization.name, zone: organization.zone ?? '', contact_phone: organization.contact_phone ?? '' };
   const [draft, setDraft] = useState<typeof current | null>(null);
+  const [logoDraft, setLogoDraft] = useState<string>();
+  const [logoNotice, setLogoNotice] = useState('');
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -49,6 +54,49 @@ export function OrganizationSettings({ organization, session, offline, role, onO
     }
   }
 
+  async function chooseLogo() {
+    if (!organization.is_owner || offline || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setLogoNotice('');
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: .65 });
+      if (picked.canceled) return;
+      const image = picked.assets[0];
+      if (!image) return;
+      if ((image.fileSize ?? 0) > 512 * 1024) {
+        setLogoNotice('Choose a logo smaller than 512 KB.');
+      } else {
+        setLogoDraft(image.uri);
+      }
+    } catch {
+      setLogoNotice('Couldn’t open photos. Try again.');
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function saveLogo() {
+    if (!organization.is_owner || offline || inFlight.current || !logoDraft) return;
+    inFlight.current = true;
+    setBusy(true);
+    setLogoNotice('');
+    try {
+      const saved = await OrganizationsService.setLogo(organization.id, logoDraft);
+      if (ApiClient.getSessionVersion() !== session) return;
+      queryClient.setQueryData(organizationLogoKey(session, organization.id), saved);
+      setLogoDraft(undefined);
+      setLogoNotice('Logo saved.');
+    } catch (error) {
+      const detail = error instanceof ApiClientError ? error.data?.detail : undefined;
+      setLogoNotice(typeof detail === 'string' ? detail : 'Couldn’t save the logo. Try again.');
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
   async function leave() {
     if (organization.is_owner || offline || inFlight.current || !confirmLeave) return;
     inFlight.current = true;
@@ -74,6 +122,23 @@ export function OrganizationSettings({ organization, session, offline, role, onO
     <GlassSurface variant="panel" style={styles.panel}>
       <Text accessibilityRole="header" style={styles.title}>Details</Text>
       {organization.is_owner ? <>
+        <Pressable accessibilityRole="button" accessibilityLabel="Choose organization logo"
+          disabled={offline || busy} onPress={() => void chooseLogo()} style={styles.logoRow}>
+          <OrganizationLogo name={organization.name} uri={logoDraft ?? logo} size={46} />
+          <View style={styles.logoCopy}>
+            <Text style={styles.label}>Logo</Text>
+            <Text style={styles.detail}>Shown on your organization page</Text>
+          </View>
+          <HomeIcon name="next" size={15} color={authColors.muted} />
+        </Pressable>
+        {logoDraft && <>
+          <RoleStatusAction label={busy ? 'Saving…' : 'Save logo'} onPress={() => void saveLogo()} disabled={offline || busy} />
+          <RoleStatusAction label="Discard logo change" variant="ghost" onPress={() => {
+            setLogoDraft(undefined);
+            setLogoNotice('');
+          }} disabled={busy} />
+        </>}
+        {!!logoNotice && <Text accessibilityLiveRegion="polite" style={styles.detail}>{logoNotice}</Text>}
         {([['name', 'Name', 200], ['zone', 'Area', 200], ['contact_phone', 'Contact phone', 30]] as const).map(([key, name, maxLength]) => (
           <View key={key} style={styles.field}>
             <Text style={styles.label}>{name}</Text>
@@ -114,6 +179,9 @@ const styles = StyleSheet.create({
   label: { fontFamily: authFonts.bold, fontSize: 14, color: authColors.ink },
   detail: { fontFamily: authFonts.body, fontSize: 13, lineHeight: 18, color: authColors.muted },
   link: { minHeight: 44, justifyContent: 'center' },
+  logoRow: { minHeight: 82, flexDirection: 'row', alignItems: 'center', padding: 12, gap: 12, borderRadius: 20,
+    borderWidth: 1, borderColor: authColors.line, backgroundColor: '#FFFFFFDE' },
+  logoCopy: { flex: 1, gap: 5 },
   field: { gap: 5 },
   input: { minHeight: 48, borderRadius: 16, paddingHorizontal: 12, borderWidth: 1, borderColor: authColors.line,
     backgroundColor: '#FFFFFFB8', fontFamily: authFonts.body, fontSize: 15, color: authColors.ink },

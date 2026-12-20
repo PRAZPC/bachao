@@ -133,7 +133,7 @@ class IncidentService:
         return db.query(Incident).filter(Incident.status == IncidentStatus.ACTIVE).order_by(desc(Incident.created_at)).all()
     
     @staticmethod
-    def update_incident_status(incident_id: int, status: IncidentStatus, db: Session) -> Incident:
+    def update_incident_status(incident_id: int, status: IncidentStatus, db: Session, *, commit: bool = True) -> Incident:
         """Update incident status"""
         incident = db.query(Incident).filter(Incident.id == incident_id).populate_existing().with_for_update().first()
         if not incident:
@@ -148,8 +148,9 @@ class IncidentService:
                 incident.resolved_at = None
                 incident.resolution_source = None
         
-        db.commit()
-        db.refresh(incident)
+        if commit:
+            db.commit()
+            db.refresh(incident)
         return incident
     
     @staticmethod

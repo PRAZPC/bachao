@@ -7,6 +7,8 @@ import {
   TextInput,
   ActivityIndicator,
 } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { organizationProfileKey } from '../../components/profile/useRoleApplicationStatus';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
 import { authColors, authFonts } from '../config/authTheme';
@@ -26,7 +28,11 @@ type Notice = { kind: 'ok' | 'error'; text: string } | null;
 
 export default function OrganizationMembersScreen() {
   const router = useRouter();
-  const { from } = useLocalSearchParams<{ from?: string }>();
+  const queryClient = useQueryClient();
+  const { from, organization, member, action } = useLocalSearchParams<{
+    from?: string; organization?: string; member?: string; action?: string;
+  }>();
+  const directAction = action === 'role' || action === 'remove' ? action : undefined;
   const [gate, setGate] = useState<Gate>('loading');
   const [org, setOrg] = useState<MyOrganization | null>(null);
   const [phone, setPhone] = useState('');
@@ -43,14 +49,16 @@ export default function OrganizationMembersScreen() {
     try {
       const out = await OrganizationsService.getMine();
       if (seq !== loadSeq.current) return; // a newer request is on its way
-      setOrg(out.organization);
-      setGate(out.organization ? 'ready' : 'none');
+      const matching = out.organization && (!organization || String(out.organization.id) === organization)
+        ? out.organization : null;
+      setOrg(matching);
+      setGate(matching ? 'ready' : 'none');
     } catch {
       if (seq !== loadSeq.current) return;
       // A failed background refresh keeps what is already on screen.
       setGate((g) => (showSpinner || g === 'loading' ? 'error' : g));
     }
-  }, []);
+  }, [organization]);
 
   useEffect(() => {
     void load(true);
@@ -80,6 +88,7 @@ export default function OrganizationMembersScreen() {
     setNotice(null);
     try {
       await OrganizationsService.addMember(org.id, phone.trim());
+      void queryClient.invalidateQueries({ queryKey: organizationProfileKey });
       setPhone('');
       setNotice({ kind: 'ok', text: 'Member added.' });
       await load(false);
@@ -99,7 +108,12 @@ export default function OrganizationMembersScreen() {
     setConfirmId(null);
     try {
       await OrganizationsService.setMemberRole(org.id, userId, role);
+      void queryClient.invalidateQueries({ queryKey: organizationProfileKey });
       setRoleFor(null);
+      if (directAction) {
+        goBack();
+        return;
+      }
       setNotice({ kind: 'ok', text: 'Role changed.' });
       await load(false);
     } catch (e: any) {
@@ -113,7 +127,7 @@ export default function OrganizationMembersScreen() {
   // Two taps remove a member: Alert.alert does nothing on web, so the second tap is the confirmation.
   const removeMember = async (userId: number) => {
     if (mutation.current || !org || !mayManage) return;
-    if (confirmId !== userId) {
+    if (confirmId !== userId && directAction !== 'remove') {
       setConfirmId(userId);
       return;
     }
@@ -123,6 +137,11 @@ export default function OrganizationMembersScreen() {
     setConfirmId(null);
     try {
       await OrganizationsService.removeMember(org.id, userId);
+      void queryClient.invalidateQueries({ queryKey: organizationProfileKey });
+      if (directAction) {
+        goBack();
+        return;
+      }
       setNotice({ kind: 'ok', text: 'Member removed.' });
       await load(false);
     } catch (e: any) {
@@ -135,10 +154,11 @@ export default function OrganizationMembersScreen() {
 
   const approved = org?.stage === 'approved';
   const mayManage = approved && org?.can_manage_members === true;
-  const members = sortMembers(org?.members ?? []);
+  const members = sortMembers(org?.members ?? []).filter(person => !directAction || String(person.user_id) === member);
+  const sheetTitle = directAction === 'role' ? 'Change role' : directAction === 'remove' ? 'Remove member' : 'Organization members';
 
   return (
-    <RoleStatusSheet title="Organization members" gripName="members" dim={from !== "status"} onBack={goBack}>
+    <RoleStatusSheet title={sheetTitle} gripName="members" dim={from !== "status"} onBack={goBack}>
       {gate === 'loading' && <ActivityIndicator size="large" color={authColors.red} style={styles.loader} />}
       {gate === 'none' && (
         <Text style={[styles.body, styles.loader]}>This account does not belong to an organization.</Text>
@@ -165,7 +185,7 @@ export default function OrganizationMembersScreen() {
           )}
           {notice && <Text accessibilityRole="alert" style={styles.body}>{notice.text}</Text>}
 
-          {mayManage && (
+          {mayManage && !directAction && (
             <RoleStatusCard>
               <View style={styles.stack}>
                 <Text accessibilityRole="header" style={styles.title}>Add a member</Text>
@@ -184,10 +204,10 @@ export default function OrganizationMembersScreen() {
             </RoleStatusCard>
           )}
 
-          {approved && (
+          {approved && !directAction && (
             <Text accessibilityRole="header" style={styles.title}>Members ({members.length})</Text>
           )}
-          {approved && members.length === 0 && <Text style={styles.body}>No members yet.</Text>}
+          {approved && members.length === 0 && <Text style={styles.body}>{directAction ? 'This member is no longer available.' : 'No members yet.'}</Text>}
 
           {members.map((member) => {
             const id = member.user_id;
@@ -201,13 +221,13 @@ export default function OrganizationMembersScreen() {
                   <RoleStatusLabel label={roleLabel(member.role)} tone="neutral" />
                   <Text style={styles.body}>{member.phone_number || 'No phone number'}</Text>
 
-                  {removable && confirmId === id ? (
+                  {removable && (confirmId === id || directAction === 'remove') ? (
                     <>
                       <Text style={styles.body}>Remove {name} from this organization?</Text>
                       <RoleStatusAction label="Confirm removal" variant="danger" disabled={busy} onPress={() => removeMember(id)} />
-                      <RoleStatusAction label="Keep member" variant="ghost" disabled={busy} onPress={() => setConfirmId(null)} />
+                      <RoleStatusAction label="Keep member" variant="ghost" disabled={busy} onPress={directAction ? goBack : () => setConfirmId(null)} />
                     </>
-                  ) : roleFor === id && roles.length > 0 ? (
+                  ) : (roleFor === id || directAction === 'role') && roles.length > 0 ? (
                     <>
                       {roles.map((role) => (
                         <RoleStatusAction
@@ -218,8 +238,10 @@ export default function OrganizationMembersScreen() {
                           onPress={() => changeRole(id, role)}
                         />
                       ))}
-                      <RoleStatusAction label="Cancel role change" variant="ghost" disabled={busy} onPress={() => setRoleFor(null)} />
+                      <RoleStatusAction label="Cancel role change" variant="ghost" disabled={busy} onPress={directAction ? goBack : () => setRoleFor(null)} />
                     </>
+                  ) : directAction ? (
+                    <Text style={styles.body}>This action is unavailable for this member.</Text>
                   ) : (
                     <>
                       {roles.length > 0 && (

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException
 from sqlalchemy.orm import Session
 from core.database import get_db
 from core.auth import get_current_user
-from model.database_models import User, Incident, IncidentStatus
+from model.database_models import User, Incident, IncidentStatus, IncidentType, OrganizationIncidentAction
 from services import ability_service
 from services.incident_service import IncidentService
 from ws.incidents import manager as incident_ws
@@ -65,11 +65,20 @@ def list_my_incidents(
         org, abilities = acting
         types = abilities["receive_alerts"].get("incident_types") or []
         with_details = "view_incident_details" in abilities
-        rows = (db.query(Incident)
-                .filter(Incident.status.in_([IncidentStatus.ACTIVE, IncidentStatus.IN_PROGRESS]))
-                .order_by(Incident.id.desc()).limit(200).all())
-        items = [_incident_item(i, with_details) for i in rows if not types or i.type.value in types][:50]
-        return {"organization": {"id": org.id, "name": org.name}, "incidents": items}
+        active = db.query(Incident).filter(Incident.status.in_([IncidentStatus.ACTIVE, IncidentStatus.IN_PROGRESS]))
+        if types:
+            active = active.filter(Incident.type.in_([kind for kind in IncidentType if kind.value in types]))
+        rows = active.order_by(Incident.id.desc()).limit(50).all()
+        handled = (db.query(OrganizationIncidentAction.incident_id)
+                   .filter(OrganizationIncidentAction.organization_id == org.id,
+                           OrganizationIncidentAction.status == IncidentStatus.RESOLVED.value)
+                   .distinct().count())
+        return {
+            "organization": {"id": org.id, "name": org.name},
+            "incidents": [_incident_item(row, with_details) for row in rows],
+            "active_count": active.count(),
+            "handled_count": handled,
+        }
     raise HTTPException(status_code=403, detail="Your organization role cannot receive alerts")
 
 
@@ -81,7 +90,7 @@ def change_incident_status(
     db: Session = Depends(get_db)
 ):
     """Set an incident's status (needs the update-status and receive-alerts abilities)"""
-    incident = IncidentService.get_incident_by_id(incident_id, db)
+    incident = db.query(Incident).filter(Incident.id == incident_id).with_for_update().first()
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
     chosen = None
@@ -101,7 +110,12 @@ def change_incident_status(
     org, abilities = chosen
     if status not in abilities["update_incident_status"].get("allowed_statuses", []):
         raise HTTPException(status_code=403, detail="Your organization may not set that status")
-    IncidentService.update_incident_status(incident.id, SETTABLE_STATUSES[status], db)
+    if incident.status == SETTABLE_STATUSES[status]:
+        return {"incident_id": incident.id, "status": status}
+    IncidentService.update_incident_status(incident.id, SETTABLE_STATUSES[status], db, commit=False)
+    db.add(OrganizationIncidentAction(
+        organization_id=org.id, incident_id=incident.id, actor_id=current_user.id, status=status,
+    ))
     note = "Status set to %s by %s (user %d)" % (status, org.name, current_user.id)
     incident.notes = ((incident.notes + "\n") if incident.notes else "") + note
     db.commit()
