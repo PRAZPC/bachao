@@ -8,6 +8,7 @@ import { homeCategories } from '../../app/data/homeEmergencies';
 import ApiClient from '../../app/services/api/client';
 import { GuardiansService } from '../../app/services/api/guardians.service';
 import type { GuardianAlertRadius, GuardianProfile } from '../../app/services/api/types';
+import { guardianAlertPreviewKey, minutesAgo } from '../../app/services/guardianIncidents';
 import { LocationService } from '../../app/services/locationService';
 import { getIncidentType } from '../../app/utils/smsEncoder';
 import { HomeIcon } from '../home/HomeIcon';
@@ -23,14 +24,17 @@ export function GuardianProfilePanel({ profile, session, active, offline, reduce
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  const alertKey = [...guardianAlertPreviewKey, session] as const;
   const alerts = useQuery({
-    queryKey: ['profile', 'guardian-alert-preview', session],
-    queryFn: () => GuardiansService.getMyAlert(),
+    queryKey: alertKey,
+    queryFn: () => GuardiansService.getAlertPreview(),
     enabled: active && !offline && profile.is_approved,
     refetchInterval: active && !offline ? 20_000 : false,
     retry: false,
   });
-  const alert = alerts.data?.alert;
+  const preview = !offline && !alerts.isError ? alerts.data : undefined;
+  const alert = preview?.alert;
+  const alertAge = alert ? minutesAgo(alert.created_at, Date.now()) : null;
   const radius = profile.alert_radius_km ?? null;
   const zone = profile.zone?.trim() || area;
 
@@ -44,6 +48,7 @@ export function GuardianProfilePanel({ profile, session, active, offline, reduce
       if (ApiClient.getSessionVersion() !== session) return;
       queryClient.setQueryData<GuardianProfile>([...guardianProfileKey, session],
         current => current ? { ...current, alert_radius_km: result.alert_radius_km } : current);
+      void queryClient.invalidateQueries({ queryKey: alertKey });
     } catch {
       setNotice('Couldn’t save your alert radius. Try again.');
     } finally {
@@ -63,11 +68,15 @@ export function GuardianProfilePanel({ profile, session, active, offline, reduce
       if (ApiClient.getSessionVersion() !== session) return;
       queryClient.setQueryData<GuardianProfile>([...guardianProfileKey, session],
         current => current ? { ...current, is_available: result.is_available } : current);
+      void queryClient.invalidateQueries({ queryKey: alertKey });
       if (!result.is_available) return;
       try {
         const fix = await LocationService.getLocationForSOS();
         if (ApiClient.getSessionVersion() !== session) return;
-        if (fix.kind === 'fresh') await GuardiansService.sendLocation(fix.latitude, fix.longitude);
+        if (fix.kind === 'fresh') {
+          await GuardiansService.sendLocation(fix.latitude, fix.longitude);
+          void queryClient.invalidateQueries({ queryKey: alertKey });
+        }
         else setNotice('Couldn’t get a current location. Open Guardian alerts to try sharing it again.');
       } catch {
         setNotice('Couldn’t share your location. Open Guardian alerts to try again.');
@@ -78,6 +87,16 @@ export function GuardianProfilePanel({ profile, session, active, offline, reduce
       inFlight.current = false;
       setBusy(false);
     }
+  }
+
+  const alertDetail = offline ? 'Reconnect to check for updates' : alerts.isError ? 'Open alerts to retry' :
+    !preview ? 'Checking for alerts…' : preview.state === 'assigned' ? 'Resume your assigned response' :
+      preview.state === 'off_duty' ? 'Go on duty to receive nearby alerts' :
+        preview.state === 'location_needed' ? 'Share a current location in Guardian alerts' :
+          alertAge === null ? 'No nearby alerts right now' : alertAge === 0 ? 'Just reported' : alertAge + ' min ago';
+  function openAlerts() {
+    if (alert) router.push({ pathname: '/(online)/guardian-incidents', params: { incident: String(alert.id) } });
+    else router.push('/(online)/guardian-incidents');
   }
 
   return <View style={styles.group}>
@@ -112,15 +131,18 @@ export function GuardianProfilePanel({ profile, session, active, offline, reduce
       </Text>}
     </GlassSurface>
     <GlassButton variant="card" accessibilityRole="button" accessibilityLabel="Open Guardian alerts"
-      onPress={() => router.push('/(online)/guardian-incidents')} style={[styles.panel, styles.alert]}>
-      <Text style={styles.title}>Alerts for you</Text>
+      onPress={openAlerts} style={[styles.panel, styles.alert]}>
+      <View style={styles.heading}>
+        <Text style={styles.title}>Alerts for you</Text>
+        {!!preview?.count && <Text accessibilityLabel={preview.count + ' nearby alerts'} style={styles.countBadge}>{preview.count}</Text>}
+      </View>
       <View style={styles.alertRow}>
         {category && <Image source={category.image} resizeMode="contain" fadeDuration={0} style={styles.art} />}
         <View style={styles.copy}>
           <Text style={styles.label}>{alert ? category?.title ?? alert.type : 'Guardian alerts'}</Text>
-          <Text style={styles.detail}>{offline ? 'Reconnect to check for updates' : alerts.isError ? 'Open alerts to retry' :
-            alert ? 'Resume your assigned response' : 'View incoming alerts and active responses'}</Text>
+          <Text style={styles.detail}>{alertDetail}</Text>
         </View>
+        {alert?.distance_km != null && <Text style={styles.distanceBadge}>{alert.distance_km} km</Text>}
         <HomeIcon name="next" />
       </View>
     </GlassButton>
@@ -163,6 +185,10 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 10 },
   metric: { flex: 1, minWidth: 0, minHeight: 134 },
   alert: { backgroundColor: '#F9E3D7' },
+  countBadge: { minWidth: 25, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 16, overflow: 'hidden',
+    color: '#fff', backgroundColor: authColors.red, textAlign: 'center', fontFamily: authFonts.bold, fontSize: 12 },
+  distanceBadge: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 18, overflow: 'hidden',
+    backgroundColor: '#fff', color: authColors.red, fontFamily: authFonts.bold, fontSize: 12 },
   alertRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   art: { width: 48, height: 48 },
   copy: { flex: 1, minWidth: 0, gap: 3 },

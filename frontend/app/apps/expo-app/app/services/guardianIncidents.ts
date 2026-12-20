@@ -13,6 +13,8 @@ export const SHARE_MAX_DELAY_S = 120;
 export const SHARE_BACKOFF_MAX_S = 60;
 
 /** Seconds before the next position send: the server's hint, doubled after a failure (at most 60). */
+export const guardianAlertPreviewKey = ['profile', 'guardian-alert-preview'] as const;
+
 export function nextShareDelaySeconds(hint: unknown, lastDelayS: number, failed: boolean): number {
   if (failed) return Math.min(SHARE_BACKOFF_MAX_S, Math.max(SHARE_MIN_DELAY_S, lastDelayS) * 2);
   if (typeof hint === 'number' && isFinite(hint)) {

@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from api.guardians import AlertRadiusRequest, recent_guardian_reply_minutes, update_alert_radius
+from api.guardians import AlertRadiusRequest, guardian_alert_preview, recent_guardian_reply_minutes, update_alert_radius
 from api.organization_incidents import change_incident_status, list_my_incidents, my_abilities
 from api.organizations import MAX_LOGO_BYTES, get_my_organization, get_organization_logo, set_organization_logo
 from core.database import Base
@@ -194,3 +194,32 @@ class ProfileWorkspaceTest(TestCase):
         with self.assertRaises(OrganizationError) as pending:
             OrganizationService.create(self.owner.id, "Duplicate pending", "Medical Center", "fixture.png", self.db)
         self.assertEqual(pending.exception.status_code, 409)
+
+
+    def test_guardian_alert_preview_filters_radius_closed_declined_and_own_reports(self):
+        self.guardian.last_location_update = datetime.now(timezone.utc)
+        self.guardian.alert_radius_km = 2
+
+        def report(ref, longitude, actor, status=IncidentStatus.ACTIVE):
+            incident = Incident(external_id=ref, type=IncidentType.MEDICAL, latitude=27.7, longitude=longitude,
+                                status=status, source="APP", creator_id=actor.id)
+            self.db.add(incident)
+            self.db.flush()
+            return incident
+
+        nearby = report("near", 85.31, self.owner)
+        report("far", 85.34, self.owner)
+        report("own", 85.31, self.member)
+        report("closed", 85.31, self.owner, IncidentStatus.RESOLVED)
+        declined = report("declined", 85.31, self.owner)
+        self.db.add(GuardianResponse(guardian_id=self.guardian.id, incident_id=declined.id, response_type="DECLINED"))
+        self.db.flush()
+        preview = guardian_alert_preview(self.member, self.db)
+        self.assertEqual((preview["state"], preview["count"], preview["alert"]["id"]), ("ready", 1, nearby.id))
+        self.assertNotIn("latitude", preview["alert"])
+        self.guardian.last_location_update -= timedelta(hours=1)
+        self.assertEqual(guardian_alert_preview(self.member, self.db)["state"], "location_needed")
+        self.guardian.is_available = False
+        self.assertEqual(guardian_alert_preview(self.member, self.db)["state"], "off_duty")
+        with self.assertRaises(HTTPException):
+            guardian_alert_preview(self.owner, self.db)

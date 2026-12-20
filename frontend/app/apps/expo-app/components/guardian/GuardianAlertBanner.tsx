@@ -1,18 +1,21 @@
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { API_CONFIG } from '../../app/config/api.config';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { ApiClient } from '../../app/services/api/client';
 import { GuardiansService } from '../../app/services/api/guardians.service';
+import { guardianAlertPreviewKey } from '../../app/services/guardianIncidents';
 import { connectGuardianAlerts, type IncomingGuardianAlert } from '../../app/services/guardianSocket';
 
 const noticeDuration = 30_000;
 
 export function GuardianAlertBanner({ active }: { active: boolean }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const [alert, setAlert] = useState<IncomingGuardianAlert | null>(null);
   const seen = useRef(new Set<number>());
@@ -37,6 +40,7 @@ export function GuardianAlertBanner({ active }: { active: boolean }) {
       stop = connectGuardianAlerts({
         url: `${API_CONFIG.WS_URL}/ws/guardians`,
         getToken: () => ApiClient.getToken(),
+        onEvent: () => { void queryClient.invalidateQueries({ queryKey: guardianAlertPreviewKey }); },
         onIncoming: (incoming) => {
           if (seen.current.has(incoming.incidentId)) return;
           if (seen.current.size >= 64) {
@@ -55,7 +59,7 @@ export function GuardianAlertBanner({ active }: { active: boolean }) {
       subscription.remove();
       stop?.();
     };
-  }, [active]);
+  }, [active, queryClient]);
 
   useEffect(() => {
     if (!alert) return;

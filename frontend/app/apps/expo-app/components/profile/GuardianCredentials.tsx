@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Plus } from 'lucide-react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -163,6 +163,8 @@ function CredentialSheet({ item, session, offline, reduced, onClose }: {
                   <Text style={styles.copy}>{photo ? 'Attached · tap to change' : 'Required for review'}</Text></View>
                 <HomeIcon name={photo ? 'safe' : 'next'} color={photo ? '#087263' : authColors.muted} />
               </Pressable>
+              {photo && <Image accessibilityLabel="Selected document preview" source={{ uri: photo.uri }}
+                resizeMode="contain" fadeDuration={0} style={styles.preview} />}
               <RoleStatusAction label={busy ? 'Working…' : 'Submit for verification'} disabled={busy || offline || !photo || !details.trim()}
                 onPress={() => void apply()} />
             </>}
@@ -193,5 +195,6 @@ const styles = StyleSheet.create({
   selected: { backgroundColor: '#FAE3D7' },
   input: { minHeight: 48, borderRadius: 16, paddingHorizontal: 12, borderWidth: 1, borderColor: authColors.line,
     backgroundColor: '#fff', color: authColors.ink, fontFamily: authFonts.body },
+  preview: { width: '100%', height: 150, backgroundColor: authColors.soft, borderRadius: 16 },
   error: { fontFamily: authFonts.body, fontSize: 13, color: '#8A2C1B' },
 });

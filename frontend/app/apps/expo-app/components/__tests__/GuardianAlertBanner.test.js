@@ -5,6 +5,12 @@ import { GuardianAlertBanner } from '../guardian/GuardianAlertBanner';
 import { GuardiansService } from '../../app/services/api/guardians.service';
 import { connectGuardianAlerts, incomingGuardianAlert } from '../../app/services/guardianSocket';
 
+const mockInvalidateQueries = jest.fn();
+jest.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => mockQueryClient,
+}));
+const mockQueryClient = { invalidateQueries: mockInvalidateQueries };
+
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
@@ -20,6 +26,7 @@ jest.mock('../../app/services/guardianSocket', () => ({
 
 let tree;
 let deliver;
+let signal;
 let changeAppState;
 let disconnect;
 let savedAppState;
@@ -34,8 +41,9 @@ beforeEach(() => {
   AppState.currentState = 'active';
   disconnect = jest.fn();
   GuardiansService.getMyProfile.mockResolvedValue({ is_approved: true });
-  connectGuardianAlerts.mockImplementation(({ onIncoming }) => {
+  connectGuardianAlerts.mockImplementation(({ onIncoming, onEvent }) => {
     deliver = onIncoming;
+    signal = onEvent;
     return disconnect;
   });
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_name, listener) => {
@@ -78,4 +86,10 @@ test('unapproved accounts do not connect for incoming alerts', async () => {
   await act(async () => { tree = create(<GuardianAlertBanner active />); });
   expect(connectGuardianAlerts).not.toHaveBeenCalled();
   expect(button(reviewLabel)).toBeUndefined();
+});
+
+test('updates the profile alert preview using the existing foreground connection', async () => {
+  await act(async () => { tree = create(<GuardianAlertBanner active />); });
+  await act(async () => signal('GUARDIANS_PINGED'));
+  expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['profile', 'guardian-alert-preview'] });
 });
