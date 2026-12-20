@@ -12,14 +12,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from api.guardians import AlertRadiusRequest, recent_guardian_reply_minutes, update_alert_radius
-from api.organization_incidents import change_incident_status, list_my_incidents
-from api.organizations import MAX_LOGO_BYTES, get_organization_logo, set_organization_logo
+from api.organization_incidents import change_incident_status, list_my_incidents, my_abilities
+from api.organizations import MAX_LOGO_BYTES, get_my_organization, get_organization_logo, set_organization_logo
 from core.database import Base
 from model.database_models import (
     Guardian, GuardianResponse, Incident, IncidentStatus, IncidentType, Organization, OrganizationIncidentAction,
     OrganizationMember, OrganizationStage, User,
 )
-from services import guardian_credentials
+from services import ability_service, guardian_credentials
 from services.guardian_service import GuardianService
 from services.organization_service import OrganizationError, OrganizationService
 
@@ -162,3 +162,35 @@ class ProfileWorkspaceTest(TestCase):
         with self.assertRaises(HTTPException) as denied:
             get_organization_logo(self.org.id, response, self.member, self.db)
         self.assertEqual(denied.exception.status_code, 404)
+
+
+    def test_selected_organization_controls_reads_writes_and_pending_application(self):
+        self.org.organization_type = "Medical Center"
+        self.db.add(OrganizationMember(organization_id=self.org.id, user_id=self.owner.id, role="owner", is_active=True))
+        second_owner = self.user(3)
+        second = Organization(owner_id=second_owner.id, name="Second team", organization_type="Medical Center",
+                              document_path="fixture.png", stage=OrganizationStage.APPROVED)
+        self.db.add(second)
+        self.db.flush()
+        self.db.add(OrganizationMember(organization_id=second.id, user_id=self.owner.id, role="member", is_active=True))
+        self.db.commit()
+        ability_service.seed_defaults(self.db)
+        accounts = get_my_organization(self.owner, self.db, include_accounts=True)
+        self.assertEqual([account["id"] for account in accounts["accounts"]], [self.org.id, second.id])
+        self.assertTrue(accounts["can_apply"])
+        self.assertEqual(get_my_organization(self.owner, self.db, second.id)["organization"]["name"], "Second team")
+        self.assertTrue(my_abilities(self.owner, self.db, self.org.id)["can_update_status"])
+        self.assertFalse(my_abilities(self.owner, self.db, second.id)["can_update_status"])
+        self.assertEqual(list_my_incidents(self.owner, self.db, second.id)["organization"]["id"], second.id)
+        # The owner permission in the first organization must not carry over to the second.
+        with self.assertRaises(HTTPException) as denied:
+            change_incident_status(1, "resolved", self.owner, self.db, second.id)
+        self.assertEqual(denied.exception.status_code, 403)
+        with self.assertRaises(HTTPException) as denied:
+            get_my_organization(self.member, self.db, second.id)
+        self.assertEqual(denied.exception.status_code, 404)
+        OrganizationService.create(self.owner.id, "New workspace", "Medical Center", "fixture.png", self.db)
+        self.assertFalse(get_my_organization(self.owner, self.db, include_accounts=True)["can_apply"])
+        with self.assertRaises(OrganizationError) as pending:
+            OrganizationService.create(self.owner.id, "Duplicate pending", "Medical Center", "fixture.png", self.db)
+        self.assertEqual(pending.exception.status_code, 409)

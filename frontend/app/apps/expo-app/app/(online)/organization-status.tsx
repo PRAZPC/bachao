@@ -11,8 +11,9 @@ import { organizationAlertAccessKey, organizationProfileKey, useRoleApplicationS
 
 export default function OrganizationStatusScreen() {
   const router = useRouter();
-  const { from } = useLocalSearchParams<{ from?: string }>();
-  const status = useRoleApplicationStatus(organizationProfileKey, OrganizationsService.getMine);
+  const { from, organization } = useLocalSearchParams<{ from?: string; organization?: string }>();
+  const status = useRoleApplicationStatus(organizationProfileKey, () => OrganizationsService.getMine(organization),
+    { scope: organization });
   const org = status.data?.organization;
   const steps = org ? stageSteps(org.stage) : [];
   const canReapply = org?.stage === 'rejected' && org.is_owner;
@@ -33,8 +34,8 @@ export default function OrganizationStatusScreen() {
   ) : null;
 
   const approved = org?.stage === 'approved';
-  const alertAccess = useRoleApplicationStatus(organizationAlertAccessKey, OrganizationsService.getAbilities,
-    { enabled: approved, poll: false });
+  const alertAccess = useRoleApplicationStatus(organizationAlertAccessKey, () => OrganizationsService.getAbilities(org?.id),
+    { enabled: approved, poll: false, scope: org ? String(org.id) : undefined });
   const canOpenAlerts = approved && alertAccess.data?.can_receive_alerts === true &&
     alertAccess.data.organization?.id === org.id;
 
@@ -71,12 +72,12 @@ export default function OrganizationStatusScreen() {
               )}
               {canOpenAlerts && (
                 <RoleStatusAction label="Open Organization alerts" disabled={!!alertAccess.notice.state}
-                  onPress={() => router.push('/(online)/organization-alerts')} />
+                  onPress={() => router.push({ pathname: '/(online)/organization-alerts', params: { organization: String(org.id) } })} />
               )}
               {approved && org.can_manage_members === true && (
                 <RoleStatusAction
                   label="Manage members"
-                  onPress={() => router.push({ pathname: '/(online)/organization-members', params: { from: 'status' } })}
+                  onPress={() => router.push({ pathname: '/(online)/organization-members', params: { from: 'status', organization: String(org.id) } })}
                 />
               )}
             </View>

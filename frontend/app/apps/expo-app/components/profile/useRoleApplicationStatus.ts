@@ -12,13 +12,13 @@ export const volunteerProfileKey = ['profile', 'volunteer'] as const;
 export function useRoleApplicationStatus<T>(
   key: readonly ['profile', 'guardian' | 'organization' | 'volunteer' | 'organization-alert-access'],
   load: () => Promise<T>,
-  { enabled = true, poll = true }: { enabled?: boolean; poll?: boolean } = {},
+  { enabled = true, poll = true, scope }: { enabled?: boolean; poll?: boolean; scope?: string } = {},
 ) {
   const focused = useIsFocused();
   const { canReachInternet } = useNetworkStatus();
   const session = useSyncExternalStore(ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion);
   const status = useQuery({
-    queryKey: [...key, session],
+    queryKey: scope === undefined ? [...key, session] : [...key, session, scope],
     queryFn: load,
     enabled: enabled && focused && canReachInternet,
     retry: false,

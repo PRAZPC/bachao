@@ -34,10 +34,11 @@ def _incident_item(incident: Incident, with_details: bool) -> dict:
 @router.get("/mine/abilities")
 def my_abilities(
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    organization_id: int | None = None,
 ):
     """What the signed-in member may do in an emergency (the app uses it to choose its screen and actions)"""
-    acting = ability_service.acting_membership(current_user.id, db)
+    acting = ability_service.acting_membership(current_user.id, db, organization_id)
     if acting is not None:
         org, abilities = acting
         can_update = "update_incident_status" in abilities
@@ -57,10 +58,11 @@ def my_abilities(
 @router.get("/mine/incidents")
 def list_my_incidents(
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    organization_id: int | None = None,
 ):
     """Active incidents the member's organization may see (needs the receive-alerts ability)"""
-    acting = ability_service.acting_membership(current_user.id, db)
+    acting = ability_service.acting_membership(current_user.id, db, organization_id)
     if acting is not None:
         org, abilities = acting
         types = abilities["receive_alerts"].get("incident_types") or []
@@ -87,27 +89,22 @@ def change_incident_status(
     incident_id: int,
     status: str = Form(...),
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    organization_id: int | None = None,
 ):
     """Set an incident's status (needs the update-status and receive-alerts abilities)"""
+    acting = ability_service.acting_membership(current_user.id, db, organization_id)
+    if acting is None or "update_incident_status" not in acting[1]:
+        raise HTTPException(status_code=403, detail="Your organization cannot update incidents")
+    org, abilities = acting
     incident = db.query(Incident).filter(Incident.id == incident_id).with_for_update().first()
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
-    chosen = None
-    acting = ability_service.acting_membership(current_user.id, db)
-    for org, abilities in ([acting] if acting is not None else []):
-        if "update_incident_status" not in abilities:
-            continue
-        types = abilities["receive_alerts"].get("incident_types") or []
-        if types and incident.type.value not in types:
-            continue
-        chosen = (org, abilities)
-        break
-    if chosen is None:
+    types = abilities["receive_alerts"].get("incident_types") or []
+    if types and incident.type.value not in types:
         raise HTTPException(status_code=403, detail="Your organization cannot update this incident")
     if status not in SETTABLE_STATUSES:
         raise HTTPException(status_code=400, detail="Status must be one of: " + ", ".join(SETTABLE_STATUSES))
-    org, abilities = chosen
     if status not in abilities["update_incident_status"].get("allowed_statuses", []):
         raise HTTPException(status_code=403, detail="Your organization may not set that status")
     if incident.status == SETTABLE_STATUSES[status]:

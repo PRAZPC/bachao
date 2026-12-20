@@ -27,7 +27,7 @@ import { homeCategories } from '../data/homeEmergencies';
 import { getIncidentType } from '../utils/smsEncoder';
 import { homeMapDefault } from '../services/homeMapHtml';
 import { API_CONFIG } from '../config/api.config';
-import ApiClient from '../services/api/client';
+import ApiClient, { ApiClientError } from '../services/api/client';
 import { OrganizationsService } from '../services/api/organization.service';
 import { incidentPins } from '../services/mapHtml';
 import IncidentMap from '../../components/IncidentMap';
@@ -75,7 +75,7 @@ export default function OrganizationAlertsScreen() {
   const [notice, setNotice] = useState<Notice>(null);
   const loading = useRef(false);
   const revision = useRef(0);
-  const { incident } = useLocalSearchParams<{ incident?: string }>();
+  const { incident, organization } = useLocalSearchParams<{ incident?: string; organization?: string }>();
   const openedFromWorkspace = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
@@ -84,13 +84,13 @@ export default function OrganizationAlertsScreen() {
   const loadAbilities = useCallback(async () => {
     setGate('loading');
     try {
-      const a = await OrganizationsService.getAbilities();
+      const a = await OrganizationsService.getAbilities(organization);
       setAbilities(a);
       setGate(a.can_receive_alerts ? 'member' : 'not_member');
     } catch {
       setGate('error');
     }
-  }, []);
+  }, [organization]);
 
   useEffect(() => {
     void loadAbilities();
@@ -101,17 +101,34 @@ export default function OrganizationAlertsScreen() {
     loading.current = true;
     const currentRevision = revision.current;
     try {
-      const out = await OrganizationsService.getIncidents();
+      const access = await OrganizationsService.getAbilities(organization);
+      if (currentRevision !== revision.current) return;
+      setAbilities(access);
+      if (!access.can_receive_alerts) {
+        setGate('not_member');
+        setIncidents([]);
+        setSelectedId(null);
+        return;
+      }
+      const out = await OrganizationsService.getIncidents(organization);
       if (currentRevision !== revision.current) return;
       setIncidents(Array.isArray(out.incidents) ? out.incidents : []);
       setListFailed(false);
       setLoaded(true);
-    } catch {
-      if (currentRevision === revision.current) setListFailed(true);
+    } catch (error) {
+      if (currentRevision !== revision.current) return;
+      if (error instanceof ApiClientError && [401, 403, 404].includes(error.statusCode)) {
+        setGate('not_member');
+        setAbilities(null);
+        setIncidents([]);
+        setSelectedId(null);
+      } else {
+        setListFailed(true);
+      }
     } finally {
       loading.current = false;
     }
-  }, []);
+  }, [organization]);
 
   const member = gate === 'member';
 
@@ -151,7 +168,7 @@ export default function OrganizationAlertsScreen() {
     setBusy(true);
     setNotice(null);
     try {
-      await OrganizationsService.setIncidentStatus(incident.id, status);
+      await OrganizationsService.setIncidentStatus(incident.id, status, organization);
       setPendingStatus(null);
       if (status === 'resolved' || status === 'cancelled') {
         setSelectedId(null);
@@ -325,7 +342,9 @@ export default function OrganizationAlertsScreen() {
             <HomeTabPane name="organization-members" active={activeTab === 'Members'} reduced={reduced} keepLayout>
               {membersVisited && abilities.organization && <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
                 <OrganizationMembersList key={abilities.organization.id} organizationId={abilities.organization.id}
-                  active={activeTab === 'Members'} onManage={() => router.push('/(online)/organization-members')} />
+                  active={activeTab === 'Members'} onManage={() => router.push({
+                    pathname: '/(online)/organization-members', params: { organization: String(abilities.organization!.id) },
+                  })} />
               </ScrollView>}
             </HomeTabPane>
           </View>}

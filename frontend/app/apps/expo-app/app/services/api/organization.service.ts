@@ -41,6 +41,14 @@ export interface MyOrganization {
     assignable_roles?: string[]; // only sent to people who may manage members
 }
 
+export type OrganizationAccount = Pick<MyOrganization, 'id' | 'name' | 'stage' | 'is_owner'>;
+
+export interface MyOrganizationResult {
+    organization: MyOrganization | null;
+    accounts?: OrganizationAccount[];
+    can_apply?: boolean;
+}
+
 export interface OrganizationAbilities {
     organization: { id: number; name: string } | null;
     can_receive_alerts: boolean;
@@ -79,15 +87,16 @@ export class OrganizationsService {
     /**
      * The signed-in user's organization (as owner or active member), or null
      */
-    static async getMine(): Promise<{ organization: MyOrganization | null }> {
-        return ApiClient.get<{ organization: MyOrganization | null }>(API_ENDPOINTS.ORGANIZATIONS.MINE);
+    static async getMine(organizationId?: number | string, includeAccounts?: boolean): Promise<MyOrganizationResult> {
+        return ApiClient.get<MyOrganizationResult>(API_ENDPOINTS.ORGANIZATIONS.MINE,
+            { organization_id: organizationId, include_accounts: includeAccounts || undefined });
     }
 
     /**
      * What the signed-in member may do in an emergency (alerts, status changes)
      */
-    static async getAbilities(): Promise<OrganizationAbilities> {
-        return ApiClient.get<OrganizationAbilities>(API_ENDPOINTS.ORGANIZATIONS.ABILITIES, undefined, {
+    static async getAbilities(organizationId?: number | string): Promise<OrganizationAbilities> {
+        return ApiClient.get<OrganizationAbilities>(API_ENDPOINTS.ORGANIZATIONS.ABILITIES, { organization_id: organizationId }, {
             timeoutMs: 8000,
             retries: 0,
             skipUnauthorizedRedirect: true,
@@ -97,8 +106,8 @@ export class OrganizationsService {
     /**
      * Active incidents the member's organization may see
      */
-    static async getIncidents(): Promise<OrganizationIncidentList> {
-        return ApiClient.get<OrganizationIncidentList>(API_ENDPOINTS.ORGANIZATIONS.INCIDENTS, undefined, {
+    static async getIncidents(organizationId?: number | string): Promise<OrganizationIncidentList> {
+        return ApiClient.get<OrganizationIncidentList>(API_ENDPOINTS.ORGANIZATIONS.INCIDENTS, { organization_id: organizationId }, {
             timeoutMs: 8000,
             retries: 0,
         });
@@ -107,9 +116,10 @@ export class OrganizationsService {
     /**
      * Set an incident's status (in_progress, resolved or cancelled, as far as the organization may)
      */
-    static async setIncidentStatus(incidentId: number, status: string): Promise<{ incident_id: number; status: string }> {
+    static async setIncidentStatus(incidentId: number, status: string, organizationId?: number | string): Promise<{ incident_id: number; status: string }> {
         return ApiClient.postForm<{ incident_id: number; status: string }>(
-            API_ENDPOINTS.ORGANIZATIONS.INCIDENT_STATUS(incidentId),
+            API_ENDPOINTS.ORGANIZATIONS.INCIDENT_STATUS(incidentId) + (organizationId === undefined
+                ? '' : '?organization_id=' + encodeURIComponent(organizationId)),
             { status },
             { timeoutMs: 10000, retries: 0 },
         );

@@ -29,14 +29,14 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
   const canLoad = active && approved && !offline;
   const access = useQuery({
     queryKey: ['profile', 'organization-workspace-access', session, organization.id],
-    queryFn: () => OrganizationsService.getAbilities(),
+    queryFn: () => OrganizationsService.getAbilities(organization.id),
     enabled: canLoad, retry: false, refetchInterval: canLoad ? 10_000 : false,
   });
   const abilities = !access.isError && access.data?.organization?.id === organization.id ? access.data : null;
   const canReceive = !!abilities?.can_receive_alerts;
   const incidents = useQuery({
     queryKey: ['profile', 'organization-workspace-incidents', session, organization.id],
-    queryFn: () => OrganizationsService.getIncidents(),
+    queryFn: () => OrganizationsService.getIncidents(organization.id),
     enabled: canLoad && canReceive && section !== 'Members' && section !== 'Settings',
     retry: false,
     refetchInterval: canLoad && canReceive && (section === 'Overview' || section === 'Alerts') ? 10_000 : false,
@@ -45,13 +45,15 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
   const rows = inbox?.incidents ?? [];
   const countsAvailable = !offline && canReceive && incidents.isSuccess;
   const openIncident = (incident: OrganizationIncident) => router.push({
-    pathname: '/(online)/organization-alerts', params: { incident: String(incident.id) },
+    pathname: '/(online)/organization-alerts', params: { incident: String(incident.id), organization: String(organization.id) },
   });
   const openMemberAction = (memberId: number, action: 'role' | 'remove') => router.push({
     pathname: '/(online)/organization-members',
     params: { organization: String(organization.id), member: String(memberId), action },
   });
-  const status = () => router.push('/(online)/organization-status');
+  const status = () => router.push({
+    pathname: '/(online)/organization-status', params: { organization: String(organization.id) },
+  });
 
   function alertList() {
     if (offline) return <Text style={styles.detail}>Reconnect to check current incidents.</Text>;
@@ -132,7 +134,9 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
           </View>;
         })}
         {organization.can_manage_members && !offline && <WorkspaceRow title="Manage members"
-          detail="Add members, change roles or remove access" onPress={() => router.push('/(online)/organization-members')} />}
+          detail="Add members, change roles or remove access" onPress={() => router.push({
+            pathname: '/(online)/organization-members', params: { organization: String(organization.id) },
+          })} />}
       </GlassSurface>}
       {section === 'Settings' && <OrganizationSettings key={organization.id} organization={organization}
         session={session} logo={logo} offline={offline} role={role} onOpenStatus={status} />}

@@ -108,13 +108,13 @@ class OrganizationService:
                details: Optional[dict] = None) -> Organization:
         name = _clean(name, "Organization name", MAX_NAME_LENGTH)
         organization_type = _clean(organization_type, "Organization type", MAX_TYPE_LENGTH)
-        if not db.query(User).filter(User.id == owner_id).first():
+        if not db.query(User.id).filter(User.id == owner_id).with_for_update().first():
             raise OrganizationError(404, "User not found")
         existing = db.query(Organization).filter(
-            Organization.owner_id == owner_id, Organization.stage != S.REJECTED
+            Organization.owner_id == owner_id, Organization.stage.in_(OPEN_STAGES)
         ).first()
         if existing:
-            raise OrganizationError(409, "You already have an organization application or organization")
+            raise OrganizationError(409, "You already have an organization application under review")
         org = Organization(
             name=name, organization_type=organization_type, owner_id=owner_id,
             document_path=document_path, stage=S.SUBMITTED, **(details or {}),
@@ -185,15 +185,24 @@ class OrganizationService:
         return org
 
     @staticmethod
-    def get_for_user(user_id: int, db: Session) -> Optional[Organization]:
-        """The user's own organization (any stage), else one they are an active member of."""
-        owned = db.query(Organization).filter(Organization.owner_id == user_id).order_by(Organization.id.desc()).first()
-        if owned:
-            return owned
-        link = db.query(OrganizationMember).filter(
-            OrganizationMember.user_id == user_id, OrganizationMember.is_active == True
-        ).first()
-        return link.organization if link else None
+    def accounts_for_user(user_id: int, db: Session, organization_id: int | None = None) -> list[Organization]:
+        owned = db.query(Organization).filter(Organization.owner_id == user_id)
+        memberships = db.query(OrganizationMember).join(Organization).filter(
+            OrganizationMember.user_id == user_id, OrganizationMember.is_active.is_(True),
+            Organization.stage == S.APPROVED,
+        )
+        if organization_id is not None:
+            owned = owned.filter(Organization.id == organization_id)
+            memberships = memberships.filter(OrganizationMember.organization_id == organization_id)
+        accounts = {org.id: org for org in owned.order_by(Organization.id.desc()).all()}
+        accounts.update((link.organization_id, link.organization) for link in memberships.order_by(OrganizationMember.id)
+                        if link.organization_id not in accounts)
+        return list(accounts.values())
+
+    @staticmethod
+    def get_for_user(user_id: int, db: Session, organization_id: int | None = None) -> Optional[Organization]:
+        """The selected accessible workspace, or the user's default workspace when no ID is given."""
+        return next(iter(OrganizationService.accounts_for_user(user_id, db, organization_id)), None)
 
     @staticmethod
     def update_profile(org_id: int, actor: User, name: str, zone: str | None,
