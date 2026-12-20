@@ -12,7 +12,7 @@ import {
   Image,
   Pressable,
 } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -75,6 +75,8 @@ export default function OrganizationAlertsScreen() {
   const [notice, setNotice] = useState<Notice>(null);
   const loading = useRef(false);
   const revision = useRef(0);
+  const { incident } = useLocalSearchParams<{ incident?: string }>();
+  const openedFromWorkspace = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
   const submitting = useRef(false);
@@ -171,6 +173,18 @@ export default function OrganizationAlertsScreen() {
 
   const selected = incidents.find(incident => incident.id === selectedId);
   const canOpen = !!abilities && (abilities.can_view_details || abilities.can_update_status);
+  useEffect(() => {
+    if (!incident || openedFromWorkspace.current === incident || !loaded) return;
+    openedFromWorkspace.current = incident;
+    if (!canOpen) return;
+    const match = incidents.find(item => String(item.id) === incident);
+    if (!match) {
+      setNotice({ kind: 'error', text: 'This incident is no longer in your active list.' });
+      return;
+    }
+    setSelectedId(match.id);
+    setTab('Incident');
+  }, [canOpen, incident, incidents, loaded]);
   const incidentOpen = canOpen && selectedId !== null;
   const showDetails = tab === 'Incident' && incidentOpen;
   const activeTab = tab === 'Incident' && !incidentOpen ? 'Alerts' : tab;

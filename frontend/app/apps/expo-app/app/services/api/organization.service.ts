@@ -25,6 +25,8 @@ export interface MyOrganization {
     id: number;
     name: string;
     organization_type: string;
+    zone?: string | null;
+    contact_phone?: string | null;
     stage: 'submitted' | 'verified' | 'meeting_scheduled' | 'terms_agreed' | 'approved' | 'rejected';
     is_owner: boolean;
     created_at: string | null;
@@ -108,6 +110,16 @@ export class OrganizationsService {
             { status },
             { timeoutMs: 10000, retries: 0 },
         );
+    }
+
+    static saveDetails(id: number, details: { name: string; zone: string; contact_phone: string }) {
+        return ApiClient.put<Pick<MyOrganization, 'name' | 'zone' | 'contact_phone'> & { organization_id: number }>(
+            API_ENDPOINTS.ORGANIZATIONS.DETAILS(id), details,
+        );
+    }
+
+    static leave(id: number) {
+        return ApiClient.delete<{ organization_id: number }>(API_ENDPOINTS.ORGANIZATIONS.MEMBERSHIP(id));
     }
 
     /**

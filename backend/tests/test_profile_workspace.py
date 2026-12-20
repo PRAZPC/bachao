@@ -1,0 +1,90 @@
+from datetime import datetime, timedelta, timezone
+from unittest import TestCase
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from api.guardians import AlertRadiusRequest, recent_guardian_reply_minutes, update_alert_radius
+from core.database import Base
+from model.database_models import (
+    Guardian, GuardianResponse, Incident, IncidentType, Organization,
+    OrganizationMember, OrganizationStage, User,
+)
+from services.guardian_service import GuardianService
+from services.organization_service import OrganizationError, OrganizationService
+
+
+class ProfileWorkspaceTest(TestCase):
+    def setUp(self):
+        engine = create_engine("sqlite://")
+        Base.metadata.create_all(engine)
+        self.addCleanup(engine.dispose)
+        self.db = Session(engine)
+        self.addCleanup(self.db.close)
+        self.owner = self.user(1)
+        self.member = self.user(2)
+        self.guardian = Guardian(
+            user_id=self.member.id, certificate_type="First aid", certificate_photo_path="fixture.png",
+            is_approved=True, is_available=True, current_lat=27.7, current_lng=85.3,
+        )
+        self.org = Organization(
+            owner_id=self.owner.id, name="Community Rescue", organization_type="NGO",
+            document_path="fixture.png", stage=OrganizationStage.APPROVED,
+        )
+        self.db.add_all([self.guardian, self.org])
+        self.db.flush()
+        self.db.add(OrganizationMember(
+            organization_id=self.org.id, user_id=self.member.id, role="member", is_active=True,
+        ))
+        self.db.commit()
+
+    def user(self, suffix):
+        user = User(name=f"Member {suffix}", phone_number=f"980000000{suffix}", email=f"u{suffix}@example.test", age=30)
+        self.db.add(user)
+        self.db.flush()
+        return user
+
+    def test_radius_is_opt_in_and_reset_preserves_dispatch_default(self):
+        def nearest():
+            return GuardianService.find_nearest_guardians(27.7, 85.33, db=self.db)
+        self.assertEqual(nearest(), [self.guardian])
+        self.assertEqual(update_alert_radius(AlertRadiusRequest(radius_km=2), self.member, self.db), {"alert_radius_km": 2})
+        self.assertEqual(nearest(), [])
+        update_alert_radius(AlertRadiusRequest(radius_km=5), self.member, self.db)
+        self.assertEqual(nearest(), [self.guardian])
+        update_alert_radius(AlertRadiusRequest(radius_km=None), self.member, self.db)
+        self.assertEqual(nearest(), [self.guardian])
+        with self.assertRaises(ValidationError):
+            AlertRadiusRequest(radius_km=3)
+        with self.assertRaises(HTTPException) as denied:
+            update_alert_radius(AlertRadiusRequest(radius_km=1), self.owner, self.db)
+        self.assertEqual(denied.exception.status_code, 403)
+
+    def test_recent_reply_counts_first_acceptance_and_ignores_old_reports(self):
+        now = datetime.now(timezone.utc)
+        for reference, days, replies in (("recent", 1, [4, 9]), ("older", 40, [40]), ("recent-two", 2, [8])):
+            created = now - timedelta(days=days)
+            incident = Incident(external_id=reference, type=IncidentType.MEDICAL, latitude=27.7, longitude=85.3,
+                                source="APP", creator_id=self.owner.id, created_at=created)
+            self.db.add(incident)
+            self.db.flush()
+            for minutes in replies:
+                self.db.add(GuardianResponse(incident_id=incident.id, guardian_id=self.guardian.id, response_type="ACCEPTED",
+                                             response_time=created + timedelta(minutes=minutes)))
+        self.db.flush()
+        self.assertEqual(recent_guardian_reply_minutes(self.guardian.id, self.db), 6)
+
+    def test_only_owner_can_edit_and_only_non_owner_can_leave(self):
+        for actor, expected in ((self.member, 403), (self.owner, 400)):
+            with self.assertRaises(OrganizationError) as denied:
+                OrganizationService.update_profile(self.org.id, actor, "", "Balkot", None, self.db)
+            self.assertEqual(denied.exception.status_code, expected)
+        updated = OrganizationService.update_profile(self.org.id, self.owner, " Rescue team ", "Balkot", "9801234567", self.db)
+        self.assertEqual((updated.name, updated.zone, updated.contact_phone), ("Rescue team", "Balkot", "9801234567"))
+        with self.assertRaises(OrganizationError) as denied:
+            OrganizationService.leave(self.org.id, self.owner, self.db)
+        self.assertEqual(denied.exception.status_code, 409)
+        OrganizationService.leave(self.org.id, self.member, self.db)
+        self.assertIsNone(OrganizationService.get_for_user(self.member.id, self.db))

@@ -4,6 +4,7 @@ import uuid
 from typing import Optional
 from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends
 from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field
 from core.database import get_db
 from core.auth import get_current_user
 from model.database_models import User, OrganizationStage
@@ -38,11 +39,13 @@ def serialize_organization(org, viewer_id: int) -> dict:
         "id": org.id,
         "name": org.name,
         "organization_type": org.organization_type,
+        "zone": org.zone,
         "stage": org.stage.value,
         "is_owner": is_owner,
         "created_at": org.created_at.isoformat() if org.created_at else None,
     }
     if is_owner:
+        data["contact_phone"] = org.contact_phone
         if org.rejection_reason:
             data["rejection_reason"] = org.rejection_reason
         if org.meeting_at:
@@ -129,6 +132,41 @@ def get_my_organization(
         if data["can_manage_members"]:
             data["assignable_roles"] = OrganizationService.assignable_roles(db)
     return {"organization": data}
+
+
+class OrganizationDetailsRequest(BaseModel):
+    name: str = Field(max_length=200)
+    zone: str | None = Field(default=None, max_length=200)
+    contact_phone: str | None = Field(default=None, max_length=30)
+
+
+@router.put('/{organization_id}/details')
+def update_organization_details(
+    organization_id: int,
+    details: OrganizationDetailsRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        org = OrganizationService.update_profile(
+            organization_id, current_user, details.name, details.zone, details.contact_phone, db,
+        )
+    except OrganizationError as error:
+        _refuse(error)
+    return {"organization_id": org.id, "name": org.name, "zone": org.zone, "contact_phone": org.contact_phone}
+
+
+@router.delete('/{organization_id}/membership')
+def leave_organization(
+    organization_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        OrganizationService.leave(organization_id, current_user, db)
+    except OrganizationError as error:
+        _refuse(error)
+    return {"organization_id": organization_id}
 
 
 @router.post('/{organization_id}/members')

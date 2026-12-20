@@ -56,6 +56,8 @@ export const API_ENDPOINTS = {
     ABILITIES: '/organizations/mine/abilities',
     INCIDENTS: '/organizations/mine/incidents',
     INCIDENT_STATUS: (id: number) => `/organizations/incidents/${id}/status`,
+    DETAILS: (id: number) => `/organizations/${id}/details`,
+    MEMBERSHIP: (id: number) => `/organizations/${id}/membership`,
     MEMBERS: (id: number) => `/organizations/${id}/members`,
     MEMBER: (id: number, userId: number) => `/organizations/${id}/members/${userId}`,
     MEMBER_ROLE: (id: number, userId: number) => `/organizations/${id}/members/${userId}/role`,
@@ -76,6 +78,7 @@ export const API_ENDPOINTS = {
     PROFILE: '/guardians/profile',
     RESPOND: (incidentId: number) => `/guardians/respond/${incidentId}`,
     AVAILABILITY: '/guardians/availability',
+    ALERT_RADIUS: '/guardians/alert-radius',
     MY_ALERT: '/guardians/my-alert',
   },
 

@@ -193,7 +193,12 @@ export interface RegisterGuardianRequest {
 }
 
 // What GET /guardians/profile answers with for the signed-in guardian.
+export type GuardianAlertRadius = 1 | 2 | 5;
+
 export interface GuardianProfile {
+    zone?: string | null;
+    alert_radius_km?: GuardianAlertRadius | null;
+    average_reply_minutes_30d?: number | null;
     document_request?: ApplicationDocumentRequest | null;
     id: number;
     certificate_type: string;

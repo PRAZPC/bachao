@@ -50,6 +50,7 @@ NEW_APPLICATION_COLUMNS = {
         "contact_phone": "VARCHAR(30)",
     },
     "guardians": {
+        "alert_radius_km": "INTEGER",
         "organization_name": "VARCHAR(200)",
         "zone": "VARCHAR(200)",
         "shift_preference": "VARCHAR(100)",

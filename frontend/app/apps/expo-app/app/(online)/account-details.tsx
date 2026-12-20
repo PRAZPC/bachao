@@ -90,8 +90,8 @@ export default function AccountProfile() {
     }
   }, [queryClient, session]));
 
-  const [section, setSection] = useState<AccountSection>('account');
-  const [openPages, setOpenPages] = useState<AccountPage[]>([]);
+  const [section, setSection] = useState<AccountSection>(action === 'applications' ? 'roles' : 'account');
+  const [openPages, setOpenPages] = useState<AccountPage[]>(action === 'applications' ? ['roles'] : []);
   const tabsOpen = openPages.length > 0;
 
   function openPage(page: AccountPage) {

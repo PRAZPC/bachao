@@ -196,6 +196,34 @@ class OrganizationService:
         return link.organization if link else None
 
     @staticmethod
+    def update_profile(org_id: int, actor: User, name: str, zone: str | None,
+                       contact_phone: str | None, db: Session) -> Organization:
+        org = _get(org_id, db)
+        if org.owner_id != actor.id:
+            raise OrganizationError(403, "Only the organization owner can edit its details")
+        _expect(org, S.APPROVED)
+        values = clean_application_details(zone=zone, contact_phone=contact_phone)
+        org.name = _clean(name, "Organization name", MAX_NAME_LENGTH)
+        org.zone = values["zone"]
+        org.contact_phone = values["contact_phone"]
+        db.commit()
+        db.refresh(org)
+        return org
+
+    @staticmethod
+    def leave(org_id: int, actor: User, db: Session) -> None:
+        org = _get(org_id, db)
+        if org.owner_id == actor.id:
+            raise OrganizationError(409, "The organization owner cannot leave")
+        link = db.query(OrganizationMember).filter_by(
+            organization_id=org.id, user_id=actor.id, is_active=True,
+        ).first()
+        if link is None:
+            raise OrganizationError(404, "You are not an active member of this organization")
+        db.delete(link)
+        db.commit()
+
+    @staticmethod
     def add_member(org_id: int, actor: User, phone_number: str, db: Session) -> OrganizationMember:
         org = _get(org_id, db)
         from services.ability_service import can_manage_members

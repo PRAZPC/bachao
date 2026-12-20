@@ -1,0 +1,120 @@
+import { useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+
+import { authColors, authFonts } from '../../app/config/authTheme';
+import ApiClient, { ApiClientError } from '../../app/services/api/client';
+import { OrganizationsService, type MyOrganization } from '../../app/services/api/organization.service';
+import { GlassSurface } from '../ui/GlassSurface';
+import { RoleStatusAction } from './RoleStatusSheet';
+import { organizationProfileKey, organizationAlertAccessKey } from './useRoleApplicationStatus';
+
+export function OrganizationSettings({ organization, session, offline, role, onOpenStatus }: {
+  organization: MyOrganization; session: number; offline: boolean; role: string; onOpenStatus: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const current = { name: organization.name, zone: organization.zone ?? '', contact_phone: organization.contact_phone ?? '' };
+  const [draft, setDraft] = useState<typeof current | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const inFlight = useRef(false);
+  const values = draft ?? current;
+  const profileKey = [...organizationProfileKey, session];
+
+  async function save() {
+    if (!organization.is_owner || offline || inFlight.current || !draft) return;
+    if (!draft.name.trim()) {
+      setNotice('Enter a name for your organization.');
+      return;
+    }
+    inFlight.current = true;
+    setBusy(true);
+    setNotice('');
+    try {
+      const saved = await OrganizationsService.saveDetails(organization.id, draft);
+      if (ApiClient.getSessionVersion() !== session) return;
+      queryClient.setQueryData<{ organization: MyOrganization | null }>(profileKey, previous =>
+        previous?.organization?.id === saved.organization_id ? { organization: {
+          ...previous.organization, name: saved.name, zone: saved.zone, contact_phone: saved.contact_phone,
+        } } : previous);
+      setDraft(null);
+      setNotice('Organization details saved.');
+    } catch (error) {
+      setNotice(error instanceof ApiClientError && error.statusCode === 403
+        ? 'Only the owner can change these details.' : 'Couldn’t save. Check the name and contact phone, then try again.');
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function leave() {
+    if (organization.is_owner || offline || inFlight.current || !confirmLeave) return;
+    inFlight.current = true;
+    setBusy(true);
+    setNotice('');
+    try {
+      await OrganizationsService.leave(organization.id);
+      if (ApiClient.getSessionVersion() !== session) return;
+      queryClient.setQueryData<{ organization: MyOrganization | null }>(profileKey, previous =>
+        previous?.organization?.id === organization.id ? { organization: null } : previous);
+      void queryClient.invalidateQueries({ queryKey: profileKey, exact: true });
+      void queryClient.invalidateQueries({ queryKey: [...organizationAlertAccessKey, session] });
+    } catch {
+      setNotice('Couldn’t leave the organization. Try again.');
+      void queryClient.invalidateQueries({ queryKey: profileKey, exact: true });
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <GlassSurface variant="panel" style={styles.panel}>
+      <Text accessibilityRole="header" style={styles.title}>Details</Text>
+      {organization.is_owner ? <>
+        {([['name', 'Name', 200], ['zone', 'Area', 200], ['contact_phone', 'Contact phone', 30]] as const).map(([key, name, maxLength]) => (
+          <View key={key} style={styles.field}>
+            <Text style={styles.label}>{name}</Text>
+            <TextInput accessibilityLabel={name} value={values[key]} maxLength={maxLength} editable={!busy && !offline}
+              keyboardType={key === 'contact_phone' ? 'phone-pad' : 'default'}
+              onChangeText={value => setDraft(previous => ({ ...(previous ?? values), [key]: value }))}
+              style={styles.input} />
+          </View>
+        ))}
+        <RoleStatusAction label={busy ? 'Saving…' : 'Save details'} onPress={() => void save()} disabled={!draft || offline || busy} />
+      </> : <Text style={styles.detail}>Only the organization owner can edit its details.</Text>}
+    </GlassSurface>
+    <GlassSurface variant="panel" style={styles.panel}>
+      <Text accessibilityRole="header" style={styles.title}>Verification</Text>
+      <Text style={styles.label}>Registration document</Text>
+      <Text style={styles.detail}>Accepted</Text>
+      {organization.is_owner && <Pressable accessibilityRole="button" style={styles.link} onPress={onOpenStatus}>
+        <Text style={styles.label}>View application and terms</Text>
+      </Pressable>}
+    </GlassSurface>
+    <GlassSurface variant="panel" style={styles.panel}>
+      <Text accessibilityRole="header" style={styles.title}>Membership</Text>
+      <Text style={styles.detail}>{role}</Text>
+      {organization.is_owner ? <Text style={styles.detail}>The owner stays with the organization.</Text> : confirmLeave ? <>
+        <Text style={styles.label}>Leave {organization.name}?</Text>
+        <Text style={styles.detail}>You’ll lose access to this organization’s alerts and incidents.</Text>
+        <RoleStatusAction label={busy ? 'Leaving…' : 'Leave organization'} variant="danger" onPress={() => void leave()} disabled={offline || busy} />
+        <RoleStatusAction label="Stay" variant="secondary" onPress={() => setConfirmLeave(false)} disabled={busy} />
+      </> : <RoleStatusAction label="Leave organization" variant="secondary" onPress={() => setConfirmLeave(true)} disabled={offline} />}
+      {(offline || notice) && <Text accessibilityLiveRegion="polite" style={styles.detail}>{offline ? 'Reconnect to make changes.' : notice}</Text>}
+    </GlassSurface>
+  </>;
+}
+
+const styles = StyleSheet.create({
+  panel: { borderRadius: 28, padding: 20, gap: 10 },
+  title: { fontFamily: authFonts.bold, fontSize: 17, color: authColors.ink },
+  label: { fontFamily: authFonts.bold, fontSize: 14, color: authColors.ink },
+  detail: { fontFamily: authFonts.body, fontSize: 13, lineHeight: 18, color: authColors.muted },
+  link: { minHeight: 44, justifyContent: 'center' },
+  field: { gap: 5 },
+  input: { minHeight: 48, borderRadius: 16, paddingHorizontal: 12, borderWidth: 1, borderColor: authColors.line,
+    backgroundColor: '#FFFFFFB8', fontFamily: authFonts.body, fontSize: 15, color: authColors.ink },
+});

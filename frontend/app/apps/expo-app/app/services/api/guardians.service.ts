@@ -1,3 +1,4 @@
+import type { GuardianAlertRadius } from './types';
 /**
  * Guardians Service
  * Handles guardian registration and management
@@ -90,6 +91,12 @@ export class GuardiansService {
             API_ENDPOINTS.GUARDIANS.RESPOND(incidentId),
             form,
             GUARDIAN_ACTION_OPTIONS,
+        );
+    }
+
+    static setAlertRadius(radius: GuardianAlertRadius | null) {
+        return ApiClient.put<{ alert_radius_km: GuardianAlertRadius | null }>(
+            API_ENDPOINTS.GUARDIANS.ALERT_RADIUS, { radius_km: radius },
         );
     }
 

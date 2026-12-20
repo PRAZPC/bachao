@@ -6,6 +6,7 @@ import { OrganizationsService } from '../../app/services/api/organization.servic
 import { DrawerTabs } from '../ui/DrawerTabs';
 
 jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => mockRouteParams,
   useRouter: () => ({ canGoBack: () => true, back: jest.fn(), push: jest.fn() }),
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
@@ -40,8 +41,10 @@ const abilities = {
 };
 const incident = { id: 2, type: 'Fire', latitude: 27.7, longitude: 85.3, status: 'active' };
 let tree;
+let mockRouteParams = {};
 
 beforeEach(() => {
+  mockRouteParams = {};
   OrganizationsService.getAbilities.mockResolvedValue(abilities);
   OrganizationsService.getIncidents.mockResolvedValue({ incidents: [incident] });
 });
@@ -97,4 +100,20 @@ test('a member without incident detail access cannot open the incident tab', asy
   expect(action('Fire').props.disabled).toBe(true);
   expect(action('Incident')).toBeUndefined();
   expect(action('Members')).toBeDefined();
+});
+
+
+test('a workspace shortcut opens an active incident only with the required permission', async () => {
+  mockRouteParams = { incident: '2' };
+  await act(async () => { tree = create(<OrganizationAlertsScreen />); });
+  expect(tree.root.findByType(DrawerTabs).props.selected).toBe('Incident');
+  expect(tree.root.findAllByType('IncidentMap')).toHaveLength(1);
+});
+
+test('a viewer cannot open details through a workspace shortcut', async () => {
+  mockRouteParams = { incident: '2' };
+  OrganizationsService.getAbilities.mockResolvedValue({ ...abilities, can_view_details: false });
+  await act(async () => { tree = create(<OrganizationAlertsScreen />); });
+  expect(tree.root.findByType(DrawerTabs).props.selected).toBe('Alerts');
+  expect(tree.root.findAllByType('IncidentMap')).toHaveLength(0);
 });
