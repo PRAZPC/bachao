@@ -144,7 +144,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
         </GlassSurface>
       </AuthReveal>
       {guardianPage ? <GuardianProfilePanel key={session} profile={guardian} session={session}
-        active={active} offline={offline} area={place} /> : organizationPage && organization && user ?
+        active={active} offline={offline} reduced={reduced} area={place} /> : organizationPage && organization && user ?
         <OrganizationProfilePanel key={organization.id} organization={organization} userId={user.id}
           session={session} active={active} offline={offline} /> : <>
       <AuthReveal active reduced={reduced || !animateEntrance} delay={70} duration={800}>

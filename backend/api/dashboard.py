@@ -8,6 +8,7 @@ from core.database import get_db
 from core.staff_auth import require_staff
 from fastapi.concurrency import run_in_threadpool
 from services.routing import road_route
+from services import guardian_credentials
 from services.application_documents import DOCUMENT_LABELS, DocumentRequestError, create_request, dashboard_requests
 from services.incident_replay import (
     ReplayError, cleanup, create_fixtures, event_record, fixtures, guardian_reference, replay,
@@ -548,6 +549,40 @@ async def change_volunteer_stage(
         raise HTTPException(status_code=e.status_code, detail=e.message)
     return RedirectResponse("/api/backend-dashboard/users", status_code=303)
 
+def pending_credentials_context(staff, db: Session):
+    from model.database_models import GuardianCredential
+
+    if staff.role != UserRole.ADMIN:
+        return []
+    return db.query(GuardianCredential).filter_by(status="pending").order_by(GuardianCredential.id).limit(100).all()
+
+
+@router.get("/backend-dashboard/guardian-credentials/{credential_id}/document")
+def get_guardian_credential_document(
+    credential_id: int, db: Session = Depends(get_db), staff = Depends(require_staff),
+):
+    from fastapi.responses import FileResponse
+
+    require_admin(staff)
+    credential = guardian_credentials.find(credential_id, db)
+    path = guardian_credentials.document_path(credential.document_name)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Credential photo not found")
+    return FileResponse(path, headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/backend-dashboard/guardian-credentials/{credential_id}/review")
+def review_guardian_credential(
+    credential_id: int, decision: str = Form(...), note: str = Form(""),
+    db: Session = Depends(get_db), staff = Depends(require_staff),
+):
+    from fastapi.responses import RedirectResponse
+
+    require_admin(staff)
+    guardian_credentials.review(credential_id, staff.id, decision, note, db)
+    return RedirectResponse("/api/backend-dashboard/users", status_code=303)
+
+
 @router.get("/backend-dashboard/guardian-certificate/{guardian_id}")
 async def get_guardian_certificate(
     guardian_id: int,
@@ -676,6 +711,7 @@ async def get_backend_users(
         "role_stats": role_stats,
         "active_emergencies": active_emergencies,
         **pending_guardian_context(staff, db),
+        "pending_guardian_credentials": pending_credentials_context(staff, db),
         **organization_context(staff, db),
         **approved_context(staff, db),
         "requested_document_labels": DOCUMENT_LABELS,
