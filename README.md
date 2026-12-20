@@ -4,9 +4,7 @@
 
 # Bachao
 
-**Built to reach help when the network can't.**
-
-Emergency reporting and response coordination, online and offline: report an emergency, reach the nearest guardian, and get help even without internet through one compact SMS.
+Bachao helps people report emergencies and lets responders and dispatchers coordinate help. When mobile data is unavailable, the app can prepare a text message for the reporter to send through their phone’s Messages app.
 
 ![Python](https://img.shields.io/badge/python-3.14-3776AB)
 ![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688)
@@ -15,7 +13,7 @@ Emergency reporting and response coordination, online and offline: report an eme
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6)
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
 
-[What it is](#what-it-is) · [How it works](#how-it-works) · [Local development](#local-development) · [Configuration](#configuration) · [SMS protocol](#sms-protocol) · [API](#api-overview) · [Status](#status-and-verification) · [Limits](#known-limits) · [Docs](#documentation)
+[Run Bachao locally](#local-development) · [Test on Android](#physical-android-with-windows-adb) · [Follow a report](#how-it-works) · [Browse the docs](#documentation)
 
 </div>
 
@@ -23,20 +21,24 @@ Emergency reporting and response coordination, online and offline: report an eme
 
 ## What it is
 
-Emergencies do not wait for good signal. Bachao gives a person in trouble two ways to reach a responder:
+Someone who needs help opens Home, chooses what happened, and checks the position before sending a report. The rest of the experience depends on what connection their phone has.
 
-- **Online:** the app sends an SOS with the live position. The backend finds nearby available guardians and pushes the alert to them in real time. The reporter sees a live screen while help is on the way.
-- **Offline:** with no data connection, the app packs the emergency type, a geohashed position and a short ID into one SMS and hands it to the phone's messaging app. A gateway phone forwards the text to the backend, which creates the same kind of incident.
+- **With internet**, Bachao sends the SOS to the backend. The backend looks for nearby guardians who are approved and available. The reporter can return to the map to see whether someone accepted and follow their progress.
+- **Without mobile data**, Bachao prepares a compact SMS with the emergency type, position, and a short reference. The reporter sends it from Messages. When a configured gateway phone receives and forwards the text, the backend can create an incident. Bachao shows a gateway receipt when it has confirmation.
 
-Staff (admins and dispatchers) watch incoming reports on a server-rendered dashboard, assign guardians, and approve guardian, volunteer and organization applications.
+Guardians review alerts and update their response as they travel. Organization members see the actions their role allows, and staff use the dashboard to review reports, assign help, and process role applications.
+
+Bachao is in development. The local preview lets you try these journeys with synthetic reports and recipient-free SMS drafts. See [Known limits](#known-limits) for what still needs to be in place before deployment.
 
 ### Offline SMS demo
 
 <img src="./assets/offline-demo.gif" alt="Bachao offline SMS demo" width="300" />
 
-Full-quality video: [`assets/offline-demo.mp4`](./assets/offline-demo.mp4)
+Watch the full-quality [`assets/offline-demo.mp4`](./assets/offline-demo.mp4)
 
 ## How it works
+
+The app and the SMS gateway are two entry points into the same incident workflow. The diagram follows each report into the FastAPI backend. WebSockets carry live events to eligible staff and responder clients, while the reporter’s app also checks for status updates.
 
 ```mermaid
 flowchart LR
@@ -77,31 +79,44 @@ flowchart LR
 |---|---|
 | Backend | FastAPI, Starlette, Uvicorn, SQLAlchemy, SQLite by default, Pydantic settings, Jinja2 templates, JWT (`python-jose`). Developed on Python 3.14 |
 | App | Expo ~52, React Native ^0.76, Expo Router ~4, React 18.3, TypeScript ^5.7, NativeWind, pnpm 9.12.0 workspace with Turborepo, Node 22 or newer |
-| Maps | Leaflet inside a WebView (a frame on the web) with OpenStreetMap tiles; road routes from the public OSRM demo server (development only) |
+| Maps | The Home map uses MapLibre and OpenFreeMap. Other incident maps use Leaflet with OpenStreetMap tiles. Road routes come from the OSRM demo server in development. |
 | SMS | `packages/sms-core`: a TypeScript encoder and a Python decoder, plus the written spec |
 
 ## Local development
 
-Run the commands below in **Ubuntu WSL 2** or native Linux. A checkout in the Linux filesystem (for example `~/src/bachao`) works, including paths with spaces. Web development needs Git, Python 3.11+ with `venv` (on Ubuntu, install the matching `python3-venv` package), and Node.js 22+ with Corepack or pnpm 9.12.0 on the Linux PATH. Use a supported Node.js release. Load your Node version manager before running these commands. Physical Android also needs Windows WSL interoperability, Windows Platform-Tools, and Expo Go for the repository's Expo SDK.
+Start with the web preview to check that the app and backend work together. You can then use the same services to test on a physical Android phone running Expo Go.
+
+Run the commands from the Bachao checkout in **Ubuntu WSL 2** or native Linux. You need Git, **Python 3.11+** with `venv`, and **Node.js 22+** with Corepack or pnpm 9.12.0 on the Linux PATH. On Ubuntu, install the matching `python3-venv` package. If you use a Node version manager, load it before running the commands.
 
 ### Set up and start
 
-First enter the checkout in your WSL or Linux terminal. A Windows checkout on the D: drive is normally under `/mnt/d` in WSL. For example, use `cd /mnt/d/src/bachao` if the checkout is at `D:\src\bachao`. For a checkout in the Linux filesystem, use its Linux path, such as `cd ~/src/bachao`.
+Open a Linux terminal and enter your checkout. For example, run `cd ~/src/bachao` if it’s in Linux, or `cd /mnt/d/src/bachao` if you cloned into `D:\src\bachao` on Windows. Run `ls scripts/dev.py` to confirm you’re at the repository root.
 
-Confirm that `ls scripts/dev.py` finds the development command. Then set up the checkout and start the web app:
+Set up the dependencies once, then start the app and backend.
 
 ```bash
 python3 scripts/dev.py setup
 python3 scripts/dev.py start
 ```
 
-The default target is web. Open [http://127.0.0.1:8081](http://127.0.0.1:8081) in a browser. In WSL, use that URL in your Windows browser once the Windows checks pass. On native Linux, open it in your Linux browser. The backend health route is [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health). `npm run dev` from the root is an alias for `start`. The old root `backend:dev` and `frontend:dev` commands are retired.
+Open [the app preview](http://127.0.0.1:8081/) in your browser. Check [backend health](http://127.0.0.1:8000/api/health) if you want to confirm that the two services are up. From WSL, both links work in your Windows browser once the Windows connectivity checks pass. You can also use `npm run dev` from the repository root to start the default web target.
 
-Setup creates `backend/venv`, installs the pinned Python requirements and runs the frozen pnpm installation in `frontend/app`. It creates the Expo app's `.env` if missing and generates separate signing and SMS ingress secrets in ignored `.bachao-dev/data/secrets.json`. It preserves existing environment files. Install frontend dependencies in the same environment that runs Expo. If this checkout already has Windows-generated `node_modules` directories, move those aside before installing from WSL. Run setup again after dependency changes. If an earlier attempt left a virtual environment without pip, setup restores pip in that environment once the matching Ubuntu venv package is installed.
+<details>
+<summary>What setup installs and where local data goes</summary>
 
-The managed backend uses `.bachao-dev/data/bachao.db` and writes sample uploads under `.bachao-dev/data/uploads/`. The workflow supplies local CORS settings, the existing development OTPs, and its own SQLite and signing configuration. The managed app disables Expo dotenv loading and supplies the loopback API and WebSocket addresses, `/api`, an empty SMS receiver, and synthetic SOS coordinates. Doctor shows when configured values differ from those effective settings. Correct conflicting app URLs in the development dotenv files or unset inherited values before starting. Reserve LAN or emulator addresses such as `10.0.2.2` for a separately configured manual workflow.
+Setup creates `backend/venv` and installs the pinned Python and pnpm dependencies. It creates a missing Expo `.env`, keeps any existing environment files, and generates separate local signing and SMS ingress secrets in `.bachao-dev/data/secrets.json`. Rerun setup after dependencies change. If a previous attempt created a virtual environment without pip, install the matching Ubuntu venv package and rerun setup.
+
+Install dependencies in the environment where Expo runs. If Windows previously installed `node_modules` in this checkout, move those folders aside before installing again in WSL.
+
+The managed backend uses an isolated SQLite database at `.bachao-dev/data/bachao.db` and saves sample uploads in `.bachao-dev/data/uploads/`. Expo uses the loopback backend and WebSocket addresses, the `/api` prefix, and an empty SMS receiver. The default preview uses the device location. Use the smoke-test mode below to opt into synthetic coordinates.
+
+Run `python3 scripts/dev.py doctor` to see the active configuration. Inherited or conflicting settings can change where manual runs connect. Use a separately configured workflow for LAN or emulator addresses such as `10.0.2.2`.
+
+</details>
 
 ### Physical Android with Windows ADB
+
+The phone needs to reach the Expo bundle on port 8081 and the backend on port 8000. Windows ADB forwards those connections to your WSL services. Android shows two addresses during setup. Use the temporary **pairing** address to authorize the computer, then use the address on the **main Wireless debugging** screen to reconnect and run Bachao.
 
 1. In **Windows**, download [SDK Platform-Tools for Windows](https://developer.android.com/tools/releases/platform-tools#downloads). Extract the `platform-tools` folder to `%LOCALAPPDATA%\Android\Sdk`, or use the full path to your existing extraction. Android Studio is optional. Install [Expo Go for Android SDK 52](https://expo.dev/go?device=true&platform=android&sdkVersion=52) on the phone. Expo Go 2.32.20 is the documented tested build for SDK 52.
 2. Put the unlocked phone and PC on the same reachable network. In **Android Settings → Developer options → Wireless debugging**, turn it on. For first-time pairing, select **Pair device with pairing code**. In **Windows PowerShell**, use the temporary address and enter the six-digit code when prompted. The terminal variable below is only for this PowerShell session.
@@ -176,6 +191,9 @@ Closing the log terminals or pressing Ctrl+C in either one stops the log view. T
 
 ### Local smoke test
 
+<details>
+<summary>Walk through registration, a test SOS, and an unsent SMS draft</summary>
+
 The default preview uses the device’s location. For this smoke test, use synthetic account details and images and run `python3 scripts/dev.py restart --smoke`. Add `--android` if you want to reopen Expo Go. Smoke mode uses a synthetic SOS position and permits recipient-free drafts. Run `python3 scripts/dev.py restart` afterward to use the device’s location again.
 
 1. Run setup and start, then run doctor for the chosen target. From WSL, check that `curl -fsS http://127.0.0.1:8000/api/health` returns `{"status":"ok"}` and `curl -fsS http://127.0.0.1:8081/status` returns `packager-status:running`. Open the printed web or Android URL.
@@ -202,6 +220,8 @@ The default preview uses the device’s location. For this smoke test, use synth
    Loading first with Wi-Fi connected keeps Metro reachable while the route forces SMS. Select **Cardiac Arrest**, then **Continue to SMS**. The packet should be `SMS-M-tuutt49s4n-<6-character ID>-03`. The geohash decodes near `27.7, 85.3`. For a connectivity-loss check, keep the loaded preview open, turn off Wi-Fi and mobile data, and repeat draft preparation.
 5. On supported Android devices select **Open Messages**, confirm the body matches and the recipient field is empty, then cancel or discard the draft. If the Messages app cannot open an empty-recipient draft, inspect the in-app preview. The browser supports draft inspection without a system composer. Leave the isolated incident list unchanged by these offline steps.
 
+</details>
+
 ### Troubleshooting
 
 | Symptom | Likely cause | Diagnostic | Recovery |
@@ -216,6 +236,9 @@ The default preview uses the device’s location. For this smoke test, use synth
 | Expo Go shows **Something went wrong**, but both service and device checks pass | JavaScript bundling or app runtime error | Reload the app while checking `metro.log`. If Metro bundles successfully, inspect the error overlay, browser console or `& $adb -s SERIAL logcat -d -s ReactNativeJS AndroidRuntime` in Windows PowerShell. | Fix the first bundle or runtime error. After moving the checkout or changing dependencies, try `restart --clear` and `reconnect`. |
 
 ## Configuration
+
+<details>
+<summary>Environment variables and managed preview settings</summary>
 
 Use these settings for manual runs and deployments. The [managed local workflow](#local-development) supplies its own isolated settings.
 
@@ -241,7 +264,12 @@ Never commit `.env` files or real secrets.
 | `EXPO_PUBLIC_SMS_FORWARDING_RECEIVER` | Phone number of the SMS gateway that receives the offline text |
 | `EXPO_PUBLIC_SUPABASE_API_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN` | Optional; present in the app configuration, not needed for the flows above |
 
+</details>
+
 ## SMS protocol
+
+<details>
+<summary>SMS packet format, gateway ingress, and receipts</summary>
 
 ```text
 SMS-{TYPE}-{GEOHASH}-{ID}[-{KIND}]
@@ -265,7 +293,12 @@ Example: `SMS-M-tudr4et3f9-X9K2Q1-03` is a medical emergency at a position given
 
 The current description, written from the code, is in [`docs/sms-protocol.md`](docs/sms-protocol.md). The older specification [`packages/sms-core/spec.md`](packages/sms-core/spec.md) still uses the `SOS` prefix and describes a placeholder geohash, so treat the code as the final word where they differ.
 
+</details>
+
 ## API overview
+
+<details>
+<summary>Routes, API roles, and WebSocket channels</summary>
 
 All REST routes are under `/api`. Interactive documentation is at `/docs`.
 
@@ -293,6 +326,8 @@ All REST routes are under `/api`. Interactive documentation is at `/docs`.
 
 Visibility on `/api/dispatch/incidents`: admins and dispatchers see all incidents, guardians see active ones, users see their own.
 
+</details>
+
 ## Repository layout
 
 ```text
@@ -318,21 +353,16 @@ bachao/
 
 ## Status and verification
 
-Bachao is in development. [`docs/STATUS.md`](docs/STATUS.md) lists every feature with how it was checked, using these words:
+The app, the backend, and local tooling have automated tests. Pull requests run Expo and Python checks. The team also verifies user journeys in the browser and on a physical Android phone running Expo Go. Use [the device review checklist](https://github.com/PRAZPC/bachao/issues/106) to see what was run on a handset, what has automated coverage, and what is still open.
 
-- **browser-checked**: the operator ran it on the web and confirmed it.
-- **function-tested**: backend code called directly on a throwaway copy of the database.
-- **mock-tested**: app or page scripts run against fakes.
-- **type-checked only**: `tsc` passes, nothing was run.
-
-In short: the backend paths are function-tested, parts of the app and the staff pages are browser-checked on the web, and the road route lines, the Home map and the emergency type screen map are not yet browser-checked. Nothing has been run on an Android phone; one scripted Android round is planned. The committed code has no automated test suite yet.
+For example, the Android review covers onboarding, sign-in, report and SMS draft behavior, Nearby Directions, and the Profile and role application flows. Device evidence records the handset model where available. The [testing guide](docs/testing.md) lists commands and [feature status](docs/STATUS.md) contains additional test evidence.
 
 ## Known limits
 
 Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to know first:
 
 - Sign-in uses fixed development OTP codes. There is no real OTP provider, so this is not ready for production. Items marked "must fix before deployment" in `ISSUES.md` (I-31, I-32) come first.
-- Road routes use the public OSRM demo server, map tiles use the public OpenStreetMap server and the web place name uses Nominatim. All three are development only, and positions go to those third parties. A keyed free-tier provider is needed before deployment.
+- The preview uses public map services, including OpenFreeMap, OpenStreetMap, the OSRM demo server for routes, and Nominatim for web place names. These requests can include position data. Review the provider, privacy, and capacity requirements before deployment.
 - SQLite is the default database, tables are created on startup, and there is no migrations folder. The rate limiter and the metrics are kept in process memory, so they do not work across several processes.
 - The project is released under the MIT license (see [`LICENSE`](LICENSE)). `frontend/app/LICENSE` is the separate MIT license of the starter kit the app workspace was built from.
 - GitHub Actions runs Python and Expo checks on pull requests to `master` and on pushes to `master`. See the [testing guide](docs/testing.md#continuous-integration). The legacy root `backend:test` command still expects pytest.
