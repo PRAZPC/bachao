@@ -1,14 +1,20 @@
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import ApiClient, { ApiClientError } from '../../app/services/api/client';
 import { OrganizationsService, type MyOrganization, type MyOrganizationResult } from '../../app/services/api/organization.service';
+import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
+import { GlassBackdrop } from '../ui/GlassBackdrop';
 import { HomeIcon } from '../home/HomeIcon';
 import { OrganizationLogo, organizationLogoKey } from './OrganizationLogo';
 import { GlassSurface } from '../ui/GlassSurface';
+import { ProfileSheetHeader } from './ProfileSheetHeader';
 import { RoleStatusAction } from './RoleStatusSheet';
 import { organizationProfileKey, organizationAlertAccessKey } from './useRoleApplicationStatus';
 
@@ -171,20 +177,51 @@ export function OrganizationSettings({ organization, session, logo, offline, rol
       <Text style={styles.detail}>{role}</Text>
       {organization.is_owner ? <>
         <Text style={styles.label}>Leave organization</Text>
-        <Text style={styles.detail}>You’re the owner. Bachao staff can help with ownership changes.</Text>
+        <Text style={styles.detail}>The owner can’t leave this organization.</Text>
         <RoleStatusAction label="View members" variant="secondary" onPress={onOpenMembers} />
-      </> : confirmLeave ? <>
-        <Text style={styles.label}>Leave {organization.name}?</Text>
-        <Text style={styles.detail}>You’ll lose access to this organization’s alerts and incidents.</Text>
-        <RoleStatusAction label={busy ? 'Leaving…' : 'Leave organization'} variant="danger" onPress={() => void leave()} disabled={offline || busy} />
-        <RoleStatusAction label="Stay" variant="secondary" onPress={() => setConfirmLeave(false)} disabled={busy} />
-      </> : <RoleStatusAction label="Leave organization" variant="secondary" onPress={() => setConfirmLeave(true)} disabled={offline} />}
+      </> : <RoleStatusAction label="Leave organization" variant="secondary" onPress={() => {
+        setNotice('');
+        setConfirmLeave(true);
+      }} disabled={offline} />}
       {(offline || notice) && <Text accessibilityLiveRegion="polite" style={styles.detail}>{offline ? 'Reconnect to make changes.' : notice}</Text>}
     </GlassSurface>
+    {confirmLeave && <OrganizationLeaveSheet name={organization.name} logo={logo} busy={busy} offline={offline} notice={notice}
+      onCancel={() => { setConfirmLeave(false); setNotice(''); }} onLeave={() => void leave()} />}
   </>;
 }
 
+function OrganizationLeaveSheet({ name, logo, busy, offline, notice, onCancel, onLeave }: {
+  name: string; logo?: string | null; busy: boolean; offline: boolean; notice: string;
+  onCancel: () => void; onLeave: () => void;
+}) {
+  const reduced = useReducedMotion();
+  const { bottom } = useSafeAreaInsets();
+  const { dismiss, slide, gesture, closing } = useSheetDismiss(onCancel, reduced, !busy, true);
+  return <Modal transparent animationType="none" onRequestClose={dismiss}>
+    <GestureHandlerRootView style={styles.confirmScrim}>
+      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} disabled={busy} />
+      <Animated.View entering={reduced ? undefined : sheetEnter} style={[styles.confirmSheet, slide]}
+        accessibilityViewIsModal pointerEvents={closing ? 'none' : 'auto'}>
+        <GlassBackdrop variant="profileSheet" />
+        <DismissGrip gesture={gesture} label="Close leave confirmation" onPress={dismiss} />
+        <View style={[styles.confirmBody, { paddingBottom: Math.max(20, bottom + 6) }]}>
+          <OrganizationLogo name={name} uri={logo} size={56} />
+          <ProfileSheetHeader title={'Leave ' + name + '?'} back={false} disabled={busy} onPress={dismiss} />
+          <Text style={styles.detail}>You’ll stop receiving its alerts and lose access to its incidents.</Text>
+          <RoleStatusAction label={busy ? 'Leaving…' : 'Leave organization'} variant="danger"
+            onPress={onLeave} disabled={offline || busy} />
+          <RoleStatusAction label="Stay" variant="secondary" onPress={dismiss} disabled={busy} />
+          {!!notice && <Text accessibilityRole="alert" style={styles.detail}>{notice}</Text>}
+        </View>
+      </Animated.View>
+    </GestureHandlerRootView>
+  </Modal>;
+}
+
 const styles = StyleSheet.create({
+  confirmScrim: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 10, backgroundColor: '#00000059' },
+  confirmSheet: { width: '100%', maxWidth: 520, borderRadius: 34, overflow: 'hidden', backgroundColor: '#F7F7F7E6' },
+  confirmBody: { paddingHorizontal: 20, gap: 10 },
   panel: { borderRadius: 28, padding: 20, gap: 10 },
   title: { fontFamily: authFonts.bold, fontSize: 17, color: authColors.ink },
   label: { fontFamily: authFonts.bold, fontSize: 14, color: authColors.ink },
