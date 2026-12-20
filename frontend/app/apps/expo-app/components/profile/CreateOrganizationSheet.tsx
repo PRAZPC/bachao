@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -33,6 +33,7 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
   const [discard, setDiscard] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const areaField = useRef<TextInput>(null);
   const mutation = useRef(false);
   const destination = useRef<number>();
   const { dismiss, slide, gesture, closing } = useSheetDismiss(() => {
@@ -50,6 +51,7 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
 
   function back() {
     if (busy || closing) return;
+    Keyboard.dismiss();
     setNotice('');
     if (discard) setDiscard(false);
     else if (step > 0) setStep(step === 2 ? 1 : 0);
@@ -110,8 +112,10 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
           accessibilityViewIsModal pointerEvents={closing ? 'none' : 'auto'}>
           <GlassBackdrop variant="profileSheet" />
           <DismissGrip gesture={gesture} label="Close organization application" onPress={closeOrConfirm} />
-          <ProfileSheetHeader title={discard ? 'Discard application?' : step === 2 ? 'Review' : 'Create organization'}
-            back={step > 0 || discard} disabled={busy} onPress={back} />
+          <View style={styles.sheetHeader}>
+            <ProfileSheetHeader title={discard ? 'Discard application?' : step === 2 ? 'Review' : 'Create organization'}
+              back disabled={busy} onPress={back} />
+          </View>
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
             contentContainerStyle={[styles.content, { paddingBottom: Math.max(20, insets.bottom + 6) }]}>
             {discard ? <>
@@ -128,16 +132,17 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
               <Animated.View key={step} entering={reduced ? undefined : revealStep} style={styles.fields}>
                 {step === 0 ? <>
                   <TextInput accessibilityLabel="Organization name" value={name} onChangeText={setName}
-                    placeholder="Organization name" placeholderTextColor={authColors.muted} maxLength={200} style={styles.input} />
-                  <View accessibilityLabel="Organization type" style={styles.options}>
+                    placeholder="Organization name" placeholderTextColor={authColors.muted} maxLength={200}
+                    returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => areaField.current?.focus()} style={styles.input} />
+                  <View style={styles.options}>
                     {types.map(item => <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: type === item }}
                       onPress={() => setType(item)} style={[styles.chip, type === item && styles.selected]}>
-                      <Text style={[styles.label, type === item && styles.selectedText]}>{item}</Text>
+                      <Text style={[styles.label, type === item && styles.chipText]}>{item}</Text>
                     </Pressable>)}
                   </View>
-                  <TextInput accessibilityLabel="Area you serve" value={area} onChangeText={setArea}
+                  <TextInput ref={areaField} accessibilityLabel="Area you serve" returnKeyType="done" value={area} onChangeText={setArea}
                     placeholder="Area you serve" placeholderTextColor={authColors.muted} maxLength={200} style={styles.input} />
-                  <RoleStatusAction label="Continue" disabled={!name.trim() || !area.trim()} onPress={() => setStep(1)} />
+                  <RoleStatusAction label="Continue" disabled={!name.trim() || !area.trim()} onPress={() => { Keyboard.dismiss(); setStep(1); }} />
                 </> : step === 1 ? <>
                   <RoleStatusCard>
                     <Text style={styles.title}>Registration document</Text>
@@ -180,7 +185,8 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   scrim: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10, backgroundColor: '#00000059' },
-  sheet: { width: '100%', maxWidth: 520, maxHeight: '91%', borderRadius: 34, overflow: 'hidden' },
+  sheet: { width: '100%', maxWidth: 520, maxHeight: '91%', backgroundColor: '#F7F7F7E6', borderRadius: 34, overflow: 'hidden' },
+  sheetHeader: { paddingHorizontal: 20 },
   content: { paddingHorizontal: 20, gap: 12, paddingTop: 4 },
   steps: { flexDirection: 'row', gap: 8 },
   step: { flex: 1, gap: 5, minWidth: 0 },
@@ -191,10 +197,11 @@ const styles = StyleSheet.create({
   fields: { gap: 10 },
   input: { minHeight: 50, borderRadius: 17, borderWidth: 1, borderColor: authColors.line, backgroundColor: '#FFFFFFBD',
     fontFamily: authFonts.body, fontSize: 14, color: authColors.ink, paddingHorizontal: 14 },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  chip: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 24,
+  options: { flexDirection: 'row', flexWrap: 'wrap', maxWidth: 316, gap: 8 },
+  chip: { minHeight: 44, paddingHorizontal: 16, justifyContent: 'center', borderRadius: 24,
     borderWidth: 1, borderColor: authColors.line, backgroundColor: '#FFFFFFCB' },
-  selected: { backgroundColor: '#F9D8CA', borderColor: '#F2C5B3' },
+  selected: { backgroundColor: authColors.ink, borderColor: authColors.ink },
+  chipText: { color: authColors.white },
   selectedText: { color: '#822C1C' },
   terms: { minHeight: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 4 },
   preview: { width: '100%', height: 150, borderRadius: 16, backgroundColor: authColors.soft },
