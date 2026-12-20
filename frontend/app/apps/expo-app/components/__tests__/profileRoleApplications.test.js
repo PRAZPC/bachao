@@ -1,22 +1,30 @@
 import { Pressable, Text } from 'react-native';
 import React from 'react';
 import { act, create } from 'react-test-renderer';
+import { useRoleApplicationExit } from '../../app/hooks/useRoleApplicationExit';
+import GuardianStatus from '../../app/(online)/guardian-status';
 import AccountDetails from '../../app/(online)/account-details';
 import Profile from '../../app/(online)/profile';
 import { ProtectedDocuments } from '../profile/ProtectedDocuments';
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+const mockDismissTo = jest.fn();
 let mockAction;
 const mockQueries = {};
 const mockClient = { invalidateQueries: jest.fn() };
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush, canGoBack: () => true, back: mockBack }),
+  useRouter: () => ({ push: mockPush, canGoBack: () => true, back: mockBack, dismissTo: mockDismissTo }),
   useLocalSearchParams: () => ({ action: mockAction }),
   Redirect: 'Redirect',
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useIsFocused: () => true,
+}));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
@@ -94,12 +102,14 @@ test('existing applicants see status actions instead of Apply', async () => {
 
   expect(tree.root.findAllByType(Text).some(text => text.props.children === 'Pending approval')).toBe(true);
   expect(action('Open Guardian alerts')).toBeUndefined();
+  act(() => { action('View guardian application').props.onPress(); });
   expect(action('Apply to be a guardian')).toBeUndefined();
   expect(action('Apply to volunteer')).toBeUndefined();
   expect(action('Apply as an organization')).toBeUndefined();
   act(() => { action('View volunteer application').props.onPress(); });
   act(() => { action('View organization status').props.onPress(); });
   expect(mockPush.mock.calls).toEqual([
+    [{ pathname: '/(online)/guardian-status', params: { from: 'account' } }],
     [{ pathname: '/(online)/volunteer-status', params: { from: 'account' } }],
     [{ pathname: '/(online)/organization-status', params: { from: 'account' } }],
   ]);
@@ -112,6 +122,22 @@ test('an approved guardian can open their alerts from the role card', async () =
   expect(action('Apply to be a guardian')).toBeUndefined();
   act(() => { action('Open Guardian alerts').props.onPress(); });
   expect(mockPush).toHaveBeenCalledWith('/(online)/guardian-incidents');
+});
+
+test('Guardian status preserves its last decision during refresh failure and offers retry', async () => {
+  mockQueries.guardian = {
+    ...ready({ is_approved: false, certificate_type: 'First aid' }),
+    isError: true,
+  };
+  await mount(GuardianStatus);
+  expect(tree.root.findAllByType(Text).some(text => text.props.children === 'Pending approval')).toBe(true);
+  expect(action('Open Guardian alerts')).toBeUndefined();
+  act(() => action('Try again').props.onPress());
+  expect(mockQueries.guardian.refetch).toHaveBeenCalledWith({ cancelRefetch: false });
+
+  mockQueries.guardian = ready({ is_approved: true, certificate_type: 'First aid' });
+  await act(async () => { tree.update(<GuardianStatus />); });
+  expect(action('Open Guardian alerts')).toBeDefined();
 });
 
 test('a failed or refreshing lookup does not offer a new application', async () => {
@@ -167,4 +193,15 @@ test('Account keeps independent tabs open and locks documents again when switche
   expect(tab('Details')).toBeUndefined();
   expect(tab('Account').props.accessibilityState.selected).toBe(true);
   expect(mockBack).not.toHaveBeenCalled();
+});
+
+test('Back from a reapplication returns to its existing status screen', async () => {
+  let exit;
+  function Reapplication() {
+    exit = useRoleApplicationExit('status', 'volunteer-kyc', false, '/(online)/volunteer-status');
+    return null;
+  }
+  await mount(Reapplication);
+  act(() => exit.requestLeave());
+  expect(mockDismissTo).toHaveBeenCalledWith('/(online)/volunteer-status');
 });

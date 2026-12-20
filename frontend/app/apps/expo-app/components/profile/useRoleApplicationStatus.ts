@@ -4,10 +4,11 @@ import { useQuery } from '@tanstack/react-query';
 import ApiClient from '../../app/services/api/client';
 import { useNetworkStatus } from '../../app/hooks/useNetworkStatus';
 
+export const guardianProfileKey = ['profile', 'guardian'] as const;
 export const organizationProfileKey = ['profile', 'organization'] as const;
 export const volunteerProfileKey = ['profile', 'volunteer'] as const;
 
-export function useRoleApplicationStatus<T>(key: readonly ['profile', 'organization' | 'volunteer'], load: () => Promise<T>) {
+export function useRoleApplicationStatus<T>(key: readonly ['profile', 'guardian' | 'organization' | 'volunteer'], load: () => Promise<T>) {
   const focused = useIsFocused();
   const { canReachInternet } = useNetworkStatus();
   const session = useSyncExternalStore(ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion);

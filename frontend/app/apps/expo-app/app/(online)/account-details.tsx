@@ -29,7 +29,7 @@ import { UserService } from '../services/api/user.service';
 import { GuardiansService } from '../services/api/guardians.service';
 import { OrganizationsService } from '../services/api/organization.service';
 import { VolunteersService } from '../services/api/volunteer.service';
-import ApiClient, { ApiClientError } from '../services/api/client';
+import ApiClient from '../services/api/client';
 import {
   textOrNotProvided,
   formatMemberSince,
@@ -39,10 +39,9 @@ import {
 import { useOwnPhoto } from '../../components/profile/useOwnPhoto';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { ProtectedDocuments } from '../../components/profile/ProtectedDocuments';
-import { organizationProfileKey, volunteerProfileKey } from '../../components/profile/useRoleApplicationStatus';
+import { guardianProfileKey, organizationProfileKey, volunteerProfileKey } from '../../components/profile/useRoleApplicationStatus';
 
 const USER_PROFILE_KEY = ['profile', 'user'] as const;
-const GUARDIAN_PROFILE_KEY = ['profile', 'guardian'] as const;
 
 type AccountSection = 'account' | 'details' | 'documents' | 'roles';
 type AccountPage = Exclude<AccountSection, 'account'>;
@@ -86,7 +85,7 @@ export default function AccountProfile() {
   );
 
   useFocusEffect(useCallback(() => {
-    for (const key of [GUARDIAN_PROFILE_KEY, volunteerProfileKey, organizationProfileKey]) {
+    for (const key of [guardianProfileKey, volunteerProfileKey, organizationProfileKey]) {
       void queryClient.invalidateQueries({ queryKey: [...key, session], exact: true });
     }
   }, [queryClient, session]));
@@ -117,15 +116,8 @@ export default function AccountProfile() {
 
   // A 404 here only means the user is not a guardian, which is normal.
   const guardianQuery = useQuery({
-    queryKey: [...GUARDIAN_PROFILE_KEY, session],
-    queryFn: async () => {
-      try {
-        return await GuardiansService.getMyProfile();
-      } catch (e) {
-        if (e instanceof ApiClientError && e.statusCode === 404) return null;
-        throw e;
-      }
-    },
+    queryKey: [...guardianProfileKey, session],
+    queryFn: GuardiansService.findMyProfile,
     retry: false,
     enabled: canLoadRoles,
   });
@@ -172,6 +164,10 @@ export default function AccountProfile() {
 
   const user = userQuery.data;
   const avatar = useOwnPhoto('photo', action === 'sign-out' ? undefined : user?.id, photoAttempt);
+  const guardianStatusAction = {
+    label: 'View guardian application',
+    onPress: () => router.push({ pathname: '/(online)/guardian-status', params: { from: 'account' } }),
+  } as const;
   const guardian = guardianQuery.data;
   const organization = organizationQuery.data?.organization;
   const volunteer = volunteerQuery.data?.volunteer;
@@ -319,11 +315,12 @@ export default function AccountProfile() {
                         ? `${textOrNotProvided(guardian.certificate_type)} · ${guardian.total_responses} responses · ${guardian.successful_responses} successful`
                         : undefined}
                       action={guardian
-                        ? guardian.is_approved ? { label: 'Open Guardian alerts', onPress: () => router.push('/(online)/guardian-incidents') } : undefined
+                        ? guardian.is_approved ? { label: 'Open Guardian alerts', onPress: () => router.push('/(online)/guardian-incidents') } : guardianStatusAction
                         : guardianQuery.isSuccess && !guardianQuery.isFetching ? {
                           label: guardianDraft ? 'Continue guardian application' : 'Apply to be a guardian',
                           onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/guardian', params: { from: 'profile' } }),
-                        } : undefined} />
+                        } : undefined}
+                      secondaryAction={guardian?.is_approved ? guardianStatusAction : undefined} />
                     <AccountRoleCard role="volunteer"
                       status={volunteer ? { label: volunteer.stage.replace(/_/g, ' ') }
                         : volunteerDraft ? { label: 'Draft saved' } : undefined}

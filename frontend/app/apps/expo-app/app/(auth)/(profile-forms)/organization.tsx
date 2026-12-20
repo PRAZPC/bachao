@@ -29,6 +29,7 @@ import RegistrationDraft from '../../services/registrationDraft';
 const OrganizationRegistrationScreen = () => {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromAccount = from === 'profile' || from === 'status';
 
   const [formData, setFormData] = useRegistrationField('organization.formData', {
     organizationName: '',
@@ -43,14 +44,14 @@ const OrganizationRegistrationScreen = () => {
     specialization: '',
     emergencyVehicles: '',
     additionalDetails: '',
-  }, from === 'profile');
+  }, fromAccount);
 
   const [dropdownVisible, setDropdownVisible] = useState(false);
-  const [documentUri, setDocumentUri] = useRegistrationField<string | null>('organization.documentUri', null, from === 'profile');
-  const [ownerAge, setOwnerAge] = useRegistrationField('organization.ownerAge', '', from === 'profile');
+  const [documentUri, setDocumentUri] = useRegistrationField<string | null>('organization.documentUri', null, fromAccount);
+  const [ownerAge, setOwnerAge] = useRegistrationField('organization.ownerAge', '', fromAccount);
   const submitInFlight = React.useRef(false);
   const [submitting, setSubmitting] = useState(false);
-  const applicationExit = useRoleApplicationExit(from, 'organization', submitting);
+  const applicationExit = useRoleApplicationExit(from, 'organization', submitting, '/(online)/organization-status');
   const [error, setError] = useState('');
   // Mid sign-up the account is created together with the application, which needs the age.
   const needsAge = RegistrationDraft.hasSession();
@@ -147,7 +148,9 @@ const OrganizationRegistrationScreen = () => {
         contactPhone: formData.primaryContactPhone,
       });
       applicationExit.clearDraft();
-      if (from === 'profile') {
+      if (from === 'status') {
+        applicationExit.leave();
+      } else if (fromAccount) {
         router.replace('/(online)/organization-status');
       } else {
         router.replace('/(auth)/(profile-forms)/contact-soon');
@@ -176,7 +179,7 @@ const OrganizationRegistrationScreen = () => {
 
   return (
     <RoleApplicationForm title="Organization application" description="Register your emergency service organization and provide its government verification document."
-      onBack={submitting ? undefined : applicationExit.requestLeave} showRegistrationStep={from !== 'profile'}
+      onBack={submitting ? undefined : applicationExit.requestLeave} showRegistrationStep={!fromAccount}
       error={error} submit={{ label: 'Submit for verification', valid: Boolean(isFormValid()), busy: submitting, onPress: handleSubmit }}
       overlays={<>
         {dropdownVisible && (

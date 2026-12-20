@@ -36,7 +36,7 @@ type Validation = Partial<Record<Field, string>>;
 type Active = Field | 'blood' | 'role' | null;
 
 const initial: Form = { name: '', age: '', email: '', telephone: '', blood: '', role: 'Citizen' };
-const roleHint = 'Applications open after your first report. You start as a Citizen.';
+const roleHint = 'You start as a Citizen. You can apply for a role from Profile once your identity is verified.';
 
 function validate(field: Field, raw: string) {
   const value = raw.trim();

@@ -10,7 +10,7 @@ const applications = {
   guardian: {
     title: 'Guardian application submitted',
     detail: 'Bachao staff will review your application. Guardian alerts become available after approval.',
-    statusRoute: '/(online)/account-details',
+    statusRoute: '/(online)/guardian-status',
   },
   volunteer: {
     title: 'Volunteer application submitted',

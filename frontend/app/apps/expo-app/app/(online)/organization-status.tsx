@@ -2,7 +2,7 @@
 import { useCallback } from 'react';
 import { View, Text } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { RoleApplicationStatusNotice, RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
+import { RoleApplicationProgress, RoleApplicationStatusNotice, RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
 import { OrganizationsService } from '../services/api/organization.service';
 import { formatDateTime, stageMessage, stageSteps } from '../services/organizationStatus';
 import { RoleApplicationDraft } from '../services/roleApplicationDraft';
@@ -56,7 +56,7 @@ export default function OrganizationStatusScreen() {
                 <RoleStatusAction
                   label={RoleApplicationDraft.has('organization') ? 'Continue new application' : 'Apply again'}
                   disabled={!!status.notice.state || status.notice.fetching}
-                  onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } })}
+                  onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'status' } })}
                 />
               )}
               {approved && org.can_manage_members === true && (
@@ -70,18 +70,7 @@ export default function OrganizationStatusScreen() {
 
           {detail('Reason for rejection', org.rejection_reason)}
           {detail('Meeting', [formatDateTime(org.meeting_at), org.meeting_details].filter(Boolean).join('\n'))}
-          {steps.length > 0 && (
-            <RoleStatusCard>
-              <View style={styles.stack}>
-                <Text accessibilityRole="header" style={styles.title}>Application progress</Text>
-                {steps.map((step) => (
-                  <Text key={step.key} style={styles.body}>
-                    {step.label} · {step.reached ? 'Reached' : 'Pending'}
-                  </Text>
-                ))}
-              </View>
-            </RoleStatusCard>
-          )}
+          <RoleApplicationProgress steps={steps} />
           {detail('Needs', org.needs)}
           {detail('Agreed terms', org.agreed_terms)}
         </>

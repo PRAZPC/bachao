@@ -2,7 +2,7 @@
 import { useCallback } from 'react';
 import { View, Text } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { RoleApplicationStatusNotice, RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
+import { RoleApplicationProgress, RoleApplicationStatusNotice, RoleStatusAction, RoleStatusCard, RoleStatusLabel, RoleStatusSheet, roleStatusText as styles } from '../../components/profile/RoleStatusSheet';
 import { VolunteersService } from '../services/api/volunteer.service';
 import { formatDateTime } from '../services/organizationStatus';
 import { stageMessage, stageSteps } from '../services/volunteerStatus';
@@ -44,7 +44,7 @@ export default function VolunteerStatusScreen() {
                 <RoleStatusAction
                   label={RoleApplicationDraft.has('volunteer-kyc') ? 'Continue new application' : 'Apply again'}
                   disabled={!!status.notice.state || status.notice.fetching}
-                  onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params: { from: 'profile' } })}
+                  onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params: { from: 'status' } })}
                 />
               )}
             </View>
@@ -59,19 +59,7 @@ export default function VolunteerStatusScreen() {
             </RoleStatusCard>
           )}
 
-          {steps.length > 0 && (
-            <RoleStatusCard>
-              <View style={styles.stack}>
-                <Text accessibilityRole="header" style={styles.title}>Application progress</Text>
-                {steps.map((step) => (
-                  <View key={step.key} style={styles.progressRow}>
-                    <Text style={styles.stepLabel}>{step.label}</Text>
-                    <RoleStatusLabel label={step.reached ? 'Reached' : 'Pending'} tone={step.reached ? 'ok' : 'neutral'} />
-                  </View>
-                ))}
-              </View>
-            </RoleStatusCard>
-          )}
+          <RoleApplicationProgress steps={steps} />
 
           <RoleStatusCard>
             <View style={styles.stack}>

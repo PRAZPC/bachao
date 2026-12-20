@@ -4,7 +4,7 @@
  */
 
 import { API_ENDPOINTS } from '../../config/api.config';
-import ApiClient from './client';
+import ApiClient, { ApiClientError } from './client';
 import type { RequestOptions } from './client';
 import type {
     ActiveIncident,
@@ -37,6 +37,16 @@ export class GuardiansService {
             retries: 0,
             skipUnauthorizedRedirect: true,
         });
+    }
+
+    /** A missing guardian application is different from a failed status check. */
+    static async findMyProfile(): Promise<GuardianProfile | null> {
+        try {
+            return await GuardiansService.getMyProfile();
+        } catch (error) {
+            if (error instanceof ApiClientError && error.statusCode === 404) return null;
+            throw error;
+        }
     }
 
     static async getNearbyCount(latitude: number, longitude: number): Promise<{ count: number; radius_km: number }> {

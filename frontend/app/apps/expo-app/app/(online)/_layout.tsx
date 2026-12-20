@@ -48,6 +48,7 @@ export default function OnlineLayout() {
         <Stack.Screen name="profile" />
         <Stack.Screen name="account-details" options={sheetOptions} />
         <Stack.Screen name="guardian-incidents" />
+        <Stack.Screen name="guardian-status" options={sheetOptions} />
         <Stack.Screen name="organization-alerts" />
         <Stack.Screen name="organization-members" options={sheetOptions} />
         <Stack.Screen name="organization-status" options={sheetOptions} />
