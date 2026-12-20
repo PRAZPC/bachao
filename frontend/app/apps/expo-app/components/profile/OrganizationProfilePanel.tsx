@@ -21,8 +21,8 @@ const incidentCards = new Map<string, (typeof homeCategories)[number]>(homeCateg
 const stateLabel: Record<string, string> = { active: 'New', in_progress: 'Open', resolved: 'Closed', cancelled: 'Cancelled' };
 type Section = typeof sections[number];
 
-export function OrganizationProfilePanel({ organization, logo, userId, session, active, offline, onLeave }: {
-  organization: MyOrganization; logo?: string | null; userId: number; session: number; active: boolean; offline: boolean; onLeave: () => void;
+export function OrganizationProfilePanel({ organization, logo, userId, session, active, offline, onLeave, onConfirmVisible }: {
+  organization: MyOrganization; logo?: string | null; userId: number; session: number; active: boolean; offline: boolean; onLeave: () => void; onConfirmVisible: (visible: boolean) => void;
 }) {
   const router = useRouter();
   const [section, setSection] = useState<Section>('Overview');
@@ -182,7 +182,7 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
         session={session} logo={logo} offline={offline} onOpenStatus={status} />}
       {(section === 'Settings' || (section === 'Overview' && !organization.is_owner)) &&
         <OrganizationMembership organization={organization} session={session} logo={logo} offline={offline}
-          role={role} onLeave={onLeave} onOpenMembers={() => setSection('Members')} />}
+          role={role} onLeave={onLeave} onOpenMembers={() => setSection('Members')} onConfirmVisible={onConfirmVisible} />}
 
     </>}
   </View>;

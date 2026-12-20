@@ -56,6 +56,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
   const profileKey = ['profile', 'user', session] as const;
   const [rolePickerOpen, setRolePickerOpen] = useState(false);
   const [createOrganization, setCreateOrganization] = useState(false);
+  const [workspaceConfirmOpen, setWorkspaceConfirmOpen] = useState(false);
   const [selectedMode, setSelectedMode] = useState<{ session: number; mode: ProfileMode; organizationId?: number } | null>(null);
   const [medicalOpen, setMedicalOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
@@ -168,7 +169,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
       {guardianPage ? <GuardianProfilePanel key={session} profile={guardian} session={session}
         active={active} offline={offline} reduced={reduced} area={place} /> : organizationPage ? (
         organization && user ? <OrganizationProfilePanel key={organization.id} organization={organization} logo={logo} userId={user.id}
-          session={session} active={active} offline={offline} onLeave={() => selectMode('personal')} /> : <GlassSurface variant="panel" style={styles.notice}>
+          session={session} active={active} offline={offline} onLeave={() => selectMode('personal')} onConfirmVisible={setWorkspaceConfirmOpen} /> : <GlassSurface variant="panel" style={styles.notice}>
           <Text style={styles.error}>{offline ? 'Reconnect to open this organization.' :
             scopedWorkspace.isFetching || organizationQuery.isFetching ? 'Loading organization…' : 'This organization is unavailable.'}
           </Text>
@@ -223,10 +224,10 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
       </AuthReveal>
       </>}
     </ScrollView>
-    {active && user && (createOrganization || (rolePickerOpen && canSwitch)) && <GlassBackdrop variant="profileScrim" />}
+    {active && user && (createOrganization || workspaceConfirmOpen || (rolePickerOpen && canSwitch)) && <GlassBackdrop variant="profileScrim" />}
     {active && rolePickerOpen && canSwitch && user && <ProfileSwitcher mode={mode} reduced={reduced}
       name={user.name} photo={photo.status === 'ready' ? { uri: photo.uri } : undefined}
-      guardian={guardian?.is_approved ? guardian : null} organizations={organizations} organizationId={organization?.id} organizationLogo={logo}
+      guardian={guardian?.is_approved ? guardian : null} guardianArea={place} organizations={organizations} organizationId={organization?.id} organizationLogo={logo}
       invitations={invitations} offline={offline} onInvitationResponse={(invitation, decision) => {
         queryClient.setQueryData<MyOrganizationResult>([...organizationProfileKey, session, 'accounts'], previous =>
           previous ? { ...previous, invitations: previous.invitations?.filter(item => item.id !== invitation.id) } : previous);

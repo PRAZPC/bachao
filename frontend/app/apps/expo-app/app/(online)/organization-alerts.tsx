@@ -131,6 +131,7 @@ export default function OrganizationAlertsScreen() {
   }, [organization, history]);
 
   const member = gate === 'member';
+  const activeOrganizationId = abilities?.organization?.id;
 
   // The 10 s check is the base; it also catches anything the socket missed.
   useEffect(() => {
@@ -140,17 +141,18 @@ export default function OrganizationAlertsScreen() {
 
   // The socket is a live trigger: a new alert reloads the list at once.
   useEffect(() => {
-    if (!member) return undefined;
+    if (!member || !activeOrganizationId) return undefined;
     return connectOrganizationAlerts({
       url: `${API_CONFIG.WS_URL}/ws/organizations`,
       getToken: () => ApiClient.getToken(),
       onState: setLive,
       onAlert: (a) => {
+        if (a.organizationId !== activeOrganizationId) return;
         setNotice({ kind: 'ok', text: `New alert: ${a.type}` });
         void refresh();
       },
     });
-  }, [member, refresh]);
+  }, [activeOrganizationId, member, refresh]);
 
   const goBack = () => {
     if (router.canGoBack()) router.back();

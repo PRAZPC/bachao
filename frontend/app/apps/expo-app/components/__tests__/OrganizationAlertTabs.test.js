@@ -3,7 +3,10 @@ import { act, create } from 'react-test-renderer';
 import { Pressable } from 'react-native';
 import OrganizationAlertsScreen from '../../app/(online)/organization-alerts';
 import { OrganizationsService } from '../../app/services/api/organization.service';
+import { toOrganizationAlert } from '../../app/services/organizationAlerts';
 import { DrawerTabs } from '../ui/DrawerTabs';
+
+let mockDeliverAlert;
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockRouteParams,
@@ -26,7 +29,10 @@ jest.mock('../../app/services/api/organization.service', () => ({
 }));
 jest.mock('../../app/services/organizationAlerts', () => ({
   ...jest.requireActual('../../app/services/organizationAlerts'),
-  connectOrganizationAlerts: () => () => {},
+  connectOrganizationAlerts: options => {
+    mockDeliverAlert = options.onAlert;
+    return () => {};
+  },
 }));
 jest.mock('../../app/services/guardianIncidents', () => ({
   minutesAgo: () => null,
@@ -52,6 +58,7 @@ beforeEach(() => {
 afterEach(async () => {
   if (tree) await act(async () => tree.unmount());
   tree = undefined;
+  mockDeliverAlert = undefined;
   jest.clearAllMocks();
 });
 
@@ -116,4 +123,19 @@ test('a viewer cannot open details through a workspace shortcut', async () => {
   await act(async () => { tree = create(<OrganizationAlertsScreen />); });
   expect(tree.root.findByType(DrawerTabs).props.selected).toBe('Alerts');
   expect(tree.root.findAllByType('IncidentMap')).toHaveLength(0);
+});
+
+
+test('an incident notification appears only in its own organization workspace', async () => {
+  mockRouteParams = { organization: '1' };
+  await act(async () => { tree = create(<OrganizationAlertsScreen />); });
+  const createAlert = id => toOrganizationAlert({
+    event: 'ORGANIZATION_ALERT',
+    organization: { id, name: 'QA organization' },
+    incident: { id: 9, type: 'Flood' },
+  });
+  await act(async () => mockDeliverAlert(createAlert(2)));
+  expect(tree.root.findAll(node => node.props.children === 'New alert: Flood')).toHaveLength(0);
+  await act(async () => mockDeliverAlert(createAlert(1)));
+  expect(tree.root.findAll(node => node.props.children === 'New alert: Flood').length).toBeGreaterThan(0);
 });

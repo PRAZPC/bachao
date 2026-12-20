@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -14,7 +14,6 @@ import { GlassBackdrop } from '../ui/GlassBackdrop';
 import { HomeIcon } from '../home/HomeIcon';
 import { OrganizationLogo, organizationLogoKey } from './OrganizationLogo';
 import { GlassSurface } from '../ui/GlassSurface';
-import { ProfileSheetHeader } from './ProfileSheetHeader';
 import { RoleStatusAction } from './RoleStatusSheet';
 import { organizationProfileKey, organizationAlertAccessKey } from './useRoleApplicationStatus';
 
@@ -151,9 +150,9 @@ export function OrganizationSettings({ organization, session, logo, offline, onO
   </>;
 }
 
-export function OrganizationMembership({ organization, session, logo, offline, role, onLeave, onOpenMembers }: {
+export function OrganizationMembership({ organization, session, logo, offline, role, onLeave, onOpenMembers, onConfirmVisible }: {
   organization: MyOrganization; session: number; logo?: string | null; offline: boolean; role: string;
-  onLeave: () => void; onOpenMembers: () => void;
+  onLeave: () => void; onOpenMembers: () => void; onConfirmVisible: (visible: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -161,6 +160,12 @@ export function OrganizationMembership({ organization, session, logo, offline, r
   const [notice, setNotice] = useState('');
   const inFlight = useRef(false);
   const profileKey = [...organizationProfileKey, session];
+  useEffect(() => {
+    if (!confirmLeave) return;
+    onConfirmVisible(true);
+    return () => onConfirmVisible(false);
+  }, [confirmLeave, onConfirmVisible]);
+
   async function leave() {
     if (organization.is_owner || offline || inFlight.current || !confirmLeave) return;
     inFlight.current = true;
@@ -228,12 +233,20 @@ function OrganizationLeaveSheet({ name, logo, busy, offline, notice, onCancel, o
         <GlassBackdrop variant="profileSheet" />
         <DismissGrip gesture={gesture} label="Close leave confirmation" onPress={dismiss} />
         <View style={[styles.confirmBody, { paddingBottom: Math.max(20, bottom + 6) }]}>
-          <OrganizationLogo name={name} uri={logo} size={56} />
-          <ProfileSheetHeader title={'Leave ' + name + '?'} back={false} disabled={busy} onPress={dismiss} />
-          <Text style={styles.detail}>You’ll stop receiving its alerts and lose access to its incidents.</Text>
-          <RoleStatusAction label={busy ? 'Leaving…' : 'Leave organization'} variant="danger"
-            onPress={onLeave} disabled={offline || busy} />
-          <RoleStatusAction label="Stay" variant="secondary" onPress={dismiss} disabled={busy} />
+          <View style={styles.leaveHeading}>
+            <OrganizationLogo name={name} uri={logo} size={46} />
+            <Text accessibilityRole="header" style={styles.leaveTitle}>Leave {name}?</Text>
+          </View>
+          <Text style={styles.leaveCopy}>You’ll stop receiving its alerts and lose access to its incidents. A manager can invite you back.</Text>
+          <View style={styles.leaveActions}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Leave organization" disabled={offline || busy}
+              onPress={onLeave} style={[styles.leaveButton, styles.leavePrimary, (offline || busy) && styles.disabled]}>
+              <Text style={styles.leavePrimaryLabel}>{busy ? 'Leaving…' : 'Leave'}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={dismiss} style={styles.leaveButton}>
+              <Text style={styles.label}>Stay</Text>
+            </Pressable>
+          </View>
           {!!notice && <Text accessibilityRole="alert" style={styles.detail}>{notice}</Text>}
         </View>
       </Animated.View>
@@ -245,6 +258,14 @@ const styles = StyleSheet.create({
   confirmScrim: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 10, backgroundColor: '#00000059' },
   confirmSheet: { width: '100%', maxWidth: 520, borderRadius: 34, overflow: 'hidden', backgroundColor: '#F7F7F7E6' },
   confirmBody: { paddingHorizontal: 20, gap: 10 },
+  leaveHeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  leaveTitle: { flex: 1, color: authColors.ink, fontFamily: authFonts.heading, fontSize: 23, lineHeight: 28, includeFontPadding: false },
+  leaveCopy: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 14, lineHeight: 21 },
+  leaveActions: { gap: 8, marginTop: 15 },
+  leaveButton: { minHeight: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: authColors.soft },
+  leavePrimary: { backgroundColor: authColors.red },
+  leavePrimaryLabel: { color: authColors.white, fontFamily: authFonts.bold, fontSize: 14 },
+  disabled: { opacity: .55 },
   panel: { borderRadius: 28, padding: 20, gap: 10 },
   title: { fontFamily: authFonts.bold, fontSize: 17, color: authColors.ink },
   label: { fontFamily: authFonts.bold, fontSize: 14, color: authColors.ink },
