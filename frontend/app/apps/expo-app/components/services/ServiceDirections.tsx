@@ -45,7 +45,7 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
   const [routeAttempt, setRouteAttempt] = useState(0);
   const { fix: origin, locating, denied, refreshLocation } = useForegroundLocation(true);
   const [routeOrigin, setRouteOrigin] = useState<SOSFix | null>(null);
-  const [resolvedRoute, setResolvedRoute] = useState<{ origin: SOSFix; route: ServiceRoute | null } | null>(null);
+  const [resolvedRoute, setResolvedRoute] = useState<{ origin: SOSFix; route: ServiceRoute | null; placeId: DirectoryPlace['id'] } | null>(null);
   const [sheetHeight, setSheetHeight] = useState(300);
   const [linkError, setLinkError] = useState('');
   useEffect(() => {
@@ -60,16 +60,20 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
 
   const originPlace = usePositionLabel(origin);
   useEffect(() => {
-    setResolvedRoute(null);
-    if (!routeOrigin || !connected || isChecking) return;
+    if (!routeOrigin || !connected || isChecking) {
+      setResolvedRoute(null);
+      return;
+    }
+    setResolvedRoute(previous => previous?.placeId === place.id ? previous : null);
     let active = true;
     void getServiceRoute(routeOrigin, place).catch(() => null).then(route => {
-      if (active) setResolvedRoute({ origin: routeOrigin, route });
+      if (active) setResolvedRoute({ origin: routeOrigin, route, placeId: place.id });
     });
     return () => { active = false; };
   }, [connected, isChecking, routeOrigin, place, routeAttempt]);
 
-  const route = connected && origin && resolvedRoute?.origin === routeOrigin ? resolvedRoute?.route ?? null : null;
+  const route = connected && origin && resolvedRoute?.placeId === place.id ? resolvedRoute?.route ?? null : null;
+  const updating = route !== null && resolvedRoute?.origin !== routeOrigin;
   const phone = place.phone;
   const state = !connected ? 'offline' : denied ? 'denied' : !origin ? (locating ? 'finding' : 'no-position') :
     route ? 'ready' : resolvedRoute && resolvedRoute.origin === routeOrigin ? 'unavailable' : 'routing';
@@ -126,6 +130,7 @@ export function ServiceDirections({ place, offline, reduced, onBack, onCall, onE
       </View>
     </View>
 
+    {updating && <Text accessibilityLiveRegion="polite" style={styles.muted}>Updating route…</Text>}
     {state !== 'ready' && (
       <View style={[styles.notice, state === 'denied' && styles.denied]}>
         {(state === 'finding' || state === 'routing') ? <ActivityIndicator color="#6B4700" /> :
