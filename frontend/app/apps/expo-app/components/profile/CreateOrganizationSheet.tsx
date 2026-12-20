@@ -112,7 +112,7 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
           <DismissGrip gesture={gesture} label="Close organization application" onPress={closeOrConfirm} />
           <View style={styles.sheetHeader}>
             <ProfileSheetHeader title={discard ? 'Discard application?' : step === 2 ? 'Review' : 'Create organization'}
-              back disabled={busy} onPress={back} />
+              back compactBack disabled={busy} onPress={back} />
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
             contentContainerStyle={[styles.content, { paddingBottom: Math.max(20, insets.bottom + 6) }]}>
@@ -160,7 +160,7 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
                   <Pressable accessibilityRole="switch" accessibilityLabel="Accept the organization terms"
                     accessibilityState={{ checked: acknowledged, disabled: busy }} disabled={busy}
                     onPress={() => setAcknowledged(value => !value)} style={styles.terms}>
-                    <View style={styles.fill}>
+                    <View style={styles.termsCopy}>
                       <Text style={styles.label}>I accept the organization terms</Text>
                       <Text style={styles.copy}>Members are verified by you.</Text>
                     </View>
@@ -206,6 +206,7 @@ function OrganizationFormAction({ label, disabled, onPress, variant }: {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  termsCopy: { flexShrink: 1 },
   scrim: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10, backgroundColor: '#00000059' },
   sheet: { width: '100%', maxWidth: 520, maxHeight: '91%', backgroundColor: 'rgba(236,236,235,.96)', borderRadius: 34, overflow: 'hidden' },
   sheetHeader: { paddingHorizontal: 20 },
@@ -228,7 +229,7 @@ const styles = StyleSheet.create({
   terms: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13,
     borderRadius: 20, backgroundColor: authColors.white },
   switchTrack: { width: 46, height: 28, borderRadius: 15, backgroundColor: '#D6D6D8', justifyContent: 'center', paddingHorizontal: 3 },
-  switchActive: { backgroundColor: authColors.red, alignItems: 'flex-end' },
+  switchActive: { backgroundColor: '#087263', alignItems: 'flex-end' },
   switchThumb: { width: 22, height: 22, borderRadius: 11, backgroundColor: authColors.white },
   preview: { width: '100%', height: 150, borderRadius: 16, backgroundColor: authColors.soft },
   review: { gap: 10 },
