@@ -81,6 +81,7 @@ class Guardian(Base):
     certificate_photo_path = Column(String(500), nullable=False)
     is_available = Column(Boolean, default=True)
     is_approved = Column(Boolean, default=False)  # Admin approval required
+    alert_radius_km = Column(Integer, nullable=True)
 
     # Details from the application form (all optional)
     organization_name = Column(String(200), nullable=True)

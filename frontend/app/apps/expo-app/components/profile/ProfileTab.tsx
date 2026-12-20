@@ -1,18 +1,27 @@
+import { GlassSurface } from '../ui/GlassSurface';
+import { useRouter } from 'expo-router';
 import { useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ChevronDown } from 'lucide-react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import ApiClient from '../../app/services/api/client';
 import { GuardiansService } from '../../app/services/api/guardians.service';
-import { SOSService } from '../../app/services/api/sos.service';
 import type { UserProfile } from '../../app/services/api/types';
 import { UserService } from '../../app/services/api/user.service';
 import type { CachedLocation } from '../../app/services/locationService';
 import { getForwardingReceiver } from '../../app/utils/smsEncoder';
 import { AuthReveal } from '../auth/AuthReveal';
 import { ProfileCards } from './ProfileCards';
+import { ProfileRoles } from './ProfileRoles';
+import { GuardianProfilePanel } from './GuardianProfilePanel';
+import { ProfileSwitcher, type ProfileMode } from './ProfileSwitcher';
+import { OrganizationProfilePanel } from './OrganizationProfilePanel';
+import { OrganizationsService } from '../../app/services/api/organization.service';
+import { guardianProfileKey, organizationProfileKey } from './useRoleApplicationStatus';
+import { HomeIcon } from '../home/HomeIcon';
 import { ProfilePreferences } from './ProfilePreferences';
 import { ContactsSheet } from './ContactsSheet';
 import { MedicalIdSheet } from './MedicalIdSheet';
@@ -23,9 +32,6 @@ const sampleProfile = {
   location: 'Thamel, Kathmandu',
   verified: true,
   avatar: require('../../assets/images/profile/avatar-anisha.webp'),
-  reports: 3,
-  guardiansMet: 2,
-  safeDays: 128,
   blood: 'O+',
   allergies: 'Penicillin',
   conditions: 'None',
@@ -44,8 +50,11 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
   onOpenAccount: () => void; onSignOut: () => void; onRefreshLocation: () => void;
 }) {
   const session = useSyncExternalStore(ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion);
+  const router = useRouter();
   const queryClient = useQueryClient();
   const profileKey = ['profile', 'user', session] as const;
+  const [rolePickerOpen, setRolePickerOpen] = useState(false);
+  const [selectedMode, setSelectedMode] = useState<{ session: number; mode: ProfileMode } | null>(null);
   const [medicalOpen, setMedicalOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
   const [photoAttempt, setPhotoAttempt] = useState(0);
@@ -61,12 +70,6 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
     retry: false,
     enabled: active && !offline && !demo && !!userQuery.data && !contactsOpen,
   });
-  const activity = useQuery({
-    queryKey: ['profile', 'activity', session],
-    queryFn: () => SOSService.getActivity(),
-    retry: false,
-    enabled: active && !offline && !demo && !!userQuery.data,
-  });
   const latitude = location ? Number(location.latitude.toFixed(2)) : null;
   const longitude = location ? Number(location.longitude.toFixed(2)) : null;
   const nearby = useQuery({
@@ -79,6 +82,32 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
     enabled: active && !offline && !demo && !!userQuery.data && !!location,
   });
   const user = userQuery.data;
+  const guardianQuery = useQuery({
+    queryKey: [...guardianProfileKey, session],
+    queryFn: GuardiansService.findMyProfile,
+    enabled: active && !offline && !!user?.is_verified && !demo,
+    retry: false,
+  });
+  const organizationQuery = useQuery({
+    queryKey: [...organizationProfileKey, session],
+    queryFn: () => OrganizationsService.getMine(),
+    enabled: active && !offline && !!user?.is_verified && !demo,
+    retry: false,
+    refetchInterval: active && !offline && !!user?.is_verified && !demo ? 10_000 : false,
+  });
+  const organization = organizationQuery.data?.organization;
+  const guardian = guardianQuery.data;
+  const requestedMode = selectedMode?.session === session ? selectedMode.mode : 'personal';
+  const guardianPage = requestedMode === 'guardian' && guardian?.is_approved;
+  const organizationPage = requestedMode === 'organization' && !!organization;
+  const mode = guardianPage ? 'guardian' : organizationPage ? 'organization' : 'personal';
+  const canSwitch = !!user?.is_verified && (guardian?.is_approved || !!organization || organizationQuery.isSuccess);
+
+  function selectMode(next: ProfileMode) {
+    setSelectedMode({ session, mode: next });
+    setRolePickerOpen(false);
+  }
+
   const nearbyMessage = offline ? 'Reconnect to check nearby guardians' :
     !location ? 'Location unavailable' :
       nearby.isError ? 'Couldn’t check nearby guardians' : 'Checking nearby guardians…';
@@ -100,11 +129,24 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
         <Rect width="100%" height="100%" fill="url(#profile-map-tint)" />
       </Svg>
     </View>
-    <ScrollView accessibilityLabel="Profile tab" showsVerticalScrollIndicator={false}
+    <ScrollView key={mode} accessibilityLabel="Profile tab" showsVerticalScrollIndicator={false}
       contentContainerStyle={[styles.content, { paddingTop: top, paddingBottom: bottom }]}>
       <AuthReveal active reduced={reduced || !animateEntrance} delay={0} duration={800}>
-        <Text accessibilityRole="header" style={styles.title}>Profile</Text>
+        <GlassSurface variant="card" style={[styles.titleSurface, canSwitch && styles.switcherTitle]}>
+          <Text accessibilityRole="header" style={styles.title}>{guardianPage ? 'Guardian' : organizationPage ? 'Organization' : 'Profile'}</Text>
+          {canSwitch && <Pressable accessibilityRole="button" accessibilityLabel="Switch profile"
+            accessibilityState={{ expanded: rolePickerOpen }} onPress={() => setRolePickerOpen(true)} style={styles.switcher}>
+            {photo.status === 'ready'
+              ? <Image source={{ uri: photo.uri }} fadeDuration={0} style={styles.switcherPhoto} />
+              : <HomeIcon name="profile" color={authColors.muted} />}
+            <ChevronDown size={16} color={authColors.muted} />
+          </Pressable>}
+        </GlassSurface>
       </AuthReveal>
+      {guardianPage ? <GuardianProfilePanel key={session} profile={guardian} session={session}
+        active={active} offline={offline} area={place} /> : organizationPage && organization && user ?
+        <OrganizationProfilePanel key={organization.id} organization={organization} userId={user.id}
+          session={session} active={active} offline={offline} /> : <>
       <AuthReveal active reduced={reduced || !animateEntrance} delay={70} duration={800}>
         {!demo && (offline || userQuery.isPending) && <View style={styles.banner}>
           {!offline && <ActivityIndicator color="#6B4700" />}
@@ -118,11 +160,10 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
             <Text style={styles.retry}>Retry</Text>
           </Pressable>
         </View>}
-        {demo ? <ProfileCards {...sampleProfile} /> : user ? (
+        {demo ? <ProfileCards {...sampleProfile} onOpenAccount={onOpenAccount} /> : user ? (
           <ProfileCards name={user.name} verified={user.is_verified}
             location={place || 'Location unavailable'} avatar={photo.status === 'ready' ? { uri: photo.uri } : undefined}
-            reports={activity.data?.reports_this_year} guardiansMet={activity.data?.guardians_met}
-            safeDays={activity.data?.days_since_last_report} blood={user.blood_group}
+            blood={user.blood_group}
             allergies={user.medical_allergies ?? undefined} conditions={user.medical_conditions ?? undefined}
             onMedicalId={() => setMedicalOpen(true)}
             onContacts={() => setContactsOpen(true)}
@@ -136,13 +177,29 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
           </View>
         )}
       </AuthReveal>
+      {user && <AuthReveal active reduced={reduced || !animateEntrance} delay={130} duration={800}>
+        <ProfileRoles active={active} offline={offline} session={session} user={user} guardianQuery={guardianQuery} organizationQuery={organizationQuery}
+          photo={photo.status === 'ready' ? { uri: photo.uri } : undefined} onOpenAccount={onOpenAccount}
+          onOpenGuardian={guardian?.is_approved ? () => selectMode('guardian') : undefined}
+          onOpenOrganization={() => selectMode('organization')} />
+      </AuthReveal>}
       <AuthReveal active reduced={reduced || !animateEntrance} delay={140} duration={800}>
-        <Text accessibilityRole="header" style={styles.sectionTitle}>Preferences</Text>
+        <GlassSurface variant="card" style={styles.sectionTitleSurface}>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>Preferences</Text>
+        </GlassSurface>
       </AuthReveal>
       <AuthReveal active reduced={reduced || !animateEntrance} delay={210} duration={800}>
         <ProfilePreferences demo={demo} smsConfigured={!!getForwardingReceiver()} reduced={reduced} onSignOut={onSignOut} />
       </AuthReveal>
+      </>}
     </ScrollView>
+    {active && rolePickerOpen && canSwitch && user && <ProfileSwitcher mode={mode} reduced={reduced}
+      name={user.name} photo={photo.status === 'ready' ? { uri: photo.uri } : undefined}
+      guardian={guardian?.is_approved ? guardian : null} organization={organization}
+      onCreate={!organization && !offline && organizationQuery.isSuccess ? () => {
+        setRolePickerOpen(false);
+        router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } });
+      } : undefined} onClose={() => setRolePickerOpen(false)} onSelect={selectMode} />}
     {contactsOpen && user && <ContactsSheet key={session} session={session} offline={offline}
       reduced={reduced} onClose={() => setContactsOpen(false)} />}
     {medicalOpen && user && <MedicalIdSheet key={session} details={user} offline={offline} reduced={reduced}
@@ -154,22 +211,20 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
   </View>;
 }
 
-const label = {
-  alignSelf: 'flex-start',
-  borderColor: 'rgba(255,255,255,.75)',
-  borderWidth: 1,
-  backgroundColor: 'rgba(255,255,255,.56)',
-} as const;
-
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: 14 },
-  title: { ...label, borderRadius: 22, paddingVertical: 8, paddingHorizontal: 18,
-    fontFamily: authFonts.heading, color: authColors.ink, fontSize: 28, lineHeight: 29,
-    letterSpacing: -.98, marginLeft: 2, marginBottom: 14, overflow: 'hidden' },
-  sectionTitle: { ...label, borderRadius: 14, paddingVertical: 6, paddingHorizontal: 12,
-    fontFamily: authFonts.bold, color: authColors.muted, fontSize: 12, lineHeight: 15,
-    letterSpacing: .72, textTransform: 'uppercase', marginTop: 28, marginBottom: 10, marginLeft: 4, overflow: 'hidden' },
+  titleSurface: { alignSelf: 'flex-start', borderRadius: 22, paddingVertical: 8, paddingHorizontal: 18,
+    marginLeft: 2, marginBottom: 14 },
+  switcherTitle: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  switcher: { minHeight: 46, minWidth: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingHorizontal: 6, borderRadius: 23, backgroundColor: 'rgba(255,255,255,.65)', borderWidth: 1, borderColor: authColors.line },
+  switcherPhoto: { width: 34, height: 34, borderRadius: 17 },
+  title: { fontFamily: authFonts.heading, color: authColors.ink, fontSize: 28, lineHeight: 29, letterSpacing: -.98 },
+  sectionTitleSurface: { alignSelf: 'flex-start', borderRadius: 14, paddingVertical: 6, paddingHorizontal: 12,
+    marginTop: 28, marginBottom: 10, marginLeft: 4 },
+  sectionTitle: { fontFamily: authFonts.bold, color: authColors.muted, fontSize: 12, lineHeight: 15,
+    letterSpacing: .72, textTransform: 'uppercase' },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FDF1D8', borderRadius: 16,
     marginBottom: 10, paddingVertical: 10, paddingHorizontal: 12 },
   bannerText: { flex: 1, color: '#6B4700', fontFamily: authFonts.semibold, fontSize: 13 },

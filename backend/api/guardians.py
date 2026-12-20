@@ -3,7 +3,8 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-from typing import Dict, Optional
+from typing import Dict, Literal, Optional
+from sqlalchemy import func
 from services.guardian_service import GuardianService
 from services.incident_service import GuardianResponseService, GuardianResponseError, IncidentService
 from ws.incidents import manager as incident_ws
@@ -13,7 +14,7 @@ from services.guardian_tracking import STALE_AFTER_S, record_tracking, valid_pos
 from services.routing import road_route
 from core.database import get_db
 from core.auth import get_current_user
-from model.database_models import User, UserRole
+from model.database_models import GuardianResponse, Incident, User, UserRole
 import os
 import uuid
 
@@ -116,6 +117,9 @@ async def get_guardian_profile(
     return {
         "id": guardian.id,
         "certificate_type": guardian.certificate_type,
+        "zone": guardian.zone,
+        "alert_radius_km": guardian.alert_radius_km,
+        "average_reply_minutes_30d": recent_guardian_reply_minutes(guardian.id, db) if guardian.is_approved else None,
         "is_available": guardian.is_available,
         "is_approved": guardian.is_approved,
         "total_responses": guardian.total_responses,
@@ -123,6 +127,40 @@ async def get_guardian_profile(
         "document_request": status_details(db, "guardian", guardian.id),
         "created_at": guardian.created_at.isoformat()
     }
+
+def recent_guardian_reply_minutes(guardian_id: int, db: Session):
+    """Average time from report creation to the guardian's first acceptance per report."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+    replies = (db.query(Incident.created_at, func.min(GuardianResponse.response_time))
+               .join(GuardianResponse, GuardianResponse.incident_id == Incident.id)
+               .filter(GuardianResponse.guardian_id == guardian_id,
+                       GuardianResponse.response_type == "ACCEPTED",
+                       GuardianResponse.response_time >= cutoff,
+                       GuardianResponse.response_time >= Incident.created_at)
+               .group_by(Incident.id, Incident.created_at).all())
+    if not replies:
+        return None
+    minutes = [(accepted.replace(tzinfo=accepted.tzinfo or timezone.utc) - created.replace(tzinfo=created.tzinfo or timezone.utc)).total_seconds() / 60 for created, accepted in replies]
+    return round(sum(minutes) / len(minutes), 1)
+
+
+class AlertRadiusRequest(BaseModel):
+    radius_km: Literal[1, 2, 5] | None
+
+
+@router.put('/alert-radius')
+def update_alert_radius(
+    settings: AlertRadiusRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    guardian = GuardianService.get_guardian_by_user_id(current_user.id, db)
+    if not guardian or not guardian.is_approved:
+        raise HTTPException(status_code=403, detail="Only approved guardians can update their alert radius")
+    guardian.alert_radius_km = settings.radius_km
+    db.commit()
+    return {"alert_radius_km": guardian.alert_radius_km}
+
 
 PROFILE_NEARBY_RADIUS_KM = 2.0
 

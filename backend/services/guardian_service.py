@@ -97,7 +97,9 @@ class GuardianService:
                     guardian.current_lat, guardian.current_lng
                 )
                 
-                if distance <= max_distance_km:
+                personal_radius = getattr(guardian, "alert_radius_km", None)
+                radius = min(max_distance_km, personal_radius) if personal_radius is not None else max_distance_km
+                if distance <= radius:
                     guardians_with_distance.append((guardian, distance))
         
         # Sort by distance and return top N
