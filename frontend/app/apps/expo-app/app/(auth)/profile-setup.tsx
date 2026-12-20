@@ -58,7 +58,14 @@ export default function ProfileSetupScreen() {
   const focused = useIsFocused();
   const { width } = useWindowDimensions();
   const panelWidth = Math.min(width, 440);
-  const [form, setForm] = useRegistrationField<Form>('profile.setup', initial);
+  const [previousDetails] = useState(() => RegistrationDraft.openField('civilian.formData', {
+    fullName: '', email: '', emergencyContactName: '', emergencyContactPhone: '', bloodGroup: '',
+  }).initial);
+  const savedBlood = profileBloodGroups.find(group => group === previousDetails.bloodGroup) ?? '';
+  const [form, setForm] = useRegistrationField<Form>('profile.setup', {
+    ...initial, name: previousDetails.fullName, email: previousDetails.email,
+    telephone: previousDetails.emergencyContactPhone, blood: savedBlood,
+  });
   const [errors, setErrors] = useState<Validation>({});
   const [active, setActive] = useState<Active>(null);
   const [keyboard, setKeyboard] = useState(false);
@@ -185,7 +192,10 @@ export default function ProfileSetupScreen() {
     try {
       await RegistrationDraft.submit({
         name: form.name.trim(), age: Number(form.age.trim()), email: form.email.trim(),
-        emergencyContactPhone: form.telephone.trim(), bloodGroup: form.blood,
+        emergencyContactPhone: form.telephone.trim(),
+        emergencyContactName: form.telephone.trim() === previousDetails.emergencyContactPhone.trim()
+          ? previousDetails.emergencyContactName.trim() : undefined,
+        bloodGroup: form.blood,
       });
       if (alive.current) router.replace('/(online)/home');
     } catch (cause) {

@@ -1,36 +1,18 @@
-import React, { useCallback, useRef } from 'react';
-import { SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useRef } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
-import { ArrowRight, Building2, HandHeart, ShieldCheck, UserRound } from 'lucide-react-native';
-import { AppBar, Card, ProgressBars } from '../../components/ui';
-import { colors, radius, spacing, typography } from '../config/theme';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { VerificationHeader } from '../../components/auth/VerificationHeader';
+import { AccountRoleCard } from '../../components/profile/AccountRoleCard';
+import { authColors, authFonts } from '../config/authTheme';
 import RegistrationDraft from '../services/registrationDraft';
 
 const roles = [
-  {
-    title: 'Citizen',
-    description: 'Set up your profile to report emergencies and track help.',
-    icon: UserRound,
-    route: '/(auth)/(profile-forms)/civilian',
-  },
-  {
-    title: 'Guardian',
-    description: 'Apply to respond to emergency alerts in your community.',
-    icon: ShieldCheck,
-    route: '/(auth)/(profile-forms)/guardian',
-  },
-  {
-    title: 'Volunteer',
-    description: 'Apply to provide medical or logistics support.',
-    icon: HandHeart,
-    route: '/(auth)/(profile-forms)/volunteer-kyc',
-  },
-  {
-    title: 'Organization',
-    description: 'Apply on behalf of an NGO or emergency service provider.',
-    icon: Building2,
-    route: '/(auth)/(profile-forms)/organization',
-  },
+  { role: 'citizen', label: 'Citizen', route: '/(auth)/(profile-forms)/civilian' },
+  { role: 'guardian', label: 'Guardian', route: '/(auth)/(profile-forms)/guardian' },
+  { role: 'volunteer', label: 'Volunteer', route: '/(auth)/(profile-forms)/volunteer-kyc' },
+  { role: 'organization', label: 'Organization', route: '/(auth)/(profile-forms)/organization' },
 ] as const;
 
 export default function SelectTypeScreen() {
@@ -58,26 +40,17 @@ export default function SelectTypeScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <AppBar title="Registration" onBack={backToDocuments} />
+      <StatusBar style="dark" />
+      <View style={styles.header}>
+        <VerificationHeader title="Registration" step={3} onBack={backToDocuments} />
+      </View>
       <ScrollView contentContainerStyle={styles.content}>
-        <ProgressBars step={2} />
         <Text accessibilityRole="header" style={styles.title}>Choose your role</Text>
-        <Text style={styles.subtitle}>Choose how you want to use Bachau to open your form.</Text>
         <View style={styles.list}>
-          {roles.map(({ title, description, icon: Icon, route }) => (
-            <Card key={route} onPress={() => openForm(route)}>
-              <View style={styles.row}>
-                <View style={styles.tile}>
-                  <Icon size={20} color={colors.text} strokeWidth={1.75} />
-                </View>
-                <View style={styles.copy}>
-                  <Text style={styles.label}>{title}</Text>
-                  <Text style={styles.description}>{description}</Text>
-                </View>
-                <ArrowRight size={18} color={colors.text3} strokeWidth={1.75} />
-              </View>
-            </Card>
+          {roles.map(({ role, label, route }) => (
+            <Pressable key={role} accessibilityRole="button" accessibilityLabel={label} onPress={() => openForm(route)}>
+              <AccountRoleCard role={role} />
+            </Pressable>
           ))}
         </View>
       </ScrollView>
@@ -86,17 +59,9 @@ export default function SelectTypeScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  content: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: spacing.lg },
-  title: { ...typography.titleLarge, color: colors.text, marginTop: spacing.lg },
-  subtitle: { ...typography.body, color: colors.text2, marginTop: spacing.xs },
-  list: { gap: spacing.sm, marginTop: spacing.lg },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  tile: {
-    width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.surface2,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  copy: { flex: 1, gap: spacing.xs },
-  label: { ...typography.headline, color: colors.text },
-  description: { ...typography.body, color: colors.text2 },
+  screen: { flex: 1, backgroundColor: authColors.paper },
+  header: { width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 12 },
+  content: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, paddingBottom: 36 },
+  title: { color: authColors.ink, fontFamily: authFonts.heading, fontSize: 29, marginVertical: 14 },
+  list: { gap: 12 },
 });
