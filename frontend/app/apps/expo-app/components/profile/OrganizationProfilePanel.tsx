@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -21,14 +21,21 @@ const incidentCards = new Map<string, (typeof homeCategories)[number]>(homeCateg
 const stateLabel: Record<string, string> = { active: 'New', in_progress: 'Open', resolved: 'Closed', cancelled: 'Cancelled' };
 type Section = typeof sections[number];
 
-export function OrganizationProfilePanel({ organization, logo, userId, session, active, offline }: {
-  organization: MyOrganization; logo?: string | null; userId: number; session: number; active: boolean; offline: boolean;
+export function OrganizationProfilePanel({ organization, logo, userId, session, active, offline, onLeave }: {
+  organization: MyOrganization; logo?: string | null; userId: number; session: number; active: boolean; offline: boolean; onLeave: () => void;
 }) {
   const router = useRouter();
   const [section, setSection] = useState<Section>('Overview');
   const approved = organization.stage === 'approved';
   const member = organization.members?.find(person => person.user_id === userId);
   const role = organization.is_owner ? 'Owner' : member ? formatRole(member.role) : 'Member';
+  const previousRole = useRef(role);
+  const [roleChanged, setRoleChanged] = useState(false);
+  useEffect(() => {
+    if (role === previousRole.current) return;
+    previousRole.current = role;
+    setRoleChanged(true);
+  }, [role]);
   const canLoad = active && approved && !offline;
   const access = useQuery({
     queryKey: ['profile', 'organization-workspace-access', session, organization.id],
@@ -109,6 +116,9 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
         <Text style={[styles.tabText, section === item && styles.selectedText]}>{item}</Text>
       </Pressable>)}
     </ScrollView>
+    {roleChanged && <View accessibilityLiveRegion="polite" style={styles.roleNotice}>
+      <Text style={[styles.label, styles.roleNoticeText]}>Your role changed to {role}.</Text>
+    </View>}
     {!approved ? <GlassSurface variant="panel" style={styles.panel}>
       <Text style={styles.title}>{organization.stage === 'rejected' ? 'Application declined' : 'Under review'}</Text>
       <Text style={styles.detail}>{organization.stage === 'rejected' ? 'Open your application to see the decision.' :
@@ -168,7 +178,8 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
         </Pressable>}
       </GlassSurface>}
       {section === 'Settings' && <OrganizationSettings key={organization.id} organization={organization}
-        session={session} logo={logo} offline={offline} role={role} onOpenStatus={status} />}
+        session={session} logo={logo} offline={offline} role={role} onOpenStatus={status} onLeave={onLeave}
+        onOpenMembers={() => setSection('Members')} />}
     </>}
   </View>;
 }
@@ -221,6 +232,8 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: authColors.line },
   panelHeading: { flexDirection: 'row', gap: 8, justifyContent: 'space-between', alignItems: 'center' },
   closedTitle: { marginTop: 14 },
+  roleNotice: { backgroundColor: '#FFF0CD', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12 },
+  roleNoticeText: { color: '#775000' },
   memberRow: { minHeight: 68, paddingVertical: 8 },
   rowAction: { minWidth: 48, minHeight: 48, borderRadius: 24,
     alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEECE7' },

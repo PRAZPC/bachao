@@ -12,8 +12,8 @@ import { GlassSurface } from '../ui/GlassSurface';
 import { RoleStatusAction } from './RoleStatusSheet';
 import { organizationProfileKey, organizationAlertAccessKey } from './useRoleApplicationStatus';
 
-export function OrganizationSettings({ organization, session, logo, offline, role, onOpenStatus }: {
-  organization: MyOrganization; session: number; logo?: string | null; offline: boolean; role: string; onOpenStatus: () => void;
+export function OrganizationSettings({ organization, session, logo, offline, role, onOpenStatus, onLeave, onOpenMembers }: {
+  organization: MyOrganization; session: number; logo?: string | null; offline: boolean; role: string; onOpenStatus: () => void; onLeave: () => void; onOpenMembers: () => void;
 }) {
   const queryClient = useQueryClient();
   const current = { name: organization.name, zone: organization.zone ?? '', contact_phone: organization.contact_phone ?? '' };
@@ -115,6 +115,7 @@ export function OrganizationSettings({ organization, session, logo, offline, rol
       }));
       void queryClient.invalidateQueries({ queryKey: profileKey });
       void queryClient.invalidateQueries({ queryKey: [...organizationAlertAccessKey, session] });
+      onLeave();
     } catch {
       setNotice('Couldn’t leave the organization. Try again.');
       void queryClient.invalidateQueries({ queryKey: profileKey });
@@ -168,7 +169,11 @@ export function OrganizationSettings({ organization, session, logo, offline, rol
     <GlassSurface variant="panel" style={styles.panel}>
       <Text accessibilityRole="header" style={styles.title}>Membership</Text>
       <Text style={styles.detail}>{role}</Text>
-      {organization.is_owner ? <Text style={styles.detail}>The owner stays with the organization.</Text> : confirmLeave ? <>
+      {organization.is_owner ? <>
+        <Text style={styles.label}>Leave organization</Text>
+        <Text style={styles.detail}>You’re the owner. Bachao staff can help with ownership changes.</Text>
+        <RoleStatusAction label="View members" variant="secondary" onPress={onOpenMembers} />
+      </> : confirmLeave ? <>
         <Text style={styles.label}>Leave {organization.name}?</Text>
         <Text style={styles.detail}>You’ll lose access to this organization’s alerts and incidents.</Text>
         <RoleStatusAction label={busy ? 'Leaving…' : 'Leave organization'} variant="danger" onPress={() => void leave()} disabled={offline || busy} />

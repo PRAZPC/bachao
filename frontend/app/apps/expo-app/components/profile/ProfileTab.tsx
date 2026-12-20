@@ -168,7 +168,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
       {guardianPage ? <GuardianProfilePanel key={session} profile={guardian} session={session}
         active={active} offline={offline} reduced={reduced} area={place} /> : organizationPage ? (
         organization && user ? <OrganizationProfilePanel key={organization.id} organization={organization} logo={logo} userId={user.id}
-          session={session} active={active} offline={offline} /> : <GlassSurface variant="panel" style={styles.notice}>
+          session={session} active={active} offline={offline} onLeave={() => selectMode('personal')} /> : <GlassSurface variant="panel" style={styles.notice}>
           <Text style={styles.error}>{offline ? 'Reconnect to open this organization.' :
             scopedWorkspace.isFetching || organizationQuery.isFetching ? 'Loading organization…' : 'This organization is unavailable.'}
           </Text>
