@@ -1,4 +1,5 @@
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, Stack, usePathname } from 'expo-router';
+import { GuardianAlertBanner } from '../../components/guardian/GuardianAlertBanner';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -11,6 +12,7 @@ import { Session } from '../services/session';
  */
 export default function OnlineLayout() {
   const reduced = useReducedMotion();
+  const pathname = usePathname();
   const sheetOptions = { presentation: 'transparentModal', animation: 'none' } as const;
   const [gate, setGate] = useState<'checking' | 'allowed' | 'denied'>('checking');
 
@@ -33,26 +35,30 @@ export default function OnlineLayout() {
   if (gate === 'denied') return <Redirect href="/(auth)/sign-up" />;
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        animation: reduced ? 'none' : 'fade',
-        gestureEnabled: true,
-      }}
-    >
-      <Stack.Screen name="home" />
-      <Stack.Screen name="sub-emergency" />
-      <Stack.Screen name="profile" />
-      <Stack.Screen name="account-details" options={sheetOptions} />
-      <Stack.Screen name="guardian-incidents" />
-      <Stack.Screen name="organization-alerts" />
-      <Stack.Screen name="organization-members" options={sheetOptions} />
-      <Stack.Screen name="organization-status" options={sheetOptions} />
-      <Stack.Screen name="volunteer-status" options={sheetOptions} />
-    </Stack>
+    <View style={styles.content}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: reduced ? 'none' : 'fade',
+          gestureEnabled: true,
+        }}
+      >
+        <Stack.Screen name="home" />
+        <Stack.Screen name="sub-emergency" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="account-details" options={sheetOptions} />
+        <Stack.Screen name="guardian-incidents" />
+        <Stack.Screen name="organization-alerts" />
+        <Stack.Screen name="organization-members" options={sheetOptions} />
+        <Stack.Screen name="organization-status" options={sheetOptions} />
+        <Stack.Screen name="volunteer-status" options={sheetOptions} />
+      </Stack>
+      <GuardianAlertBanner active={pathname !== '/guardian-incidents'} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  content: { flex: 1, backgroundColor: authColors.paper },
   loading: { flex: 1, backgroundColor: authColors.paper, justifyContent: 'center', alignItems: 'center' },
 });
