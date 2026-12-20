@@ -18,7 +18,7 @@ import { ProfileTab } from '../profile/ProfileTab';
 import { HomeMap } from '../home/HomeMap';
 import { HomeActivity } from '../home/HomeActivity';
 import { ServiceDirections } from '../services/ServiceDirections';
-import type { DirectoryPlace } from '../services/serviceDirectory';
+import { useNearbyDestination } from '../services/useNearbyDestination';
 import { ServiceDirectory } from '../services/ServiceDirectoryPanel';
 import { SOSReview } from '../reporting/SOSReview';
 import { useHomeTileEntrance } from '../home/useHomeTileEntrance';
@@ -80,13 +80,23 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
   const profileDemo = __DEV__ && tab === 'profile-demo';
   const [activeTab, setActiveTab] = useState<HomeTab>(firstTab);
   const [visited, setVisited] = useState<ReadonlySet<HomeTab>>(() => new Set(['home', firstTab]));
-  const [destination, setDestination] = useState<DirectoryPlace | null>(null);
+  const showTab = useCallback((next: HomeTab) => {
+    setVisited(previous => previous.has(next) ? previous : new Set([...previous, next]));
+    setActiveTab(next);
+  }, []);
+  const resumeDirections = useCallback(() => showTab('services'), [showTab]);
+  const persistDirections = !guest && !servicesDemo;
+  const { destination, selectDestination, cancelRestore } = useNearbyDestination(
+    persistDirections && !legacyEntry && !hasReportLink && (!tab || tab === 'services'),
+    persistDirections,
+    resumeDirections,
+  );
   const [directionsMap, setDirectionsMap] = useState<HomeMapState | null>(null);
   const showsMapOverlay = activeTab !== 'home' && !destination;
   const closeDirections = useCallback(() => {
-    setDestination(null);
+    selectDestination(null);
     setDirectionsMap(null);
-  }, []);
+  }, [selectDestination]);
   const [review, setReview] = useState<{ category: HomeCategory; problem?: HomeProblem; legacy?: boolean } | null>(() =>
     legacyEntry === 'review' ? { category: legacyCategory ?? homeCategories[0], legacy: true } : null);
   const [reviewHeight, setReviewHeight] = useState(487);
@@ -110,11 +120,6 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
     if (alertsVisible) closeAlerts();
     else selectDrawerTab('alerts');
   }
-
-  const showTab = useCallback((next: HomeTab) => {
-    setVisited(previous => previous.has(next) ? previous : new Set([...previous, next]));
-    setActiveTab(next);
-  }, []);
 
   useEffect(() => {
     if (tab && !guest) showTab(linkedTab(tab));
@@ -229,6 +234,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
 
   function selectTab(tab: HomeTab) {
     if (reviewBusy) return;
+    cancelRestore();
     if (guest && tab === 'profile') {
       if (router.canGoBack()) router.back();
       else router.replace('/(auth)/sign-up');
@@ -245,6 +251,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
 
   function report(category: HomeCategory, problem?: HomeProblem) {
     Keyboard.dismiss();
+    closeDirections();
     closeAlerts();
     setCollapsed(false);
     setReviewHeight(487);
@@ -296,7 +303,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
           <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
             reduced={reduced} animateEntrance={false} location={servicesDemo ? null : location} locating={!servicesDemo && locating}
             locationDenied={!servicesDemo && locationDenied} onRefreshLocation={refreshLocation}
-            demo={servicesDemo} offline={manualOffline} onDirections={setDestination} onEmergency={() => {
+            demo={servicesDemo} offline={manualOffline} onDirections={selectDestination} onEmergency={() => {
               setState(idle);
               setCollapsed(false);
               selectTab('home');

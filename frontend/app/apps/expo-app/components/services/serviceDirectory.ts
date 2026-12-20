@@ -79,9 +79,16 @@ function distanceKm(from: ServiceLocation, to: ServiceLocation) {
   return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+function directoryPlaces(): DirectoryPlace[] {
+  return (require('./nepalServicePlaces.json') as { places: DirectoryPlace[] }).places;
+}
+
+export function findDirectoryPlace(id: string) {
+  return directoryPlaces().find(place => place.id === id) ?? null;
+}
+
 export function nearbyPlaces(location: ServiceLocation) {
-  const { places } = require('./nepalServicePlaces.json') as { places: DirectoryPlace[] };
-  return places
+  return directoryPlaces()
     .filter(place => Math.abs(place.latitude - location.latitude) <= 0.028
       && Math.abs(place.longitude - location.longitude) <= 0.033)
     .map(place => ({ ...place, distance: distanceKm(location, place) }))
