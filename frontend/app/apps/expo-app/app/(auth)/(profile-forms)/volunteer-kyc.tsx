@@ -81,6 +81,7 @@ function DocRow({
 const VolunteerKYCScreen = () => {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromAccount = from === 'profile' || from === 'status';
 
   const [formData, setFormData] = useRegistrationField('volunteer-kyc.formData', {
     fullName: '',
@@ -90,7 +91,7 @@ const VolunteerKYCScreen = () => {
     specialization: '',
     yearsOfExperience: '',
     organization: '',
-  }, from === 'profile');
+  }, fromAccount);
 
   const [documents, setDocuments] = useRegistrationField('volunteer-kyc.documents', {
     medicalId: null as string | null,
@@ -99,12 +100,12 @@ const VolunteerKYCScreen = () => {
     profilePhoto: null as string | null,
     additionalCert1: null as string | null,
     additionalCert2: null as string | null,
-  }, from === 'profile');
+  }, fromAccount);
 
-  const [ownerAge, setOwnerAge] = useRegistrationField('volunteer-kyc.ownerAge', '', from === 'profile');
+  const [ownerAge, setOwnerAge] = useRegistrationField('volunteer-kyc.ownerAge', '', fromAccount);
   const submitInFlight = React.useRef(false);
   const [submitting, setSubmitting] = useState(false);
-  const applicationExit = useRoleApplicationExit(from, 'volunteer-kyc', submitting);
+  const applicationExit = useRoleApplicationExit(from, 'volunteer-kyc', submitting, '/(online)/volunteer-status');
   const [error, setError] = useState('');
   // Mid sign-up the account is created together with the application, which needs the age.
   const needsAge = RegistrationDraft.hasSession();
@@ -214,7 +215,9 @@ const VolunteerKYCScreen = () => {
         documents,
       });
       applicationExit.clearDraft();
-      if (from === 'profile') {
+      if (from === 'status') {
+        applicationExit.leave();
+      } else if (fromAccount) {
         router.replace('/(online)/volunteer-status');
       } else {
         router.replace('/(auth)/(profile-forms)/v-application-submitted');
@@ -242,7 +245,7 @@ const VolunteerKYCScreen = () => {
 
   return (
     <RoleApplicationForm title="Volunteer application" description="Share your background and documents so Bachao can review your volunteer application."
-      onBack={submitting ? undefined : applicationExit.requestLeave} showRegistrationStep={from !== 'profile'}
+      onBack={submitting ? undefined : applicationExit.requestLeave} showRegistrationStep={!fromAccount}
       error={error} submit={{ label: 'Submit for verification', valid: Boolean(isFormValid()), busy: submitting, onPress: handleSubmit }}
       overlays={<>
         {dropdownVisible && (

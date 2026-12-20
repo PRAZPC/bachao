@@ -27,10 +27,11 @@ const roleInfo = {
   },
 };
 
-export function AccountRoleCard({ role, status, action, details }: {
+export function AccountRoleCard({ role, status, action, secondaryAction, details }: {
   role: keyof typeof roleInfo;
   status?: { label: string; tone?: 'ok' | 'warn' };
   action?: { label: string; onPress: () => void };
+  secondaryAction?: { label: string; onPress: () => void };
   details?: string;
 }) {
   const { title, description, Icon } = roleInfo[role];
@@ -48,6 +49,7 @@ export function AccountRoleCard({ role, status, action, details }: {
       {status && <RoleStatusLabel label={status.label} tone={status.tone} />}
       {details && <Text style={roleStatusText.body}>{details}</Text>}
       {action && <RoleStatusAction label={action.label} onPress={action.onPress} variant="secondary" />}
+      {secondaryAction && <RoleStatusAction label={secondaryAction.label} onPress={secondaryAction.onPress} variant="ghost" />}
     </RoleStatusCard>
   );
 }

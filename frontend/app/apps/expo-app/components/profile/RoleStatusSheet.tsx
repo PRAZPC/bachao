@@ -48,6 +48,21 @@ export function RoleStatusCard({ children }: { children: ReactNode }) {
   return <View style={styles.card}>{children}</View>;
 }
 
+export function RoleApplicationProgress({ steps }: { steps: readonly { key: string; label: string; reached: boolean }[] }) {
+  if (!steps.length) return null;
+  return (
+    <RoleStatusCard>
+      <Text accessibilityRole="header" style={roleStatusText.title}>Application progress</Text>
+      {steps.map(step => (
+        <View key={step.key} style={roleStatusText.progressRow}>
+          <Text style={roleStatusText.stepLabel}>{step.label}</Text>
+          <RoleStatusLabel label={step.reached ? 'Reached' : 'Pending'} tone={step.reached ? 'ok' : 'neutral'} />
+        </View>
+      ))}
+    </RoleStatusCard>
+  );
+}
+
 export function RoleApplicationStatusNotice({ state, hasData, fetching, onRetry }: {
   state: 'offline' | 'error' | 'loading' | null;
   hasData: boolean;
@@ -96,7 +111,7 @@ export const roleStatusText = StyleSheet.create({
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { fontFamily: authFonts.heading, fontSize: 18, color: authColors.ink },
   body: { fontFamily: authFonts.body, fontSize: 14, color: authColors.muted },
-  stepLabel: { fontFamily: authFonts.semibold, fontSize: 14, color: authColors.ink, flex: 1 },
+  stepLabel: { fontFamily: authFonts.semibold, fontSize: 14, color: authColors.ink, flex: 1, includeFontPadding: false },
 });
 
 const styles = StyleSheet.create({
