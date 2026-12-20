@@ -11,18 +11,44 @@ type Responder = { name?: string | null; role?: string | null; verified?: boolea
 
 export function TrackingPanel({
   bottom, reduced, onHeightChange, step, connection, restored, lastPosition, stalePosition = false, reference, category, art, responder, eta, estimateDetail, detail,
-  emergencyNumber, onCall, onSafe, onBack, onRetry, rechecking,
+  emergencyNumber, onCall, onSafe, onBack, onRetry, rechecking, closureError, closingReport, onRetryClosure, onKeepTracking,
 }: {
   bottom: number; reduced: boolean; onHeightChange: (height: number) => void;
   step: Exclude<ReporterStep, 'resolved' | 'cancelled'>;
   connection: SOSConnection; restored: boolean; lastPosition: boolean; stalePosition?: boolean; reference: string; category: string; art?: ImageSourcePropType;
   responder?: Responder; eta?: number; estimateDetail?: string; detail?: string;
+  closureError: string; closingReport: boolean; onRetryClosure: () => void; onKeepTracking: () => void;
   emergencyNumber: string; onCall?: () => void; onSafe: () => void; onBack: () => void; onRetry: () => void; rechecking: boolean;
 }) {
   const interrupted = connection !== 'connected' || stalePosition;
   const headline = step === 'arrived' ? 'Your responder has arrived.' :
     step === 'on_the_way' ? (interrupted ? 'Your responder was on the way.' : 'Your responder is on the way.') :
       'Your responder is coming.';
+  if (closureError) {
+    return (
+      <TrackingDrawer bottom={bottom} reduced={reduced} onHeightChange={onHeightChange} onGripLongPress={onKeepTracking}>
+        <View style={[styles.notice, styles.errorNotice]} accessibilityRole="alert">
+          <HomeIcon name="warning" color="#8A2412" />
+          <Text style={[styles.noticeText, styles.errorText]}>{closureError}</Text>
+        </View>
+        <TrackingProgress step={step} />
+        <Text accessibilityRole="header" style={[styles.title, styles.heading]}>
+          {step === 'sent' ? 'Report received' : headline}
+        </Text>
+        <View style={styles.actions}>
+          <Pressable accessibilityRole="button" disabled={closingReport}
+            accessibilityState={{ disabled: closingReport, busy: closingReport }}
+            style={[styles.action, styles.primary]} onPress={onRetryClosure}>
+            <Text style={[styles.actionText, styles.primaryText]}>{closingReport ? 'Closing…' : 'Try again'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={closingReport} accessibilityState={{ disabled: closingReport }}
+            style={styles.action} onPress={onKeepTracking}>
+            <Text style={styles.actionText}>Keep help coming</Text>
+          </Pressable>
+        </View>
+      </TrackingDrawer>
+    );
+  }
   if (connection === 'unavailable') {
     return (
       <TrackingDrawer bottom={bottom} reduced={reduced} onHeightChange={onHeightChange} onGripLongPress={onBack}>

@@ -11,8 +11,8 @@ import { ReportSheet } from './ReportSheet';
 const tickEntrance = ZoomIn.duration(700).easing(Easing.bezierFn(0.22, 1, 0.36, 1))
   .reduceMotion(ReduceMotion.System);
 
-export function ReportClosureConfirmation({ pending, error, onKeepTracking, onConfirm }: {
-  pending: boolean; error: string; onKeepTracking: () => void; onConfirm: () => void;
+export function ReportClosureConfirmation({ pending, onKeepTracking, onConfirm }: {
+  pending: boolean; onKeepTracking: () => void; onConfirm: () => void;
 }) {
   const { bottom } = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -36,7 +36,6 @@ export function ReportClosureConfirmation({ pending, error, onKeepTracking, onCo
       <NativeAnimated.View style={[styles.dialog, { transform: [{ translateY: offset }] }]}>
       <Text accessibilityRole="header" style={styles.dialogTitle}>Are you safe now?</Text>
       <Text style={styles.dialogBody}>Confirm only if you no longer need help. This closes your report.</Text>
-      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       <View style={styles.actions}>
         <Pressable accessibilityRole="button" onPress={onKeepTracking} disabled={pending}
           style={[styles.modalButton, styles.keepTracking, pending && styles.pending]}>
@@ -44,7 +43,7 @@ export function ReportClosureConfirmation({ pending, error, onKeepTracking, onCo
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityState={{ busy: pending, disabled: pending }}
           onPress={onConfirm} disabled={pending} style={[styles.modalButton, styles.confirm, pending && styles.pending]}>
-          <Text style={styles.confirmText}>{pending ? 'Closing report…' : error ? 'Try again' : 'Yes, I’m safe'}</Text>
+          <Text style={styles.confirmText}>{pending ? 'Closing report…' : 'Yes, I’m safe'}</Text>
         </Pressable>
       </View>
       </NativeAnimated.View>
@@ -93,7 +92,6 @@ const styles = StyleSheet.create({
   dialog: { backgroundColor: '#fff', borderRadius: 32, padding: 22 },
   dialogTitle: { fontFamily: authFonts.heading, fontSize: 24, lineHeight: 29, color: authColors.ink, marginBottom: 6 },
   dialogBody: { fontFamily: authFonts.body, fontSize: 15, lineHeight: 21, color: authColors.muted, marginBottom: 18 },
-  error: { fontFamily: authFonts.semibold, color: '#A8301A', fontSize: 13, lineHeight: 18, marginBottom: 10 },
   actions: { gap: 10 },
   modalButton: { minHeight: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center', padding: 10 },
   confirm: { backgroundColor: authColors.soft },
