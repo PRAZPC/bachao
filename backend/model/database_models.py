@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, Text, ForeignKey, Enum as SQLEnum, Index, UniqueConstraint, CheckConstraint, text
+from sqlalchemy import Column, Integer, String, Float, LargeBinary, DateTime, Boolean, Text, ForeignKey, Enum as SQLEnum, Index, UniqueConstraint, CheckConstraint, text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from core.database import Base
@@ -294,6 +294,25 @@ class OrganizationMember(Base):
 
     organization = relationship("Organization", back_populates="members")
     user = relationship("User")
+
+
+class OrganizationLogo(Base):
+    __tablename__ = "organization_logos"
+
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True)
+    content_type = Column(String(16), nullable=False)
+    content = Column(LargeBinary, nullable=False)
+
+
+class OrganizationIncidentAction(Base):
+    __tablename__ = "organization_incident_actions"
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
+    incident_id = Column(Integer, ForeignKey("incidents.id"), nullable=False, index=True)
+    actor_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    status = Column(String(24), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class OrganizationEvent(Base):

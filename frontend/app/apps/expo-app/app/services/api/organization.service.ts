@@ -6,6 +6,7 @@ import type { ApplicationDocumentRequest } from '../applicationDocuments';
 
 import { API_ENDPOINTS } from '../../config/api.config';
 import ApiClient from './client';
+import { appendImage } from '../registrationDraft';
 
 export interface OrganizationRegisterResult {
     message: string;
@@ -66,6 +67,8 @@ export interface OrganizationIncident {
 export interface OrganizationIncidentList {
     organization: { id: number; name: string };
     incidents: OrganizationIncident[];
+    active_count?: number;
+    handled_count?: number;
 }
 
 export class OrganizationsService {
@@ -110,6 +113,16 @@ export class OrganizationsService {
             { status },
             { timeoutMs: 10000, retries: 0 },
         );
+    }
+
+    static getLogo(id: number) {
+        return ApiClient.get<{ logo: string | null }>('/organizations/' + id + '/logo', undefined, { retries: 0 });
+    }
+
+    static async setLogo(id: number, uri: string) {
+        const form = new FormData();
+        await appendImage(form, 'image', uri, 'organization-logo');
+        return ApiClient.upload<{ logo: string | null }>('/organizations/' + id + '/logo', form, { retries: 0 });
     }
 
     static saveDetails(id: number, details: { name: string; zone: string; contact_phone: string }) {

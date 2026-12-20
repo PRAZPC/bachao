@@ -19,6 +19,7 @@ import { ProfileRoles } from './ProfileRoles';
 import { GuardianProfilePanel } from './GuardianProfilePanel';
 import { ProfileSwitcher, type ProfileMode } from './ProfileSwitcher';
 import { OrganizationProfilePanel } from './OrganizationProfilePanel';
+import { OrganizationLogo, organizationLogoKey } from './OrganizationLogo';
 import { OrganizationsService } from '../../app/services/api/organization.service';
 import { guardianProfileKey, organizationProfileKey } from './useRoleApplicationStatus';
 import { HomeIcon } from '../home/HomeIcon';
@@ -101,6 +102,13 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
   const guardianPage = requestedMode === 'guardian' && guardian?.is_approved;
   const organizationPage = requestedMode === 'organization' && !!organization;
   const mode = guardianPage ? 'guardian' : organizationPage ? 'organization' : 'personal';
+  const logoQuery = useQuery({
+    queryKey: organizationLogoKey(session, organization?.id ?? 0),
+    queryFn: () => OrganizationsService.getLogo(organization!.id),
+    enabled: active && !offline && organizationPage && organization?.stage === 'approved',
+    retry: false,
+  });
+  const logo = logoQuery.isError ? undefined : logoQuery.data?.logo;
   const canSwitch = !!user?.is_verified && (guardian?.is_approved || !!organization || organizationQuery.isSuccess);
 
   function selectMode(next: ProfileMode) {
@@ -136,7 +144,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
           <Text accessibilityRole="header" style={styles.title}>{guardianPage ? 'Guardian' : organizationPage ? 'Organization' : 'Profile'}</Text>
           {canSwitch && <Pressable accessibilityRole="button" accessibilityLabel="Switch profile"
             accessibilityState={{ expanded: rolePickerOpen }} onPress={() => setRolePickerOpen(true)} style={styles.switcher}>
-            {photo.status === 'ready'
+            {organizationPage && organization ? <OrganizationLogo name={organization.name} uri={logo} size={36} /> : photo.status === 'ready'
               ? <Image source={{ uri: photo.uri }} fadeDuration={0} style={styles.switcherPhoto} />
               : <HomeIcon name="profile" color={authColors.muted} />}
             <ChevronDown size={16} color={authColors.muted} />
@@ -145,7 +153,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
       </AuthReveal>
       {guardianPage ? <GuardianProfilePanel key={session} profile={guardian} session={session}
         active={active} offline={offline} reduced={reduced} area={place} /> : organizationPage && organization && user ?
-        <OrganizationProfilePanel key={organization.id} organization={organization} userId={user.id}
+        <OrganizationProfilePanel key={organization.id} organization={organization} logo={logo} userId={user.id}
           session={session} active={active} offline={offline} /> : <>
       <AuthReveal active reduced={reduced || !animateEntrance} delay={70} duration={800}>
         {!demo && (offline || userQuery.isPending) && <View style={styles.banner}>
@@ -195,7 +203,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
     </ScrollView>
     {active && rolePickerOpen && canSwitch && user && <ProfileSwitcher mode={mode} reduced={reduced}
       name={user.name} photo={photo.status === 'ready' ? { uri: photo.uri } : undefined}
-      guardian={guardian?.is_approved ? guardian : null} organization={organization}
+      guardian={guardian?.is_approved ? guardian : null} organization={organization} organizationLogo={logo}
       onCreate={!organization && !offline && organizationQuery.isSuccess ? () => {
         setRolePickerOpen(false);
         router.push({ pathname: '/(auth)/(profile-forms)/organization', params: { from: 'profile' } });
@@ -216,7 +224,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 14 },
   titleSurface: { alignSelf: 'flex-start', borderRadius: 22, paddingVertical: 8, paddingHorizontal: 18,
     marginLeft: 2, marginBottom: 14 },
-  switcherTitle: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  switcherTitle: { alignSelf: 'stretch', minHeight: 72, marginLeft: 0, paddingRight: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   switcher: { minHeight: 46, minWidth: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingHorizontal: 6, borderRadius: 23, backgroundColor: 'rgba(255,255,255,.65)', borderWidth: 1, borderColor: authColors.line },
   switcherPhoto: { width: 34, height: 34, borderRadius: 17 },
