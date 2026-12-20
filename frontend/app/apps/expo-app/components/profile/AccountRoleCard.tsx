@@ -1,10 +1,15 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Building2, HeartHandshake, ShieldCheck } from 'lucide-react-native';
+import { Building2, HeartHandshake, ShieldCheck, UserRound } from 'lucide-react-native';
 
 import { authColors } from '../../app/config/authTheme';
 import { RoleStatusAction, RoleStatusCard, RoleStatusLabel, roleStatusText } from './RoleStatusSheet';
 
 const roleInfo = {
+  citizen: {
+    title: 'Citizen',
+    description: 'Report emergencies and track help.',
+    Icon: UserRound,
+  },
   guardian: {
     title: 'Guardian',
     description: 'Respond to emergency alerts in your community.',

@@ -1,9 +1,10 @@
 import React from 'react';
-import { Animated, Text, TextInput } from 'react-native';
+import { Animated, Pressable, Text, TextInput } from 'react-native';
 import { act, create } from 'react-test-renderer';
 import * as ImagePicker from 'expo-image-picker';
 import DocumentUpload from '../../app/(auth)/document-upload';
 import { DrawerTabs } from '../ui/DrawerTabs';
+import { VerificationHeader } from '../auth/VerificationHeader';
 import Verification from '../../app/(auth)/otp-verify';
 import RolePicker from '../../app/(auth)/user-type-select';
 import RegistrationDraft from '../../app/services/registrationDraft';
@@ -23,10 +24,12 @@ jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+  SafeAreaView: 'SafeAreaView',
 }));
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('../auth/IdentityPhotoSlot', () => ({ IdentityPhotoSlot: 'IdentityPhotoSlot' }));
 jest.mock('../auth/PhotoSourceDialog', () => ({ PhotoSourceDialog: 'PhotoSourceDialog' }));
+jest.mock('../profile/AccountRoleCard', () => ({ AccountRoleCard: 'AccountRoleCard' }));
 jest.mock('../onboarding/EntryButton', () => ({ EntryButton: 'EntryButton' }));
 jest.mock('../ui', () => ({
   AppBar: 'AppBar', Button: 'Button', Card: 'Card', ProgressBars: 'ProgressBars',
@@ -152,8 +155,7 @@ test.each([
   ['Organization', 'organization'],
 ])('%s opens its own form with one tap and ignores an immediate second tap', (label, route) => {
   mount(<RolePicker />);
-  const card = tree.root.findAllByType('Card').find(item =>
-    item.findAllByType(Text).some(text => text.props.children === label));
+  const card = tree.root.findAllByType(Pressable).find(item => item.props.accessibilityLabel === label);
   expect(card).toBeDefined();
   act(() => { card.props.onPress(); card.props.onPress(); });
   expect(mockRouter.push.mock.calls).toEqual([[`/(auth)/(profile-forms)/${route}`]]);
@@ -161,7 +163,7 @@ test.each([
 
 test('Back from role selection returns to the existing document screen', () => {
   mount(<RolePicker />);
-  act(() => { tree.root.findByType('AppBar').props.onBack(); });
+  act(() => { tree.root.findByType(VerificationHeader).props.onBack(); });
   expect(mockRouter.back).toHaveBeenCalledTimes(1);
   expect(mockRouter.push).not.toHaveBeenCalled();
 });
@@ -170,7 +172,7 @@ test('role selection without a session routes to the document recovery screen', 
   RegistrationDraft.hasSession.mockReturnValue(false);
   mount(<RolePicker />);
   expect(tree.root.findByType('Redirect').props.href).toBe('/(auth)/document-upload');
-  expect(tree.root.findAllByType('Card')).toHaveLength(0);
+  expect(tree.root.findAllByType(Pressable)).toHaveLength(0);
 });
 
 
