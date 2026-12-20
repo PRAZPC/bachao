@@ -7,19 +7,14 @@ from model.database_models import (
     VolunteerApplication, VolunteerDocument, VolunteerEvent, VolunteerStage as S, User
 )
 
+from services.application_documents import DOCUMENT_LABELS, DocumentRequestError, lock_application, require_no_pending_request
+
 MAX_NOTE_LENGTH = 500
 
 # Stages an application passes through, in order. Rejection is possible before approval.
 OPEN_STAGES = (S.SUBMITTED, S.VERIFIED)
 
-SLOT_LABELS = {
-    "profile_photo": "Profile photo",
-    "medical_id": "Medical ID / license",
-    "police_id": "Police ID",
-    "certifications": "Certifications",
-    "additional_cert_1": "Additional certificate 1",
-    "additional_cert_2": "Additional certificate 2",
-}
+SLOT_LABELS = DOCUMENT_LABELS["volunteer"]
 
 
 class VolunteerError(Exception):
@@ -39,10 +34,14 @@ def _clean(value, label: str, max_len: int, required: bool = True) -> Optional[s
     return value or None
 
 
-def _get(application_id: int, db: Session) -> VolunteerApplication:
-    application = db.query(VolunteerApplication).filter(VolunteerApplication.id == application_id).first()
-    if not application:
+def _review(application_id: int, db: Session) -> VolunteerApplication:
+    application = lock_application(db, "volunteer", application_id)
+    if application is None:
         raise VolunteerError(404, "Volunteer application not found")
+    try:
+        require_no_pending_request(db, "volunteer", application.id)
+    except DocumentRequestError as error:
+        raise VolunteerError(error.status_code, str(error)) from error
     return application
 
 
@@ -125,7 +124,7 @@ class VolunteerService:
 
     @staticmethod
     def verify(application_id: int, actor_id, note, db: Session) -> VolunteerApplication:
-        application = _get(application_id, db)
+        application = _review(application_id, db)
         _expect(application, S.SUBMITTED)
         _event(application, S.VERIFIED, actor_id, _clean(note, "Note", MAX_NOTE_LENGTH, required=False), db)
         db.commit()
@@ -133,7 +132,7 @@ class VolunteerService:
 
     @staticmethod
     def approve(application_id: int, actor_id, note, db: Session) -> VolunteerApplication:
-        application = _get(application_id, db)
+        application = _review(application_id, db)
         _expect(application, S.VERIFIED)
         _event(application, S.APPROVED, actor_id, _clean(note, "Note", MAX_NOTE_LENGTH, required=False), db)
         db.commit()
@@ -142,7 +141,7 @@ class VolunteerService:
     @staticmethod
     def reject(application_id: int, actor_id, reason, db: Session, document_dir: Optional[str] = None) -> VolunteerApplication:
         """Reject an open application. With document_dir, its photos are deleted from that folder (the rows and the audit trail stay)."""
-        application = _get(application_id, db)
+        application = _review(application_id, db)
         _expect(application, *OPEN_STAGES)
         reason = _clean(reason, "Reason", MAX_NOTE_LENGTH)
         application.rejection_reason = reason

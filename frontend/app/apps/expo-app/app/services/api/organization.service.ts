@@ -1,3 +1,4 @@
+import type { ApplicationDocumentRequest } from '../applicationDocuments';
 /**
  * Organizations Service
  * Organization applications and the signed-in user's organization
@@ -20,6 +21,7 @@ export interface OrganizationMember {
 }
 
 export interface MyOrganization {
+    document_request?: ApplicationDocumentRequest | null;
     id: number;
     name: string;
     organization_type: string;

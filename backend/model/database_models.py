@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, Text, ForeignKey, Enum as SQLEnum, Index, UniqueConstraint, text
+from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, Text, ForeignKey, Enum as SQLEnum, Index, UniqueConstraint, CheckConstraint, text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from core.database import Base
@@ -349,6 +349,35 @@ class VolunteerEvent(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     application = relationship("VolunteerApplication", back_populates="events")
+
+
+class ApplicationDocumentRequest(Base):
+    """A staff request and its eventual replacement on the original application."""
+
+    __tablename__ = "application_document_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "(CASE WHEN guardian_id IS NULL THEN 0 ELSE 1 END + "
+            "CASE WHEN volunteer_id IS NULL THEN 0 ELSE 1 END + "
+            "CASE WHEN organization_id IS NULL THEN 0 ELSE 1 END) = 1",
+            name="ck_application_document_request_target",
+        ),
+        UniqueConstraint("guardian_id", "pending", name="uq_pending_guardian_document_request"),
+        UniqueConstraint("volunteer_id", "pending", name="uq_pending_volunteer_document_request"),
+        UniqueConstraint("organization_id", "pending", name="uq_pending_organization_document_request"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    guardian_id = Column(Integer, ForeignKey("guardians.id", ondelete="CASCADE"), index=True)
+    volunteer_id = Column(Integer, ForeignKey("volunteer_applications.id", ondelete="CASCADE"), index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    requested_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    slot = Column(String(30), nullable=False)
+    note = Column(String(500), nullable=False)
+    # NULL frees the unique pending slot while preserving completed requests for review.
+    pending = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    replaced_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class ReplayExecution(Base):

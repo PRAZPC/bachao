@@ -5,6 +5,8 @@ from typing import List, Optional
 from datetime import datetime
 import math
 
+from services.application_documents import lock_application, require_no_pending_request
+
 DEFAULT_DISPATCH_RADIUS_KM = 50.0
 
 class GuardianService:
@@ -164,10 +166,11 @@ class GuardianService:
     @staticmethod
     def approve_guardian(guardian_id: int, db: Session) -> Guardian:
         """Approve a guardian (admin action)"""
-        guardian = db.query(Guardian).filter(Guardian.id == guardian_id).first()
+        guardian = lock_application(db, "guardian", guardian_id)
         if not guardian:
             raise ValueError("Guardian not found")
         
+        require_no_pending_request(db, "guardian", guardian_id)
         guardian.is_approved = True
         # The role comes with approval; staff roles are left as they are.
         if guardian.user and guardian.user.role == UserRole.USER:

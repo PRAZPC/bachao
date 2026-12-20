@@ -10,6 +10,8 @@ from services.user_service import UserService
 
 MAX_NAME_LENGTH = 200
 MAX_TYPE_LENGTH = 100
+from services.application_documents import DocumentRequestError, lock_application, require_no_pending_request
+
 MAX_NOTE_LENGTH = 500
 MAX_TEXT_LENGTH = 2000
 MAX_MEMBERS = 50
@@ -41,6 +43,17 @@ def _get(org_id: int, db: Session) -> Organization:
     if not org:
         raise OrganizationError(404, "Organization not found")
     return org
+
+
+def _review(org_id: int, db: Session) -> Organization:
+    application = lock_application(db, "organization", org_id)
+    if application is None:
+        raise OrganizationError(404, "Organization not found")
+    try:
+        require_no_pending_request(db, "organization", application.id)
+    except DocumentRequestError as error:
+        raise OrganizationError(error.status_code, str(error)) from error
+    return application
 
 
 def _expect(org: Organization, *stages):
@@ -118,7 +131,7 @@ class OrganizationService:
 
     @staticmethod
     def verify(org_id: int, actor_id, note, db: Session) -> Organization:
-        org = _get(org_id, db)
+        org = _review(org_id, db)
         _expect(org, S.SUBMITTED)
         _event(org, S.VERIFIED, actor_id, _clean(note, "Note", MAX_NOTE_LENGTH, required=False), db)
         db.commit()
@@ -127,7 +140,7 @@ class OrganizationService:
     @staticmethod
     def schedule_meeting(org_id: int, actor_id, meeting_at, details, db: Session) -> Organization:
         """Set the online meeting. Allowed again while the stage is meeting_scheduled (a reschedule)."""
-        org = _get(org_id, db)
+        org = _review(org_id, db)
         _expect(org, S.VERIFIED, S.MEETING_SCHEDULED)
         if not isinstance(meeting_at, datetime):
             raise OrganizationError(400, "Meeting date and time are required")
@@ -140,7 +153,7 @@ class OrganizationService:
 
     @staticmethod
     def record_terms(org_id: int, actor_id, needs, terms, db: Session) -> Organization:
-        org = _get(org_id, db)
+        org = _review(org_id, db)
         _expect(org, S.MEETING_SCHEDULED)
         org.needs = _clean(needs, "Needs", MAX_TEXT_LENGTH)
         org.agreed_terms = _clean(terms, "Agreed terms", MAX_TEXT_LENGTH)
@@ -150,7 +163,7 @@ class OrganizationService:
 
     @staticmethod
     def approve(org_id: int, actor_id, note, db: Session) -> Organization:
-        org = _get(org_id, db)
+        org = _review(org_id, db)
         _expect(org, S.TERMS_AGREED)
         _event(org, S.APPROVED, actor_id, _clean(note, "Note", MAX_NOTE_LENGTH, required=False), db)
         owner_link = db.query(OrganizationMember).filter(
@@ -163,7 +176,7 @@ class OrganizationService:
 
     @staticmethod
     def reject(org_id: int, actor_id, reason, db: Session) -> Organization:
-        org = _get(org_id, db)
+        org = _review(org_id, db)
         _expect(org, *OPEN_STAGES)
         reason = _clean(reason, "Reason", MAX_NOTE_LENGTH)
         org.rejection_reason = reason

@@ -309,7 +309,7 @@ export default function AccountProfile() {
                 ) : (
                   <View style={styles.stack}>
                     <AccountRoleCard role="guardian"
-                      status={guardian ? { label: guardianStatusLabel(guardian), tone: guardian.is_approved ? 'ok' : 'warn' }
+                      status={guardian ? { label: guardian.document_request?.pending ? 'Action needed' : guardianStatusLabel(guardian), tone: guardian.is_approved ? 'ok' : 'warn' }
                         : guardianDraft ? { label: 'Draft saved' } : undefined}
                       details={guardian
                         ? `${textOrNotProvided(guardian.certificate_type)} · ${guardian.total_responses} responses · ${guardian.successful_responses} successful`
@@ -322,7 +322,7 @@ export default function AccountProfile() {
                         } : undefined}
                       secondaryAction={guardian?.is_approved ? guardianStatusAction : undefined} />
                     <AccountRoleCard role="volunteer"
-                      status={volunteer ? { label: volunteer.stage.replace(/_/g, ' ') }
+                      status={volunteer ? { label: volunteer.document_request?.pending ? 'Action needed' : volunteer.stage.replace(/_/g, ' ') }
                         : volunteerDraft ? { label: 'Draft saved' } : undefined}
                       action={volunteer ? { label: 'View volunteer application', onPress: () => router.push({ pathname: '/(online)/volunteer-status', params: { from: 'account' } }) }
                         : volunteerQuery.isSuccess && !volunteerQuery.isFetching ? {
@@ -330,7 +330,8 @@ export default function AccountProfile() {
                           onPress: () => router.push({ pathname: '/(auth)/(profile-forms)/volunteer-kyc', params: { from: 'profile' } }),
                         } : undefined} />
                     <AccountRoleCard role="organization"
-                      status={organizationDraft && !organization ? { label: 'Draft saved' } : undefined}
+                      status={organization?.document_request?.pending ? { label: 'Action needed', tone: 'warn' }
+                        : organizationDraft && !organization ? { label: 'Draft saved' } : undefined}
                       details={organization?.name}
                       action={organization ? { label: 'View organization status', onPress: () => router.push({ pathname: '/(online)/organization-status', params: { from: 'account' } }) }
                         : organizationQuery.isSuccess && !organizationQuery.isFetching ? {

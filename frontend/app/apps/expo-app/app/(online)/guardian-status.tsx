@@ -1,3 +1,4 @@
+import { ApplicationDocumentCorrection } from '../../components/profile/ApplicationDocumentCorrection';
 import { useCallback } from 'react';
 import { Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -16,6 +17,7 @@ export default function GuardianStatusScreen() {
   const application = status.data;
   const applied = formatDateTime(application?.created_at).slice(0, 10);
   const approved = application?.is_approved === true;
+  const correction = application?.document_request;
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace({ pathname: '/(online)/account-details', params: { action: 'roles' } });
@@ -24,6 +26,10 @@ export default function GuardianStatusScreen() {
   return (
     <RoleStatusSheet title="Guardian application" dim={from !== 'account'} onBack={goBack}>
       <RoleApplicationStatusNotice {...status.notice} />
+      {correction && !approved && (
+        <ApplicationDocumentCorrection key={correction.id} request={correction}
+          offline={status.notice.state === 'offline'} onChange={status.notice.onRetry} />
+      )}
       {application === null && !status.notice.state && (
         <RoleStatusCard>
           <Text style={styles.body}>This account has no Guardian application.</Text>
@@ -33,13 +39,13 @@ export default function GuardianStatusScreen() {
         <>
           <RoleStatusCard>
             <View style={styles.stack}>
-              <RoleStatusLabel label={approved ? 'Approved' : 'Pending approval'} tone={approved ? 'ok' : 'warn'} />
+              <RoleStatusLabel label={correction?.pending ? 'Action needed' : approved ? 'Approved' : 'Pending approval'} tone={approved ? 'ok' : 'warn'} />
               <Text accessibilityRole="header" style={styles.title}>{application.certificate_type || 'Guardian certificate'}</Text>
               {!!applied && <Text style={styles.body}>Applied on {applied}</Text>}
-              <Text style={styles.body}>
+              {!correction?.pending && <Text style={styles.body}>
                 {approved ? 'You can now review Guardian alerts and set your availability.' :
                   'Bachao staff will review your certificate. Check here for the decision.'}
-              </Text>
+              </Text>}
               {approved && <RoleStatusAction label="Open Guardian alerts" disabled={status.notice.state === 'offline'}
                 onPress={() => router.push('/(online)/guardian-incidents')} />}
             </View>

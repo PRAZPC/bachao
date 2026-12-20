@@ -8,6 +8,7 @@ from core.database import get_db
 from core.staff_auth import require_staff
 from fastapi.concurrency import run_in_threadpool
 from services.routing import road_route
+from services.application_documents import DOCUMENT_LABELS, DocumentRequestError, create_request, dashboard_requests
 from services.incident_replay import (
     ReplayError, cleanup, create_fixtures, event_record, fixtures, guardian_reference, replay,
 )
@@ -324,11 +325,13 @@ def pending_guardian_context(staff, db: Session):
     if staff.role != UserRole.ADMIN:
         return {"can_approve": False, "pending_guardians": []}
     pending = db.query(Guardian).filter(Guardian.is_approved == False).order_by(Guardian.id).all()
+    document_requests = dashboard_requests(db, "guardian", pending)
     return {
         "can_approve": True,
         "pending_guardians": [
             {
                 "id": g.id,
+                "document_request": document_requests.get(g.id),
                 "name": g.user.name if g.user else None,
                 "certificate_type": g.certificate_type,
                 "applied": g.created_at.isoformat()[:10] if g.created_at else "",
@@ -345,10 +348,12 @@ def organization_context(staff, db: Session):
         return {"organization_applications": []}
     finished = (OrganizationStage.APPROVED, OrganizationStage.REJECTED)
     open_orgs = db.query(Organization).filter(~Organization.stage.in_(finished)).order_by(Organization.id).all()
+    document_requests = dashboard_requests(db, "organization", open_orgs)
     return {
         "organization_applications": [
             {
                 "id": o.id,
+                "document_request": document_requests.get(o.id),
                 "name": o.name,
                 "organization_type": o.organization_type,
                 "owner": o.owner.name if o.owner else None,
@@ -467,10 +472,12 @@ def volunteer_context(staff, db: Session):
     rows = db.query(VolunteerApplication).filter(
         VolunteerApplication.stage.in_(open_stages)
     ).order_by(VolunteerApplication.id).all()
+    document_requests = dashboard_requests(db, "volunteer", rows)
     return {
         "volunteer_applications": [
             {
                 "id": v.id,
+                "document_request": document_requests.get(v.id),
                 "name": v.user.name if v.user else None,
                 "specialization": v.specialization,
                 "applied": v.created_at.isoformat()[:10] if v.created_at else "",
@@ -480,7 +487,7 @@ def volunteer_context(staff, db: Session):
                     ("License", v.license_number), ("Experience", v.years_of_experience),
                     ("Organization", v.organization_name), ("Contact phone", v.contact_phone),
                 ]),
-                "photos": [{"id": d.id, "label": SLOT_LABELS.get(d.slot, d.slot)} for d in v.documents],
+                "photos": [{"id": d.id, "label": SLOT_LABELS.get(d.slot, d.slot), "slot": d.slot} for d in v.documents],
             }
             for v in rows
         ]
@@ -574,9 +581,32 @@ async def approve_guardian_from_dashboard(
     require_admin(staff)
     try:
         GuardianService.approve_guardian(guardian_id, db)
+    except DocumentRequestError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError:
         raise HTTPException(status_code=404, detail="Guardian not found")
     return RedirectResponse("/api/backend-dashboard/users", status_code=303)
+
+@router.post("/backend-dashboard/application-document-request")
+def request_application_document(
+    kind: str = Form(...),
+    application_id: int = Form(...),
+    slot: str = Form(...),
+    note: str = Form(...),
+    db: Session = Depends(get_db),
+    staff = Depends(require_staff),
+):
+    """Ask for a document on the current application using the existing admin review session."""
+    from fastapi.responses import RedirectResponse
+
+    require_admin(staff)
+    try:
+        create_request(db, kind, application_id, slot, note, staff.id)
+    except DocumentRequestError as error:
+        db.rollback()
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
+    return RedirectResponse("/api/backend-dashboard/users", status_code=303)
+
 
 @router.get("/backend-dashboard/user-photo/{user_id}/{kind}")
 async def get_user_photo(
@@ -648,6 +678,7 @@ async def get_backend_users(
         **pending_guardian_context(staff, db),
         **organization_context(staff, db),
         **approved_context(staff, db),
+        "requested_document_labels": DOCUMENT_LABELS,
         **volunteer_context(staff, db)
     }
     
