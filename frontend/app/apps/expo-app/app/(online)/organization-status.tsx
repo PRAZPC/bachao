@@ -1,4 +1,5 @@
 // Organization application status: the stage, and what staff have recorded so far.
+import { ApplicationDocumentCorrection } from '../../components/profile/ApplicationDocumentCorrection';
 import { useCallback } from 'react';
 import { View, Text } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -16,6 +17,7 @@ export default function OrganizationStatusScreen() {
   const steps = org ? stageSteps(org.stage) : [];
   const canReapply = org?.stage === 'rejected' && org.is_owner;
 
+  const correction = org?.document_request;
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace('/(online)/account-details');
@@ -39,6 +41,10 @@ export default function OrganizationStatusScreen() {
   return (
     <RoleStatusSheet title="Organization application" dim={from !== 'account'} onBack={goBack}>
       <RoleApplicationStatusNotice {...status.notice} />
+      {correction && (org?.stage === 'submitted' || correction.pending) && (
+        <ApplicationDocumentCorrection key={correction.id} request={correction}
+          offline={status.notice.state === 'offline'} onChange={status.notice.onRetry} />
+      )}
       {status.data && !org && (
         <Text style={[styles.body, styles.loader]}>This account does not belong to an organization.</Text>
       )}
@@ -47,15 +53,15 @@ export default function OrganizationStatusScreen() {
           <RoleStatusCard>
             <View style={styles.stack}>
               <RoleStatusLabel
-                label={approved ? 'Approved' : org.stage.replace(/_/g, ' ')}
-                tone={approved ? 'ok' : org.stage === 'rejected' ? 'danger' : 'info'}
+                label={correction?.pending ? 'Action needed' : approved ? 'Approved' : org.stage.replace(/_/g, ' ')}
+                tone={correction?.pending ? 'warn' : approved ? 'ok' : org.stage === 'rejected' ? 'danger' : 'info'}
               />
               <Text accessibilityRole="header" style={styles.title}>{org.name}</Text>
               <Text style={styles.body}>{org.organization_type}</Text>
               {!!formatDateTime(org.created_at) && (
                 <Text style={styles.body}>Applied on {formatDateTime(org.created_at).slice(0, 10)}</Text>
               )}
-              <Text style={styles.body}>{stageMessage(org.stage)}</Text>
+              {!correction?.pending && <Text style={styles.body}>{stageMessage(org.stage)}</Text>}
               {canReapply && (
                 <RoleStatusAction
                   label={RoleApplicationDraft.has('organization') ? 'Continue new application' : 'Apply again'}
@@ -77,10 +83,13 @@ export default function OrganizationStatusScreen() {
           </RoleStatusCard>
 
           {detail('Reason for rejection', org.rejection_reason)}
-          {detail('Meeting', [formatDateTime(org.meeting_at), org.meeting_details].filter(Boolean).join('\n'))}
+          {['meeting_scheduled', 'terms_agreed', 'approved'].includes(org.stage) &&
+            detail('Meeting', [formatDateTime(org.meeting_at), org.meeting_details].filter(Boolean).join('\n'))}
           <RoleApplicationProgress steps={steps} />
-          {detail('Needs', org.needs)}
-          {detail('Agreed terms', org.agreed_terms)}
+          {['terms_agreed', 'approved'].includes(org.stage) && <>
+            {detail('Needs', org.needs)}
+            {detail('Agreed terms', org.agreed_terms)}
+          </>}
         </>
       )}
     </RoleStatusSheet>

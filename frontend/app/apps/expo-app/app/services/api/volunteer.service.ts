@@ -1,3 +1,4 @@
+import type { ApplicationDocumentRequest } from '../applicationDocuments';
 /**
  * Volunteers Service
  * Volunteer applications and the signed-in user's application
@@ -13,6 +14,7 @@ export interface VolunteerRegisterResult {
 }
 
 export interface MyVolunteerApplication {
+    document_request?: ApplicationDocumentRequest | null;
     id: number;
     stage: 'submitted' | 'verified' | 'approved' | 'rejected';
     license_number: string;

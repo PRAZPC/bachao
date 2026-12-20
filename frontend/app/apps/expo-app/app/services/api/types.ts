@@ -1,3 +1,4 @@
+import type { ApplicationDocumentRequest } from '../applicationDocuments';
 /**
  * API Response Types
  * TypeScript types matching backend FastAPI models
@@ -193,6 +194,7 @@ export interface RegisterGuardianRequest {
 
 // What GET /guardians/profile answers with for the signed-in guardian.
 export interface GuardianProfile {
+    document_request?: ApplicationDocumentRequest | null;
     id: number;
     certificate_type: string;
     is_available: boolean;

@@ -11,23 +11,25 @@ from services.organization_service import OrganizationService, OrganizationError
 from services.ability_service import can_manage_members
 from api.guardians import MAX_CERTIFICATE_BYTES, IMAGE_SIGNATURES
 
+from services.application_documents import status_details
+
 router = APIRouter()
 
 # The folder is created when the first document arrives, not at import.
 ORG_DOCUMENT_DIR = "uploads/organization_documents"
 
 
-async def read_document_image(file: UploadFile):
+async def read_document_image(file: UploadFile, label: str = "Registration document"):
     """Return (bytes, extension) for a JPEG or PNG within the size limit, otherwise raise 400"""
     if file.content_type not in ("image/jpeg", "image/png", "image/jpg"):
-        raise HTTPException(status_code=400, detail="Registration document must be a JPEG or PNG image")
+        raise HTTPException(status_code=400, detail=f"{label} must be a JPEG or PNG image")
     data = await file.read(MAX_CERTIFICATE_BYTES + 1)
     if len(data) > MAX_CERTIFICATE_BYTES:
-        raise HTTPException(status_code=400, detail="Registration document must be 5 MB or smaller")
+        raise HTTPException(status_code=400, detail=f"{label} must be 5 MB or smaller")
     for signature, extension in IMAGE_SIGNATURES:
         if data.startswith(signature):
             return data, extension
-    raise HTTPException(status_code=400, detail="Registration document must be a JPEG or PNG image")
+    raise HTTPException(status_code=400, detail=f"{label} must be a JPEG or PNG image")
 
 
 def serialize_organization(org, viewer_id: int) -> dict:
@@ -119,6 +121,8 @@ def get_my_organization(
     """The signed-in user's organization (as owner or active member), or null"""
     org = OrganizationService.get_for_user(current_user.id, db)
     data = serialize_organization(org, current_user.id) if org else None
+    if data is not None and data["is_owner"]:
+        data["document_request"] = status_details(db, "organization", org.id)
     if data is not None and org.stage == OrganizationStage.APPROVED:
         # Tells the app whether to show the add and remove controls
         data["can_manage_members"] = can_manage_members(org, current_user.id, db)

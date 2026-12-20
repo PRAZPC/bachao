@@ -1,4 +1,29 @@
 <!DOCTYPE html>
+{% macro document_request_form(kind, application_id, request, labels) %}
+    {% if request and request.pending %}
+    <p class="mt-3 text-sm text-amber-800"><strong>Waiting for {{ request.document_label }}</strong><br>{{ request.note }}</p>
+    {% else %}
+    {% if request %}<p class="mt-3 text-sm text-green-800">Replacement received: {{ request.document_label }}</p>{% endif %}
+    <details class="mt-3">
+        <summary class="cursor-pointer text-sm font-medium text-indigo-700">Request a replacement document</summary>
+        <form method="post" action="/api/backend-dashboard/application-document-request" class="mt-2 flex flex-wrap items-end gap-3">
+            <input type="hidden" name="kind" value="{{ kind }}">
+            <input type="hidden" name="application_id" value="{{ application_id }}">
+            <label class="grid gap-1 text-sm">
+                Document
+                <select name="slot" required class="border border-gray-300 rounded px-2 py-1">
+                    {% for slot, label in labels.items() %}<option value="{{ slot }}">{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="grid grow gap-1 text-sm">
+                What should the applicant change?
+                <input name="note" required maxlength="500" class="border border-gray-300 rounded px-2 py-1">
+            </label>
+            <button type="submit" class="rounded bg-indigo-700 px-3 py-2 text-sm text-white">Send request</button>
+        </form>
+    </details>
+    {% endif %}
+{% endmacro %}
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -156,12 +181,15 @@
                         <div><div class="text-sm text-gray-900">{{ g.name or 'No name' }} - {{ g.certificate_type }} <span class="text-gray-500">{{ g.applied }}</span></div>{% if g.facts %}<p class="text-xs text-gray-600 mt-1">{{ g.facts|join(' | ') }}</p>{% endif %}</div>
                         <div class="flex items-center space-x-3">
                             <a href="/api/backend-dashboard/guardian-certificate/{{ g.id }}" target="_blank" rel="noopener" class="text-sm text-blue-600 hover:underline">View certificate</a>
+                            {% if not (g.document_request and g.document_request.pending) %}
                             <form method="post" action="/api/backend-dashboard/approve-guardian" style="margin:0">
                                 <input type="hidden" name="guardian_id" value="{{ g.id }}">
                                 <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-green-700">Approve</button>
                             </form>
+                            {% endif %}
                         </div>
                     </div>
+                    {{ document_request_form("guardian", g.id, g.document_request, requested_document_labels.guardian) }}
                     {% else %}
                     <p class="text-sm text-gray-500">No applications waiting.</p>
                     {% endfor %}
@@ -186,6 +214,8 @@
                         {% if o.facts %}<p class="text-xs text-gray-600 mt-1">{{ o.facts|join(' | ') }}</p>{% endif %}
                         {% if o.more %}<p class="text-xs text-gray-600 mt-1">Details: {{ o.more }}</p>{% endif %}
 
+                        {{ document_request_form("organization", o.id, o.document_request, requested_document_labels.organization) }}
+                        {% if not (o.document_request and o.document_request.pending) %}
                         {% if o.stage == 'submitted' %}
                         <form method="post" action="/api/backend-dashboard/organization-stage" class="flex items-center space-x-2 mt-2" style="margin:0">
                             <input type="hidden" name="organization_id" value="{{ o.id }}"><input type="hidden" name="action" value="verify">
@@ -225,6 +255,7 @@
                             <input type="text" name="note" required maxlength="500" placeholder="Reason for rejecting" class="border border-gray-300 rounded px-2 py-1 text-sm">
                             <button type="submit" class="bg-red-600 text-white px-3 py-1 rounded text-sm">Reject</button>
                         </form>
+                        {% endif %}
                     </div>
                     {% else %}
                     <p class="text-sm text-gray-500">No organization applications in progress.</p>
@@ -274,6 +305,8 @@
                         {% if v.facts %}<p class="text-xs text-gray-600 mt-1">{{ v.facts|join(' | ') }}</p>{% endif %}
                         <p class="text-xs mt-1">{% for p in v.photos %}<a href="/api/backend-dashboard/volunteer-document/{{ p.id }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">{{ p.label }}</a>{% if not loop.last %} | {% endif %}{% endfor %}</p>
 
+                        {{ document_request_form("volunteer", v.id, v.document_request, requested_document_labels.volunteer) }}
+                        {% if not (v.document_request and v.document_request.pending) %}
                         {% if v.stage == 'submitted' %}
                         <form method="post" action="/api/backend-dashboard/volunteer-stage" class="flex items-center space-x-2 mt-2" style="margin:0">
                             <input type="hidden" name="volunteer_id" value="{{ v.id }}"><input type="hidden" name="action" value="verify">
@@ -295,6 +328,7 @@
                             <input type="text" name="note" required maxlength="500" placeholder="Reason for rejecting" class="border border-gray-300 rounded px-2 py-1 text-sm">
                             <button type="submit" class="bg-red-600 text-white px-3 py-1 rounded text-sm">Reject</button>
                         </form>
+                        {% endif %}
                     </div>
                     {% else %}
                     <p class="text-sm text-gray-500">No volunteer applications in progress.</p>

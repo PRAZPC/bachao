@@ -10,6 +10,8 @@ from model.database_models import User
 from services.volunteer_service import VolunteerService, VolunteerError, clean_volunteer_details
 from api.organizations import read_document_image
 
+from services.application_documents import status_details
+
 router = APIRouter()
 
 # The folder is created when the first photo arrives, not at import.
@@ -111,4 +113,7 @@ def get_my_volunteer(
 ):
     """The signed-in user's latest volunteer application, or null"""
     application = VolunteerService.get_for_user(current_user.id, db)
-    return {"volunteer": serialize_volunteer(application) if application else None}
+    data = serialize_volunteer(application) if application else None
+    if data is not None:
+        data["document_request"] = status_details(db, "volunteer", application.id)
+    return {"volunteer": data}

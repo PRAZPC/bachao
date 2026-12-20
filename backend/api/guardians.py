@@ -17,6 +17,8 @@ from model.database_models import User, UserRole
 import os
 import uuid
 
+from services.application_documents import status_details, DocumentRequestError
+
 router = APIRouter()
 
 # Create uploads directory for guardian certificates
@@ -118,6 +120,7 @@ async def get_guardian_profile(
         "is_approved": guardian.is_approved,
         "total_responses": guardian.total_responses,
         "successful_responses": guardian.successful_responses,
+        "document_request": status_details(db, "guardian", guardian.id),
         "created_at": guardian.created_at.isoformat()
     }
 
@@ -340,5 +343,7 @@ async def approve_guardian(
             "user_name": guardian.user.name
         }
         
+    except DocumentRequestError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

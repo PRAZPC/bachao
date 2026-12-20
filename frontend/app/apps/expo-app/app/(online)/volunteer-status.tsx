@@ -1,4 +1,5 @@
 // Volunteer application status: the stage, and the reason if staff rejected it.
+import { ApplicationDocumentCorrection } from '../../components/profile/ApplicationDocumentCorrection';
 import { useCallback } from 'react';
 import { View, Text } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -17,6 +18,7 @@ export default function VolunteerStatusScreen() {
   const steps = application ? stageSteps(application.stage) : [];
   const canReapply = application?.stage === 'rejected';
 
+  const correction = application?.document_request;
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace('/(online)/account-details');
@@ -25,6 +27,10 @@ export default function VolunteerStatusScreen() {
   return (
     <RoleStatusSheet title="Volunteer application" dim={from !== 'account'} onBack={goBack}>
       <RoleApplicationStatusNotice {...status.notice} />
+      {correction && (application?.stage === 'submitted' || correction.pending) && (
+        <ApplicationDocumentCorrection key={correction.id} request={correction}
+          offline={status.notice.state === 'offline'} onChange={status.notice.onRetry} />
+      )}
       {status.data && !application && (
         <Text style={[styles.body, styles.loader]}>You have not applied to be a volunteer.</Text>
       )}
@@ -33,13 +39,13 @@ export default function VolunteerStatusScreen() {
           <RoleStatusCard>
             <View style={styles.stack}>
               <RoleStatusLabel
-                label={application.stage.replace(/_/g, ' ')}
-                tone={application.rejection_reason ? 'warn' : 'info'}
+                label={correction?.pending ? 'Action needed' : application.stage.replace(/_/g, ' ')}
+                tone={correction?.pending || application.stage === 'rejected' ? 'warn' : application.stage === 'approved' ? 'ok' : 'info'}
               />
               <Text accessibilityRole="header" style={styles.title}>
                 {application.specialization || 'Volunteer application'}
               </Text>
-              <Text style={styles.body}>{stageMessage(application.stage)}</Text>
+              {!correction?.pending && <Text style={styles.body}>{stageMessage(application.stage)}</Text>}
               {canReapply && (
                 <RoleStatusAction
                   label={RoleApplicationDraft.has('volunteer-kyc') ? 'Continue new application' : 'Apply again'}
