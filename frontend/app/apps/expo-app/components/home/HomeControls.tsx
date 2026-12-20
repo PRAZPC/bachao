@@ -11,6 +11,10 @@ const tabNames: Record<HomeTab, string> = { home: 'Home', services: 'Services', 
 const guestTabs: readonly HomeTab[] = ['home', 'services', 'profile'];
 const segmentEase = Easing.bezier(0.34, 1.3, 0.5, 1);
 
+const mapButtonSize = 44;
+const firstMapButtonOffset = 58;
+const secondMapButtonOffset = 114;
+
 export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts, alertsExpanded, onRecenter, canAlert, showRecenter, showMapButtons = true, reduced }: {
   top: number; location: string; accuracy: string; offline: boolean; onMode?: (offline: boolean) => void;
   onAlerts?: () => void; alertsExpanded?: boolean; onRecenter: () => void; canAlert: boolean; showRecenter: boolean; showMapButtons?: boolean; reduced: boolean;
@@ -25,8 +29,11 @@ export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts
     return () => animation.stop();
   }, [offline, reduced, thumb]);
 
+  const mapButtonOffset = onAlerts ? secondMapButtonOffset : firstMapButtonOffset;
+  const toolbarHeight = showMapButtons && (showRecenter || onAlerts)
+    ? (showRecenter ? mapButtonOffset : firstMapButtonOffset) + mapButtonSize : undefined;
   return (
-    <View pointerEvents="box-none" style={[styles.toolbar, { top }]}>
+    <View pointerEvents="box-none" style={[styles.toolbar, { top, minHeight: toolbarHeight }]}>
       <View style={styles.pills}>
         <HomeGlass style={styles.location}>
           <View style={styles.pin}><HomeIcon name="pin" size={16} color="#fff" /></View>
@@ -131,10 +138,10 @@ const styles = StyleSheet.create({
   modeLabel: { fontFamily: authFonts.bold, fontSize: 12.5, color: authColors.muted },
   modeActive: { color: authColors.ink },
   attribution: { marginLeft: 4, marginTop: 6, alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, backgroundColor: 'rgba(255,255,255,0.75)', color: '#555', fontFamily: authFonts.body, fontSize: 9, lineHeight: 11.7, overflow: 'hidden' },
-  round: { position: 'absolute', right: 0, width: 44, height: 44, borderRadius: 22 },
-  alerts: { top: 58 },
-  recenter: { top: 114 },
-  recenterAlone: { top: 58 },
+  round: { position: 'absolute', right: 0, width: mapButtonSize, height: mapButtonSize, borderRadius: mapButtonSize / 2 },
+  alerts: { top: firstMapButtonOffset },
+  recenter: { top: secondMapButtonOffset },
+  recenterAlone: { top: firstMapButtonOffset },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   navigation: { position: 'absolute', left: 22, right: 22, height: 64, borderRadius: 32, paddingHorizontal: 6, zIndex: 9 },
   navRow: { flex: 1, flexDirection: 'row', alignItems: 'center' },
