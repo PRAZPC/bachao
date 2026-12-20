@@ -4,18 +4,19 @@ from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from typing import Dict, Literal, Optional
-from sqlalchemy import func
-from services.guardian_service import GuardianService
+from sqlalchemy import func, or_
+from services.guardian_service import DEFAULT_DISPATCH_RADIUS_KM, GuardianService
 from services import guardian_credentials
 from services.incident_service import GuardianResponseService, GuardianResponseError, IncidentService
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
 from ws.publish import publish
-from services.guardian_tracking import STALE_AFTER_S, record_tracking, valid_position, apply_guardian_location
+from services.guardian_tracking import STALE_AFTER_S, record_tracking, valid_position, apply_guardian_location, position_age_s
 from services.routing import road_route
+from services.severity import ESCALATION_RADIUS_KM
 from core.database import get_db
 from core.auth import get_current_user
-from model.database_models import GuardianResponse, Incident, User, UserRole
+from model.database_models import GuardianResponse, Incident, IncidentStatus, User, UserRole
 import os
 import uuid
 
@@ -230,6 +231,54 @@ def get_nearby_guardian_count(
         db=db, exclude_user_id=current_user.id, location_since=cutoff,
     )
     return {'count': len(guardians), 'radius_km': PROFILE_NEARBY_RADIUS_KM}
+
+
+@router.get('/alert-preview')
+def guardian_alert_preview(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """One current response or a summary of nearby open alerts, without reporter details."""
+    guardian = GuardianService.get_guardian_by_user_id(current_user.id, db)
+    if guardian is None or not guardian.is_approved:
+        raise HTTPException(status_code=403, detail="Guardian approval required")
+
+    def item(incident, distance_km=None):
+        return {"id": incident.id, "type": incident.type.value,
+                "created_at": incident.created_at.isoformat(), "distance_km": distance_km}
+
+    current = GuardianResponseService.get_current_alert(guardian.id, db)
+    if current:
+        return {"state": "assigned", "count": 0, "alert": item(current[0])}
+    if not guardian.is_available:
+        return {"state": "off_duty", "count": 0, "alert": None}
+
+    lat, lng = guardian.current_lat, guardian.current_lng
+    age = position_age_s(guardian.last_location_update)
+    if age is None or age > STALE_AFTER_S or not valid_position(lat, lng) or (lat, lng) == (0, 0):
+        return {"state": "location_needed", "count": 0, "alert": None}
+    margin = (guardian.alert_radius_km or ESCALATION_RADIUS_KM) / 110
+    declined = db.query(GuardianResponse.incident_id).filter(
+        GuardianResponse.guardian_id == guardian.id, GuardianResponse.response_type == "DECLINED",
+    )
+    candidates = (db.query(Incident.id, Incident.type, Incident.created_at, Incident.latitude,
+                           Incident.longitude, Incident.escalated_at)
+                  .filter(Incident.status == IncidentStatus.ACTIVE, Incident.assigned_guardian_id.is_(None),
+                          or_(Incident.creator_id.is_(None), Incident.creator_id != current_user.id),
+                          Incident.latitude.between(lat - margin, lat + margin),
+                          ~Incident.id.in_(declined))
+                  .order_by(Incident.created_at.desc(), Incident.id.desc()))
+    count, newest = 0, None
+    for incident in candidates:
+        if not valid_position(incident.latitude, incident.longitude):
+            continue
+        km = GuardianService.calculate_distance(lat, lng, incident.latitude, incident.longitude)
+        dispatch_radius = ESCALATION_RADIUS_KM if incident.escalated_at else DEFAULT_DISPATCH_RADIUS_KM
+        if km <= min(dispatch_radius, guardian.alert_radius_km or dispatch_radius):
+            count += 1
+            if newest is None:
+                newest = item(incident, round(km, 1))
+    return {"state": "ready", "count": count, "alert": newest}
 
 
 @router.get('/my-alert')

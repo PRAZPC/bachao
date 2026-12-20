@@ -70,6 +70,14 @@ export class GuardiansService {
     /**
      * The alert this guardian is working on, so it survives a reload.
      */
+    static getAlertPreview() {
+        return ApiClient.get<{
+            state: 'off_duty' | 'location_needed' | 'ready' | 'assigned';
+            count: number;
+            alert: { id: number; type: string; created_at: string; distance_km: number | null } | null;
+        }>('/guardians/alert-preview', undefined, { timeoutMs: 8000, retries: 0 });
+    }
+
     static async getMyAlert(): Promise<GuardianMyAlertResult> {
         return ApiClient.get<GuardianMyAlertResult>(API_ENDPOINTS.GUARDIANS.MY_ALERT, undefined, {
             timeoutMs: 8000,
