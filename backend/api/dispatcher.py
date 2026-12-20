@@ -75,6 +75,8 @@ def list_active_incidents(
         ]
     
     show_reporter = current_user.role != UserRole.GUARDIAN
+    if not show_reporter:
+        incidents = [incident for incident in incidents if incident.creator_id != current_user.id]
     return [
         {
             "id": incident.id,
