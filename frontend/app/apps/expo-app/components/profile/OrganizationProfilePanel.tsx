@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { OrganizationsService, type MyOrganization, type OrganizationIncident } from '../../app/services/api/organization.service';
-import { homeCategories } from '../../app/data/homeEmergencies';
+import { homeCategories, homeProblems } from '../../app/data/homeEmergencies';
 import { minutesAgo } from '../../app/services/guardianIncidents';
 import { getIncidentType } from '../../app/utils/smsEncoder';
 import { canRemoveMember, roleChoices, sortMembers } from '../../app/services/organizationMembers';
@@ -14,7 +14,7 @@ import { formatRole } from '../../app/services/profile-display';
 import { HomeIcon } from '../home/HomeIcon';
 import { GlassSurface } from '../ui/GlassSurface';
 import { OrganizationLogo } from './OrganizationLogo';
-import { OrganizationSettings } from './OrganizationSettings';
+import { OrganizationMembership, OrganizationSettings } from './OrganizationSettings';
 
 const sections = ['Overview', 'Alerts', 'Members', 'Settings'] as const;
 const incidentCards = new Map<string, (typeof homeCategories)[number]>(homeCategories.map(item => [getIncidentType(item.code).apiType, item] as const));
@@ -79,10 +79,11 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
     if (!canReceive) return <Text style={styles.detail}>Your organization role doesn’t receive alerts.</Text>;
     const renderIncident = (incident: OrganizationIncident) => {
       const card = incidentCards.get(incident.type);
+      const problem = incident.sub_type && homeProblems.find(item => item.subType === incident.sub_type);
       const age = incident.created_at && minutesAgo(incident.created_at, Date.now());
       const detail = [incident.external_id, typeof age === 'number' ? age === 0 ? 'Just reported' : age + ' min ago' : '']
         .filter(Boolean).join(' · ');
-      return <WorkspaceRow key={incident.id} title={card?.title ?? formatRole(incident.type)} detail={detail}
+      return <WorkspaceRow key={incident.id} title={(problem && problem.title) || card?.title || formatRole(incident.type)} detail={detail}
         badge={stateLabel[incident.status] ?? formatRole(incident.status)} status={incident.status} image={card?.image}
         onPress={abilities?.can_view_details || abilities?.can_update_status ? () => openIncident(incident) : undefined} />;
     };
@@ -178,8 +179,11 @@ export function OrganizationProfilePanel({ organization, logo, userId, session, 
         </Pressable>}
       </GlassSurface>}
       {section === 'Settings' && <OrganizationSettings key={organization.id} organization={organization}
-        session={session} logo={logo} offline={offline} role={role} onOpenStatus={status} onLeave={onLeave}
-        onOpenMembers={() => setSection('Members')} />}
+        session={session} logo={logo} offline={offline} onOpenStatus={status} />}
+      {(section === 'Settings' || (section === 'Overview' && !organization.is_owner)) &&
+        <OrganizationMembership organization={organization} session={session} logo={logo} offline={offline}
+          role={role} onLeave={onLeave} onOpenMembers={() => setSection('Members')} />}
+
     </>}
   </View>;
 }

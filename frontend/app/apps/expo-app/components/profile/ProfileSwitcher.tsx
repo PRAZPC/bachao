@@ -6,8 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import type { GuardianProfile } from '../../app/services/api/types';
 import type { OrganizationAccount, OrganizationInvitation } from '../../app/services/api/organization.service';
-import { formatRole } from '../../app/services/profile-display';
 import { HomeIcon } from '../home/HomeIcon';
+import { formatRole } from '../../app/services/profile-display';
 import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
 import { GlassBackdrop } from '../ui/GlassBackdrop';
 import { OrganizationInvitations } from './OrganizationInvitations';
@@ -53,7 +53,8 @@ export function ProfileSwitcher({ mode, name, photo, guardian, organizations, or
           <OrganizationInvitations invitations={invitations} offline={offline} onResponse={onInvitationResponse} />
           {(organizations.length > 0 || onCreate) && <Text style={styles.heading}>Organizations</Text>}
           {organizations.map(organization => row('organization', organization.name,
-            organization.stage === 'approved' ? organization.is_owner ? 'Owner' : 'Member' : formatRole(organization.stage),
+            organization.stage === 'approved' ? organization.is_owner ? 'Owner' : formatRole(organization.member_role ?? 'member') :
+              organization.stage === 'rejected' ? 'Declined' : 'Under review',
             organization.id))}
           {onCreate && <Pressable accessibilityRole="button" accessibilityLabel="Create an organization" style={[styles.row, styles.create]} onPress={onCreate}>
             <Text style={styles.plus}>+</Text><Text style={styles.label}>Create an organization</Text>

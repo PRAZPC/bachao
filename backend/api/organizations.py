@@ -144,7 +144,15 @@ def get_my_organization(
     result = {"organization": data}
     if include_accounts and organization_id is None:
         result["accounts"] = [
-            {"id": item.id, "name": item.name, "stage": item.stage.value, "is_owner": item.owner_id == current_user.id}
+            {
+                "id": item.id,
+                "name": item.name,
+                "stage": item.stage.value,
+                "is_owner": item.owner_id == current_user.id,
+                "member_role": next((member.role for member in item.members
+                                     if member.user_id == current_user.id and member.is_active), None)
+                if item.owner_id != current_user.id else "owner",
+            }
             for item in accounts
         ]
         result["can_apply"] = not any(item.owner_id == current_user.id and item.stage in OPEN_STAGES for item in accounts)

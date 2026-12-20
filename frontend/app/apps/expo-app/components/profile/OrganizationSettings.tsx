@@ -18,15 +18,14 @@ import { ProfileSheetHeader } from './ProfileSheetHeader';
 import { RoleStatusAction } from './RoleStatusSheet';
 import { organizationProfileKey, organizationAlertAccessKey } from './useRoleApplicationStatus';
 
-export function OrganizationSettings({ organization, session, logo, offline, role, onOpenStatus, onLeave, onOpenMembers }: {
-  organization: MyOrganization; session: number; logo?: string | null; offline: boolean; role: string; onOpenStatus: () => void; onLeave: () => void; onOpenMembers: () => void;
+export function OrganizationSettings({ organization, session, logo, offline, onOpenStatus }: {
+  organization: MyOrganization; session: number; logo?: string | null; offline: boolean; onOpenStatus: () => void;
 }) {
   const queryClient = useQueryClient();
   const current = { name: organization.name, zone: organization.zone ?? '', contact_phone: organization.contact_phone ?? '' };
   const [draft, setDraft] = useState<typeof current | null>(null);
   const [logoDraft, setLogoDraft] = useState<string>();
   const [logoNotice, setLogoNotice] = useState('');
-  const [confirmLeave, setConfirmLeave] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const inFlight = useRef(false);
@@ -106,31 +105,6 @@ export function OrganizationSettings({ organization, session, logo, offline, rol
     }
   }
 
-  async function leave() {
-    if (organization.is_owner || offline || inFlight.current || !confirmLeave) return;
-    inFlight.current = true;
-    setBusy(true);
-    setNotice('');
-    try {
-      await OrganizationsService.leave(organization.id);
-      if (ApiClient.getSessionVersion() !== session) return;
-      queryClient.setQueriesData<MyOrganizationResult>({ queryKey: profileKey }, previous => previous && ({
-        ...previous,
-        accounts: previous.accounts?.filter(item => item.id !== organization.id),
-        organization: previous.organization?.id === organization.id ? null : previous.organization,
-      }));
-      void queryClient.invalidateQueries({ queryKey: profileKey });
-      void queryClient.invalidateQueries({ queryKey: [...organizationAlertAccessKey, session] });
-      onLeave();
-    } catch {
-      setNotice('Couldn’t leave the organization. Try again.');
-      void queryClient.invalidateQueries({ queryKey: profileKey });
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  }
-
   return <>
     <GlassSurface variant="panel" style={styles.panel}>
       <Text accessibilityRole="header" style={styles.title}>Details</Text>
@@ -172,18 +146,67 @@ export function OrganizationSettings({ organization, session, logo, offline, rol
         <Text style={styles.label}>View application and terms</Text>
       </Pressable>}
     </GlassSurface>
+    {!!notice && <Text accessibilityLiveRegion="polite" style={styles.detail}>{notice}</Text>}
+    {offline && <Text style={styles.detail}>Reconnect to make changes.</Text>}
+  </>;
+}
+
+export function OrganizationMembership({ organization, session, logo, offline, role, onLeave, onOpenMembers }: {
+  organization: MyOrganization; session: number; logo?: string | null; offline: boolean; role: string;
+  onLeave: () => void; onOpenMembers: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const inFlight = useRef(false);
+  const profileKey = [...organizationProfileKey, session];
+  async function leave() {
+    if (organization.is_owner || offline || inFlight.current || !confirmLeave) return;
+    inFlight.current = true;
+    setBusy(true);
+    setNotice('');
+    try {
+      await OrganizationsService.leave(organization.id);
+      if (ApiClient.getSessionVersion() !== session) return;
+      queryClient.setQueriesData<MyOrganizationResult>({ queryKey: profileKey }, previous => previous && ({
+        ...previous,
+        accounts: previous.accounts?.filter(item => item.id !== organization.id),
+        organization: previous.organization?.id === organization.id ? null : previous.organization,
+      }));
+      void queryClient.invalidateQueries({ queryKey: profileKey });
+      void queryClient.invalidateQueries({ queryKey: [...organizationAlertAccessKey, session] });
+      onLeave();
+    } catch {
+      setNotice('Couldn’t leave the organization. Try again.');
+      void queryClient.invalidateQueries({ queryKey: profileKey });
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <>
     <GlassSurface variant="panel" style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.title}>Membership</Text>
-      <Text style={styles.detail}>{role}</Text>
-      {organization.is_owner ? <>
-        <Text style={styles.label}>Leave organization</Text>
-        <Text style={styles.detail}>The owner can’t leave this organization.</Text>
-        <RoleStatusAction label="View members" variant="secondary" onPress={onOpenMembers} />
-      </> : <RoleStatusAction label="Leave organization" variant="secondary" onPress={() => {
-        setNotice('');
-        setConfirmLeave(true);
-      }} disabled={offline} />}
-      {(offline || notice) && <Text accessibilityLiveRegion="polite" style={styles.detail}>{offline ? 'Reconnect to make changes.' : notice}</Text>}
+      <View style={styles.membershipRow}>
+        <Text accessibilityRole="header" style={styles.title}>Membership</Text>
+        <Text style={styles.detail}>{role}</Text>
+      </View>
+      <View style={styles.membershipRow}>
+        <View style={styles.logoCopy}>
+          <Text style={styles.label}>Leave organization</Text>
+          <Text style={styles.detail}>{organization.is_owner
+            ? 'The owner can’t leave this organization.' : 'You’ll lose access to its alerts and incidents.'}</Text>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={organization.is_owner ? 'View members' : 'Leave organization'}
+          disabled={!organization.is_owner && offline}
+          onPress={organization.is_owner ? onOpenMembers : () => {
+            setNotice('');
+            setConfirmLeave(true);
+          }} style={[styles.membershipAction, organization.is_owner && styles.membershipOwner]}>
+          <Text style={[styles.label, !organization.is_owner && styles.leaveLabel]}>{organization.is_owner ? 'Members' : 'Leave'}</Text>
+        </Pressable>
+      </View>
     </GlassSurface>
     {confirmLeave && <OrganizationLeaveSheet name={organization.name} logo={logo} busy={busy} offline={offline} notice={notice}
       onCancel={() => { setConfirmLeave(false); setNotice(''); }} onLeave={() => void leave()} />}
@@ -230,6 +253,11 @@ const styles = StyleSheet.create({
   logoRow: { minHeight: 82, flexDirection: 'row', alignItems: 'center', padding: 12, gap: 12, borderRadius: 20,
     borderWidth: 1, borderColor: authColors.line, backgroundColor: '#FFFFFFDE' },
   logoCopy: { flex: 1, gap: 5 },
+  membershipRow: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'space-between' },
+  membershipAction: { minHeight: 48, minWidth: 60, paddingHorizontal: 14, borderRadius: 24,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: '#F9E3D7' },
+  membershipOwner: { backgroundColor: authColors.soft },
+  leaveLabel: { color: '#882F1C' },
   field: { gap: 5 },
   input: { minHeight: 48, borderRadius: 16, paddingHorizontal: 12, borderWidth: 1, borderColor: authColors.line,
     backgroundColor: '#FFFFFFB8', fontFamily: authFonts.body, fontSize: 15, color: authColors.ink },

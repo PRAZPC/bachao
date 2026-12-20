@@ -41,7 +41,9 @@ export interface MyOrganization {
     assignable_roles?: string[]; // only sent to people who may manage members
 }
 
-export type OrganizationAccount = Pick<MyOrganization, 'id' | 'name' | 'stage' | 'is_owner'>;
+export type OrganizationAccount = Pick<MyOrganization, 'id' | 'name' | 'stage' | 'is_owner'> & {
+    member_role?: string | null;
+};
 
 export interface OrganizationInvitation {
     id: number;
@@ -69,6 +71,7 @@ export interface OrganizationIncident {
     id: number;
     external_id: string;
     type: string;
+    sub_type?: string | null;
     status: string;
     latitude: number;
     longitude: number;

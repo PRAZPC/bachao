@@ -182,6 +182,7 @@ class ProfileWorkspaceTest(TestCase):
         ability_service.seed_defaults(self.db)
         accounts = get_my_organization(self.owner, self.db, include_accounts=True)
         self.assertEqual([account["id"] for account in accounts["accounts"]], [self.org.id, second.id])
+        self.assertEqual([account["member_role"] for account in accounts["accounts"]], ["owner", "member"])
         self.assertTrue(accounts["can_apply"])
         self.assertEqual(get_my_organization(self.owner, self.db, second.id)["organization"]["name"], "Second team")
         self.assertTrue(my_abilities(self.owner, self.db, self.org.id)["can_update_status"])
@@ -213,6 +214,7 @@ class ProfileWorkspaceTest(TestCase):
             return incident
 
         nearby = report("near", 85.31, self.owner)
+        nearby.sub_type = "medical.heart"
         report("far", 85.34, self.owner)
         report("own", 85.31, self.member)
         report("closed", 85.31, self.owner, IncidentStatus.RESOLVED)
@@ -221,6 +223,7 @@ class ProfileWorkspaceTest(TestCase):
         self.db.flush()
         preview = guardian_alert_preview(self.member, self.db)
         self.assertEqual((preview["state"], preview["count"], preview["alert"]["id"]), ("ready", 1, nearby.id))
+        self.assertEqual(preview["alert"]["sub_type"], "medical.heart")
         self.assertNotIn("latitude", preview["alert"])
         self.guardian.last_location_update -= timedelta(hours=1)
         self.assertEqual(guardian_alert_preview(self.member, self.db)["state"], "location_needed")

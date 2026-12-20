@@ -19,6 +19,7 @@ def _incident_item(incident: Incident, with_details: bool) -> dict:
         "id": incident.id,
         "external_id": incident.external_id,
         "type": incident.type.value,
+        "sub_type": incident.sub_type,
         "status": incident.status.value,
         "latitude": incident.latitude,
         "longitude": incident.longitude,
