@@ -88,12 +88,12 @@ export default function ReporterTracking({
 
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (confirmingSafe) closeConfirmation();
+      if (confirmingSafe || closeError) closeConfirmation();
       else if (!closeInFlight.current) onDone();
       return true;
     });
     return () => sub.remove();
-  }, [closeConfirmation, confirmingSafe, onDone]));
+  }, [closeConfirmation, closeError, confirmingSafe, onDone]));
 
   const step = confirmedClosure ?? reporterStep(alertStatus);
   const finished = step === 'resolved' || step === 'cancelled';
@@ -125,7 +125,6 @@ export default function ReporterTracking({
     if (closeInFlight.current || finished) return;
     closeInFlight.current = true;
     setClosingReport(true);
-    setCloseError('');
     try {
       const result = await SOSService.markSafe(reference);
       const status = result.status.toLowerCase();
@@ -134,8 +133,10 @@ export default function ReporterTracking({
       }
       setConfirmedClosure(status);
       setConfirmingSafe(false);
+      setCloseError('');
     } catch {
-      setCloseError('We couldn’t confirm you’re safe. Check again or keep tracking your report.');
+      setConfirmingSafe(false);
+      setCloseError('We couldn’t confirm you’re safe. Keep tracking or try again.');
     } finally {
       closeInFlight.current = false;
       setClosingReport(false);
@@ -170,10 +171,12 @@ export default function ReporterTracking({
             `No responder has answered yet · ${guardians} ${guardians === 1 ? 'guardian' : 'guardians'} notified`}
           emergencyNumber={emergencyNumber} onCall={localSmoke ? undefined : callEmergencyNumber}
           onSafe={() => setConfirmingSafe(true)} onBack={onDone}
+          closureError={closeError} closingReport={closingReport}
+          onRetryClosure={markSafe} onKeepTracking={closeConfirmation}
         />
       </View>
       {confirmingSafe && (
-        <ReportClosureConfirmation pending={closingReport} error={closeError}
+        <ReportClosureConfirmation pending={closingReport}
           onKeepTracking={closeConfirmation} onConfirm={markSafe} />
       )}
     </>
