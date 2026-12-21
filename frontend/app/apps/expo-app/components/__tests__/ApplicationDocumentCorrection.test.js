@@ -49,8 +49,34 @@ test('the same selected photo can be retried after a failed upload', async () =>
   await pressSend();
   expect(text('Could not save the replacement. Try again.')).toBe(true);
   expect(onChange).not.toHaveBeenCalled();
-  await pressSend();
+  expect(text('Your photo is still selected.')).toBe(true);
+  await act(async () => action('Try again').props.onPress());
   expect(uploadApplicationReplacement.mock.calls).toEqual([[4, image.uri], [4, image.uri]]);
   expect(text('Your application is back in review.')).toBe(true);
   expect(onChange).toHaveBeenCalledTimes(1);
+});
+
+
+test('a photo selected offline remains available and can be sent after reconnection', async () => {
+  act(() => screen.update(<ApplicationDocumentCorrection request={request} offline onChange={onChange} />));
+  expect(action('Choose replacement photo').props.disabled).toBe(false);
+  ImagePicker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: false, assets: [image] });
+  await choose();
+  expect(text('You’re offline. Your photo is selected. Reconnect to send it.')).toBe(true);
+  expect(action('Send replacement').props.disabled).toBe(true);
+  expect(uploadApplicationReplacement).not.toHaveBeenCalled();
+  act(() => screen.update(<ApplicationDocumentCorrection request={request} offline={false} onChange={onChange} />));
+  await pressSend();
+  expect(uploadApplicationReplacement).toHaveBeenCalledWith(4, image.uri);
+  expect(text('Your application is back in review.')).toBe(true);
+});
+
+test('a server-rejected file must be replaced before submitting again', async () => {
+  ImagePicker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: false, assets: [image] });
+  uploadApplicationReplacement.mockRejectedValueOnce({ statusCode: 413, data: { detail: 'Photo too large' } });
+  await choose();
+  await pressSend();
+  expect(text('Photo too large')).toBe(true);
+  expect(action('Choose another photo')).toBeDefined();
+  expect(action('Send replacement')).toBeUndefined();
 });
