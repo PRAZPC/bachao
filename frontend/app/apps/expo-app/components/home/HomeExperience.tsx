@@ -20,7 +20,7 @@ import { ProfileTab } from '../profile/ProfileTab';
 import { LiveLocationSheet } from '../profile/LiveLocationSheet';
 import { ownShareKey } from '../LiveLocationPublisher';
 import ApiClient from '../../app/services/api/client';
-import { LiveLocationService } from '../../app/services/api/liveLocation';
+import { LiveLocationService, setLocationSharingPaused } from '../../app/services/api/liveLocation';
 import { HomeMap } from '../home/HomeMap';
 import { HomeActivity } from '../home/HomeActivity';
 import { ServiceDirections } from '../services/ServiceDirections';
@@ -79,6 +79,15 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
     ...location, ...placeName, accuracy: location.accuracyM,
   } : null, [location, placeName]);
   const [manualOffline, setManualOffline] = useState(false);
+  const changeConnectionMode = useCallback((nextOffline: boolean) => {
+    setLocationSharingPaused(nextOffline);
+    setManualOffline(nextOffline);
+  }, []);
+  useEffect(() => {
+    if (!focused || guest) return;
+    setLocationSharingPaused(manualOffline);
+    return () => setLocationSharingPaused(false);
+  }, [focused, guest, manualOffline]);
   const [state, setState] = useState<EmergencySheetState>(() => legacyEntry && legacyCategory ? { kind: 'category', category: legacyCategory } : idle);
   const [categoryQuery, setCategoryQuery] = useState('');
   const [collapsed, setCollapsed] = useState(false);
@@ -273,7 +282,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
       <View style={styles.main}>
         <HomeMap state={destination ? directionsMap ?? mapState : mapState} keepLocationActive={activeTab === 'services'} />
         <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
-          <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={guest ? undefined : setManualOffline}
+          <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={guest ? undefined : changeConnectionMode}
             reduced={reduced} canAlert={!review && !tracking && !hasReportLink} onAlerts={guest ? undefined : toggleAlerts} alertsExpanded={alertsVisible}
             showMapButtons={!editingHome} showRecenter={!!review || state.kind !== 'search'}
             onRecenter={() => { setRecenter(value => value + 1); refreshLocation(); }} />

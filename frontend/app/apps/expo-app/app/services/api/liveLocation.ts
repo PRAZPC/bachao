@@ -25,6 +25,24 @@ export const LiveLocationService = {
   stop: (id: number) => ApiClient.post<OwnLocationShare>(root + '/' + id + '/stop', undefined, options),
 };
 
+let locationSharingPaused = false;
+const pauseListeners = new Set<() => void>();
+
+export function isLocationSharingPaused() {
+  return locationSharingPaused;
+}
+
+export function subscribeLocationSharingPause(listener: () => void) {
+  pauseListeners.add(listener);
+  return () => { pauseListeners.delete(listener); };
+}
+
+export function setLocationSharingPaused(paused: boolean) {
+  if (paused === locationSharingPaused) return;
+  locationSharingPaused = paused;
+  pauseListeners.forEach(listener => listener());
+}
+
 const pendingStops = new Set<string>();
 const originKey = 'bachao.live-location.origin';
 const shareKey = ({ id, started_at }: OwnLocationShare) => id + '.' + started_at;
