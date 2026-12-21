@@ -11,6 +11,7 @@ import { homeCategories } from '../app/data/homeEmergencies';
 import { startSOSStatusPolling, type SOSConnection } from '../app/services/sosStatusPoller';
 import { isResponderPositionStale, reporterPins, reporterRoute, reporterStep, routeSummary } from '../app/services/reporterLive';
 import type { TrackingMapState } from '../app/services/homeMapHtml';
+import { responseMapRoute } from '../app/services/mapHtml';
 import { getIncidentType } from '../app/utils/smsEncoder';
 import { HomeMap } from './home/HomeMap';
 import { ReportClosed, ReportClosureConfirmation } from './reporting/ReportClosure';
@@ -163,6 +164,7 @@ export default function ReporterTracking({
           step={step} connection={connection} restored={restored} reference={reference}
           onRetry={() => { setRechecking(true); setRetryCount(value => value + 1); }}
           rechecking={rechecking} lastPosition={!!map.guardian} stalePosition={stalePosition}
+          directionOnly={responseMapRoute(map.route, map.guardian, map.point, 'incoming')?.tone === 'direction'}
           category={category?.title || kindText} art={category?.image}
           responder={guardian ? { name: guardian.name, role: guardian.certificate_type, verified: guardian.verified } : undefined}
           eta={eta} estimateDetail={route ? 'Driving estimate without traffic.' :

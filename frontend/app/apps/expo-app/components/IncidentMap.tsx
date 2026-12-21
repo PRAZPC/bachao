@@ -3,10 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { buildMapHtml, cleanPins, cleanRoute, cleanView, pinsUpdateScript, routeUpdateScript, viewUpdateScript } from '../app/services/mapHtml';
+import { buildMapHtml, cleanPins, cleanView, incidentMapRoute, pinsUpdateScript, routeUpdateScript, viewUpdateScript } from '../app/services/mapHtml';
 import { mapUserPoseScript, type MapUserPose } from '../app/services/mapUserMarker';
 import { useMapUserPose } from './useMapUserPose';
-import type { MapPin, MapView } from '../app/services/mapHtml';
+import type { MapPin, MapRoute, MapView } from '../app/services/mapHtml';
 
 interface IncidentMapProps {
   pins: MapPin[];
@@ -20,7 +20,7 @@ type IncidentMapWindow = Window & {
   updateUserPose?: (pose: MapUserPose | null) => void;
   __setPins?: (pins: MapPin[]) => void;
   __setView?: (lat: number, lng: number, zoom: number) => void;
-  __setRoute?: (route: [number, number][]) => void;
+  __setRoute?: (route: MapRoute | null) => void;
 };
 
 export default function IncidentMap({ pins, height = 220, view = null, fill = false, route = null }: IncidentMapProps) {
@@ -37,14 +37,15 @@ export default function IncidentMap({ pins, height = 220, view = null, fill = fa
     }
   }, []);
   useMapUserPose(pushPose, true, pins.some(pin => pin.kind === 'me'));
-  const latest = useRef({ pins, view, route });
-  latest.current = { pins, view, route };
+  const overlay = useMemo(() => incidentMapRoute(pins, route), [pins, route]);
+  const latest = useRef({ pins, view, overlay });
+  latest.current = { pins, view, overlay };
   // Built once from the first pins and view; later changes are pushed into the running page.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const html = useMemo(() => buildMapHtml(pins, view), []);
   const key = JSON.stringify(cleanPins(pins));
   const viewKey = JSON.stringify(view);
-  const routeKey = JSON.stringify(cleanRoute(route));
+  const routeKey = JSON.stringify(overlay);
 
   // When the page has finished loading, give it the newest pins and view (they may have changed while it loaded).
   const pushLatest = () => {
@@ -55,12 +56,12 @@ export default function IncidentMap({ pins, height = 220, view = null, fill = fa
         const w = frameRef.current?.contentWindow as IncidentMapWindow | undefined;
         if (w && typeof w.__setPins === 'function') w.__setPins(cleanPins(current.pins));
         if (w && cv && typeof w.__setView === 'function') w.__setView(cv.lat, cv.lng, cv.zoom);
-        if (w && typeof w.__setRoute === 'function') w.__setRoute(cleanRoute(current.route));
+        if (w && typeof w.__setRoute === 'function') w.__setRoute(current.overlay);
       } catch {
         // the page is not ready; it holds the first pins
       }
     } else if (webRef.current) {
-      webRef.current.injectJavaScript(pinsUpdateScript(current.pins) + (cv ? viewUpdateScript(cv) : '') + routeUpdateScript(current.route));
+      webRef.current.injectJavaScript(pinsUpdateScript(current.pins) + (cv ? viewUpdateScript(cv) : '') + routeUpdateScript(current.overlay));
     }
     pushPose(latestPose.current);
   };
@@ -99,12 +100,12 @@ export default function IncidentMap({ pins, height = 220, view = null, fill = fa
     if (Platform.OS === 'web') {
       try {
         const w = frameRef.current?.contentWindow as IncidentMapWindow | undefined;
-        if (w && typeof w.__setRoute === 'function') w.__setRoute(cleanRoute(route));
+        if (w && typeof w.__setRoute === 'function') w.__setRoute(overlay);
       } catch {
         // the page is not ready yet; pushLatest runs when it loads
       }
     } else if (webRef.current) {
-      webRef.current.injectJavaScript(routeUpdateScript(route));
+      webRef.current.injectJavaScript(routeUpdateScript(overlay));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey]);
