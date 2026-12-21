@@ -1,7 +1,9 @@
-import RegistrationDraft from '../../app/services/registrationDraft';
+import RegistrationDraft, { RegistrationPhotoRejected } from '../../app/services/registrationDraft';
+import { UserService } from '../../app/services/api';
+import ApiClient from '../../app/services/api/client';
 
-jest.mock('../../app/services/api', () => ({ UserService: {} }));
-jest.mock('../../app/services/api/client', () => ({ __esModule: true, default: {} }));
+jest.mock('../../app/services/api', () => ({ UserService: { registerStep2: jest.fn() } }));
+jest.mock('../../app/services/api/client', () => ({ __esModule: true, default: { upload: jest.fn() } }));
 
 const empty = { citizenshipFront: null, citizenshipBack: null, photo: null };
 beforeEach(() => RegistrationDraft.clear());
@@ -95,4 +97,49 @@ test('an expired registration cannot accept new picker results and re-verifying 
   RegistrationDraft.start('phone-a', 'renewed');
   expect(RegistrationDraft.getPhotos()).toEqual({ ...empty, citizenshipFront: 'front-uri' });
   expect(RegistrationDraft.openField('civilian.formData', {}).initial).toEqual({ name: 'Citizen' });
+});
+
+function startWithPhotos() {
+  RegistrationDraft.start('phone-a', 'session-a');
+  const photos = { citizenshipFront: 'front-uri', citizenshipBack: 'back-uri', photo: 'selfie-uri' };
+  Object.entries(photos).forEach(([slot, uri]) => RegistrationDraft.selectPhoto(slot)(uri));
+  return photos;
+}
+
+const profile = { name: 'Test Citizen', age: 30, email: 'citizen@example.test' };
+
+test.each([
+  ['user_photo', 'photo'],
+  ['citizenship_photo_front', 'citizenshipFront'],
+  ['citizenship_photo_back', 'citizenshipBack'],
+])('only clears the photo rejected by the server for %s', async (field, slot) => {
+  const photos = startWithPhotos();
+  RegistrationDraft.openField('profile.setup', {}).save(profile);
+  ApiClient.upload.mockRejectedValueOnce(new Error(field + ' must be a JPEG or PNG image'));
+
+  const failure = RegistrationDraft.submit(profile);
+  await expect(failure).rejects.toBeInstanceOf(RegistrationPhotoRejected);
+  await expect(failure).rejects.toMatchObject({ slot });
+  expect(RegistrationDraft.getPhotos()).toEqual({ ...photos, [slot]: null });
+  expect(RegistrationDraft.openField('profile.setup', {}).initial).toEqual(profile);
+  await expect(RegistrationDraft.submit(profile)).rejects.toThrow('Photos missing');
+
+  RegistrationDraft.start('phone-a', 'session-renewed');
+  expect(RegistrationDraft.getPhotos()).toEqual({ ...photos, [slot]: null });
+  RegistrationDraft.selectPhoto(slot)('replacement-uri');
+  ApiClient.upload.mockResolvedValueOnce({ message: 'Registered' });
+  await expect(RegistrationDraft.submit(profile)).resolves.toEqual({ message: 'Registered' });
+});
+
+test('retries a failed upload with the same photos and profile details', async () => {
+  const photos = startWithPhotos();
+  RegistrationDraft.openField('profile.setup', {}).save(profile);
+  ApiClient.upload.mockRejectedValueOnce(new Error('Service unavailable'));
+  ApiClient.upload.mockResolvedValueOnce({ message: 'Registered' });
+
+  await expect(RegistrationDraft.submit(profile)).rejects.toThrow('Service unavailable');
+  expect(RegistrationDraft.getPhotos()).toEqual(photos);
+  expect(RegistrationDraft.openField('profile.setup', {}).initial).toEqual(profile);
+  await expect(RegistrationDraft.submit(profile)).resolves.toEqual({ message: 'Registered' });
+  expect(UserService.registerStep2).toHaveBeenLastCalledWith({ ...profile, session_id: 'session-a' });
 });

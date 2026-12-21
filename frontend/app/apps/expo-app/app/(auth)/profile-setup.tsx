@@ -19,7 +19,7 @@ import { ProfileSave } from '../../components/auth/profile/ProfileSave';
 import { ProfileSentence } from '../../components/auth/profile/ProfileSentence';
 import { authColors } from '../config/authTheme';
 import { useRegistrationField } from '../hooks/useRegistrationField';
-import RegistrationDraft from '../services/registrationDraft';
+import RegistrationDraft, { RegistrationPhotoRejected } from '../services/registrationDraft';
 
 const fields = [
   { key: 'name', label: 'Full name', prefix: 'I\u2019m', suffix: '.', placeholder: 'your name', input: { autoComplete: 'name', autoCapitalize: 'words' } },
@@ -201,14 +201,11 @@ export default function ProfileSetupScreen() {
     } catch (cause) {
       if (!alive.current) return;
       const issue = cause instanceof Error ? cause.message : '';
-      const invalidPhoto = {
-        user_photo: 'photo', citizenship_photo_front: 'citizenshipFront', citizenship_photo_back: 'citizenshipBack',
-      }[issue.match(/^(user_photo|citizenship_photo_front|citizenship_photo_back) must be a JPEG or PNG image$/)?.[1] ?? ''];
       if (/^Invalid or expired session$|^Invalid session or incomplete previous steps$/.test(issue)) {
         RegistrationDraft.expireSession();
         router.replace('/(auth)/document-upload');
-      } else if (invalidPhoto) {
-        router.replace({ pathname: '/(auth)/document-upload', params: { invalidPhoto } });
+      } else if (cause instanceof RegistrationPhotoRejected) {
+        router.dismissTo({ pathname: '/(auth)/document-upload', params: { invalidPhoto: cause.slot } });
       } else if (cause instanceof Error && cause.message === 'User with this email already exists') {
         setErrors(current => ({ ...current, email: 'This email is already registered. Use a different one.' }));
         const y = positions.current.email;

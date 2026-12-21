@@ -21,6 +21,20 @@ type Draft = {
   userPhotoUri: string | null;
 };
 
+const photoFields = {
+  user_photo: { key: 'photo', uri: 'userPhotoUri' },
+  citizenship_photo_front: { key: 'citizenshipFront', uri: 'citizenshipFrontUri' },
+  citizenship_photo_back: { key: 'citizenshipBack', uri: 'citizenshipBackUri' },
+} as const;
+
+type PhotoField = typeof photoFields[keyof typeof photoFields];
+
+export class RegistrationPhotoRejected extends Error {
+  constructor(public readonly slot: PhotoField['key']) {
+    super('Choose a JPEG or PNG image.');
+  }
+}
+
 const emptyDraft: Draft = {
   fields: null,
   phone: '',
@@ -163,7 +177,8 @@ const RegistrationDraft = {
     if (!submitting.sessionId) {
       throw new Error('Registration session missing. Please start again from the phone screen.');
     }
-    if (!submitting.citizenshipFrontUri || !submitting.citizenshipBackUri || !submitting.userPhotoUri) {
+    const photos = documentPhotos();
+    if (!photos.citizenshipFront || !photos.citizenshipBack || !photos.photo) {
       throw new Error('Photos missing. Please go back and upload your documents.');
     }
 
@@ -176,17 +191,27 @@ const RegistrationDraft = {
 
     const form = new FormData();
     form.append('session_id', submitting.sessionId);
-    await appendImage(form, 'user_photo', submitting.userPhotoUri, 'user_photo.jpg');
+    await appendImage(form, 'user_photo', photos.photo, 'user_photo.jpg');
     if (profile.emergencyContactName) form.append('emergency_contact_name', profile.emergencyContactName);
     if (profile.emergencyContactPhone) form.append('emergency_contact_phone', profile.emergencyContactPhone);
     if (profile.bloodGroup) form.append('blood_group', profile.bloodGroup);
-    await appendImage(form, 'citizenship_photo_front', submitting.citizenshipFrontUri, 'citizenship_front.jpg');
-    await appendImage(form, 'citizenship_photo_back', submitting.citizenshipBackUri, 'citizenship_back.jpg');
+    await appendImage(form, 'citizenship_photo_front', photos.citizenshipFront, 'citizenship_front.jpg');
+    await appendImage(form, 'citizenship_photo_back', photos.citizenshipBack, 'citizenship_back.jpg');
 
-    const result = await ApiClient.upload<RegisterStep3Response>(
-      API_ENDPOINTS.USERS.REGISTER_STEP3,
-      form,
-    );
+    let result: RegisterStep3Response;
+    try {
+      result = await ApiClient.upload<RegisterStep3Response>(API_ENDPOINTS.USERS.REGISTER_STEP3, form);
+    } catch (error) {
+      const field = error instanceof Error
+        ? /^(user_photo|citizenship_photo_front|citizenship_photo_back) must be a JPEG or PNG image$/.exec(error.message)?.[1]
+        : undefined;
+      if (!field || submitting !== draft) throw error;
+      const photo = photoFields[field as keyof typeof photoFields];
+      if (submitting[photo.uri] !== photos[photo.key]) throw error;
+      submitting[photo.uri] = null;
+      persistDraft();
+      throw new RegistrationPhotoRejected(photo.key);
+    }
     if (result.access_token) {
       await ApiClient.setToken(result.access_token);
     }
