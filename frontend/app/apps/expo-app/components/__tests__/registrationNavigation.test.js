@@ -34,7 +34,7 @@ jest.mock('../onboarding/EntryButton', () => ({ EntryButton: 'EntryButton' }));
 jest.mock('../ui', () => ({
   AppBar: 'AppBar', Button: 'Button', Card: 'Card', ProgressBars: 'ProgressBars',
 }));
-jest.mock('../../app/services/api', () => ({ UserService: { verifyPhone: jest.fn(), registerStep1: jest.fn() } }));
+jest.mock('../../app/services/api', () => ({ UserService: { requestPhoneCode: jest.fn(), verifyPhone: jest.fn(), registerStep1: jest.fn() } }));
 jest.mock('../../app/services/registrationDraft', () => ({
   __esModule: true,
   default: { startVerified: jest.fn().mockResolvedValue(undefined), clear: jest.fn(), hasSession: jest.fn(),
@@ -45,6 +45,9 @@ let tree;
 beforeEach(() => {
   jest.clearAllMocks();
   mockParams = { phoneNumber: 'test-phone' };
+  UserService.requestPhoneCode.mockResolvedValue({
+    challenge_id: 'challenge-a', retry_after_seconds: 30, expires_in_seconds: 300,
+  });
   RegistrationDraft.hasSession.mockReturnValue(true);
   mockRouter.canGoBack.mockReturnValue(true);
   jest.spyOn(Animated, 'timing').mockReturnValue({ startVerified: jest.fn().mockResolvedValue(undefined), stop: jest.fn() });
@@ -53,6 +56,7 @@ afterEach(() => {
   if (tree) act(() => { tree.unmount(); });
   tree = undefined;
   jest.restoreAllMocks();
+  jest.useRealTimers();
 });
 
 function mount(screen) {
@@ -69,7 +73,7 @@ test('a rejected code clears the inputs and a corrected code can complete sign-i
   UserService.verifyPhone.mockRejectedValueOnce({ statusCode: 400 })
     .mockResolvedValueOnce({ is_new_user: false });
   const log = jest.spyOn(console, 'error').mockImplementation(() => {});
-  mount(<Verification />);
+  await act(async () => { mount(<Verification />); });
   enterCode();
   await act(async () => { await verifyButton().onPress(); });
   log.mockRestore();
@@ -86,7 +90,7 @@ test('a rejected code clears the inputs and a corrected code can complete sign-i
 test('two taps during verification start one session and open Documents once', async () => {
   let finish;
   UserService.verifyPhone.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  mount(<Verification />);
+  await act(async () => { mount(<Verification />); });
   enterCode();
   const submit = verifyButton().onPress;
   await act(async () => {
@@ -102,7 +106,7 @@ test('two taps during verification start one session and open Documents once', a
 
 test('verification without a registration session leaves retry available', async () => {
   UserService.verifyPhone.mockResolvedValueOnce({ is_new_user: true });
-  mount(<Verification />);
+  await act(async () => { mount(<Verification />); });
   enterCode();
   await act(async () => { await verifyButton().onPress(); });
   expect(RegistrationDraft.startVerified).not.toHaveBeenCalled();
@@ -110,8 +114,8 @@ test('verification without a registration session leaves retry available', async
   expect(verifyButton().disabled).toBe(false);
 });
 
-test('rapid typing stays in one native field and fills all six visible cells', () => {
-  mount(<Verification />);
+test('rapid typing stays in one native field and fills all six visible cells', async () => {
+  await act(async () => { mount(<Verification />); });
   const input = tree.root.findByType(TextInput);
   expect(input.props.accessibilityLabel).toBe('Verification code');
   act(() => {
@@ -126,8 +130,8 @@ test('rapid typing stays in one native field and fills all six visible cells', (
   expect(verifyButton().disabled).toBe(false);
 });
 
-test('pasting a formatted code keeps six digits and deleting one disables verification', () => {
-  mount(<Verification />);
+test('pasting a formatted code keeps six digits and deleting one disables verification', async () => {
+  await act(async () => { mount(<Verification />); });
   const input = tree.root.findByType(TextInput);
   act(() => { input.props.onChangeText('246 810'); });
   expect(input.props.value).toBe('246810');
@@ -139,11 +143,11 @@ test('pasting a formatted code keeps six digits and deleting one disables verifi
 test('explicit sign-up starts a new registration through the existing registration endpoint', async () => {
   mockParams.intent = 'sign-up';
   UserService.registerStep1.mockResolvedValueOnce({ session_id: 'sign-up-session' });
-  mount(<Verification />);
+  await act(async () => { mount(<Verification />); });
   enterCode();
   await act(async () => { await verifyButton().onPress(); });
   expect(UserService.verifyPhone).not.toHaveBeenCalled();
-  expect(UserService.registerStep1).toHaveBeenCalledWith({ phone_number: 'test-phone', otp: 246810 });
+  expect(UserService.registerStep1).toHaveBeenCalledWith({ phone_number: 'test-phone', otp: 246810, challenge_id: 'challenge-a' });
   expect(RegistrationDraft.startVerified).toHaveBeenCalledWith('test-phone', 'sign-up-session', undefined);
   expect(mockRouter.push).toHaveBeenCalledWith('/(auth)/document-upload');
 });
@@ -205,4 +209,51 @@ test('registration photo tabs retain each attachment and require all three befor
   expect(verifyButton().disabled).toBe(false);
   act(() => verifyButton().onPress());
   expect(mockRouter.push).toHaveBeenCalledWith('/(auth)/profile-setup');
+});
+
+function deliveryButton(label) {
+  return tree.root.findAllByType(Pressable).find(button =>
+    button.findAllByType(Text).some(text => text.props.children === label)
+  );
+}
+
+test('a failed initial send stays on Verify and Send again requests a challenge', async () => {
+  UserService.requestPhoneCode.mockRejectedValueOnce(new Error('Unavailable'));
+  await act(async () => { mount(<Verification />); });
+  expect(verifyButton().disabled).toBe(true);
+  await act(async () => { await deliveryButton('Send again').props.onPress(); });
+  expect(UserService.requestPhoneCode).toHaveBeenCalledTimes(2);
+  expect(deliveryButton('Resend code in 0:30').props.disabled).toBe(true);
+});
+
+test('resend unlocks at the deadline and only the new challenge is verified', async () => {
+  jest.useFakeTimers();
+  UserService.requestPhoneCode.mockResolvedValueOnce({
+    challenge_id: 'first', retry_after_seconds: 30, expires_in_seconds: 300,
+  }).mockResolvedValueOnce({
+    challenge_id: 'resend', retry_after_seconds: 30, expires_in_seconds: 300,
+  });
+  UserService.verifyPhone.mockResolvedValueOnce({ is_new_user: false });
+  await act(async () => { mount(<Verification />); });
+  act(() => { jest.advanceTimersByTime(29_000); });
+  expect(deliveryButton('Resend code in 0:01').props.disabled).toBe(true);
+  act(() => { jest.advanceTimersByTime(1_000); });
+  await act(async () => { await deliveryButton('Resend code').props.onPress(); });
+  expect(deliveryButton('Resend code in 0:30').props.disabled).toBe(true);
+  enterCode();
+  await act(async () => { await verifyButton().onPress(); });
+  expect(UserService.verifyPhone).toHaveBeenCalledWith('test-phone', 246810, 'resend');
+});
+
+test('an expired challenge requires a fresh send before verification', async () => {
+  jest.useFakeTimers();
+  await act(async () => { mount(<Verification />); });
+  act(() => { jest.advanceTimersByTime(300_000); });
+  expect(deliveryButton('Send a new code').props.disabled).toBe(false);
+  enterCode();
+  await act(async () => { await verifyButton().onPress(); });
+  expect(UserService.verifyPhone).not.toHaveBeenCalled();
+  await act(async () => { await deliveryButton('Send a new code').props.onPress(); });
+  expect(tree.root.findByType(TextInput).props.value).toBe('');
+  expect(deliveryButton('Resend code in 0:30').props.disabled).toBe(true);
 });

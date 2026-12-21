@@ -33,6 +33,7 @@ export const API_ENDPOINTS = {
     CONTACTS: '/users/profile/contacts',
     CONTACT: (id: string) => `/users/profile/contacts/${encodeURIComponent(id)}`,
     VERIFY_PHONE: '/users/verify-phone',
+    PHONE_CODE: '/users/phone-code',
   },
 
   // SOS

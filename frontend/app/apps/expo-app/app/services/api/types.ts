@@ -42,9 +42,16 @@ export interface User {
 }
 
 // Multi-step Registration Types
+export interface PhoneCodeReceipt {
+    challenge_id: string;
+    retry_after_seconds: number;
+    expires_in_seconds: number;
+}
+
 export interface RegisterStep1Request {
     phone_number: string;
     otp: number;
+    challenge_id?: string;
 }
 
 export interface RegisterStep1Response {

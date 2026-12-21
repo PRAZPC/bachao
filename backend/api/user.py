@@ -6,7 +6,7 @@ from fastapi.security import HTTPBearer
 from fastapi.responses import FileResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from model.user import PhoneVerification, BasicInfo, MedicalIdUpdate
+from model.user import PhoneCodeRequest, PhoneVerification, BasicInfo, MedicalIdUpdate
 from services.user_service import REGISTRATION_SESSION_LIFETIME, UserService
 from core.database import get_db
 from core.auth import get_current_user
@@ -17,6 +17,7 @@ import shutil
 
 from core.dev_otp import otp_matches, VERIFY_PHONE_OTP, LOGIN_OTP, REGISTER_STEP1_OTP
 from core.phone import canonicalize_phone
+from core.phone_codes import test_phone_codes
 from api.emergency_contacts import router as emergency_contacts_router
 
 router = APIRouter()
@@ -86,12 +87,22 @@ def start_registration(phone: str, db: Session) -> dict:
     }
 
 
+@router.post("/phone-code")
+async def request_phone_code(data: PhoneCodeRequest):
+    return test_phone_codes.send(data.phone_number)
+
+
+def verification_code_matches(data: PhoneVerification, development_code: int) -> bool:
+    if data.challenge_id is not None:
+        return test_phone_codes.verify(data.phone_number, data.challenge_id, data.otp)
+    return otp_matches(data.otp, development_code)
+
+
 @router.post("/register/step1")
 async def register_step1(data: PhoneVerification, db: Session = Depends(get_db)):
     """Step 1: Phone number verification"""
     try:
-        # Simple OTP validation (in production, use real OTP service)
-        if not otp_matches(data.otp, REGISTER_STEP1_OTP):
+        if not verification_code_matches(data, REGISTER_STEP1_OTP):
             raise HTTPException(status_code=400, detail="Invalid OTP")
         
         # Check if user already exists
@@ -303,8 +314,7 @@ async def get_own_photo(kind: str, current_user: User = Depends(get_current_user
 async def verify_phone(data: PhoneVerification, db: Session = Depends(get_db)):
     """Unified phone verification for both login and registration"""
     try:
-        # Simple OTP validation (in production, use real OTP service)
-        if not otp_matches(data.otp, VERIFY_PHONE_OTP):
+        if not verification_code_matches(data, VERIFY_PHONE_OTP):
             raise HTTPException(status_code=400, detail="Invalid OTP")
         
         # Check if user already exists
