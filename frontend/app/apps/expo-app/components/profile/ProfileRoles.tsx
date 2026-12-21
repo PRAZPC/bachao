@@ -41,7 +41,7 @@ export function ProfileRoles({ active, offline, session, user, guardianQuery, or
       onPress={onOpenAccount} />
     {guardian && <RoleRow title="Guardian" image={guardianArt}
       detail={guardian.is_approved ? guardian.is_available ? 'On duty' : 'Off duty' : 'Application'}
-      status={guardian.document_request?.pending ? 'Action needed' : guardian.is_approved ? 'Approved' : 'Pending review'}
+      status={guardian.document_request?.pending ? 'Action needed' : guardian.is_approved ? 'Approved' : guardian.application_status === 'rejected' ? 'Not approved' : 'Pending review'}
       onPress={onOpenGuardian ?? (() => router.push('/(online)/guardian-status'))} />}
     {volunteer && <RoleRow title="Volunteer" detail="Application" image={volunteerArt}
       status={volunteer.document_request?.pending ? 'Action needed' : formatRole(volunteer.stage)}

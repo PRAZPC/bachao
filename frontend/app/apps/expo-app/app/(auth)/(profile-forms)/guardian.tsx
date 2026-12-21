@@ -29,6 +29,7 @@ type DropdownKey = 'serviceType' | 'organization' | 'shiftPreference';
 const GuardianApplicationScreen = () => {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromAccount = from === 'profile' || from === 'status';
 
   const [formData, setFormData] = useRegistrationField('guardian.formData', {
     fullName: '',
@@ -39,11 +40,11 @@ const GuardianApplicationScreen = () => {
     zoneRegion: '',
     shiftPreference: '',
     specialization: '',
-  }, from === 'profile');
-  const [certificateUri, setCertificateUri] = useRegistrationField<string | null>('guardian.certificateUri', null, from === 'profile');
+  }, fromAccount);
+  const [certificateUri, setCertificateUri] = useRegistrationField<string | null>('guardian.certificateUri', null, fromAccount);
   const submitInFlight = React.useRef(false);
   const [submitting, setSubmitting] = useState(false);
-  const applicationExit = useRoleApplicationExit(from, 'guardian', submitting);
+  const applicationExit = useRoleApplicationExit(from, 'guardian', submitting, '/(online)/guardian-status');
   const [error, setError] = useState('');
 
   const pickCertificate = async () => {
@@ -155,7 +156,7 @@ const GuardianApplicationScreen = () => {
         specialization: formData.specialization,
       });
       applicationExit.clearDraft();
-      if (from === 'profile') {
+      if (fromAccount) {
         applicationExit.leave();
       } else {
         router.replace('/(auth)/(profile-forms)/application-submitted');
@@ -183,7 +184,7 @@ const GuardianApplicationScreen = () => {
 
   return (
     <RoleApplicationForm title="Guardian application" description="Share your service details and credentials to apply as a verified emergency responder."
-      onBack={submitting ? undefined : applicationExit.requestLeave} showRegistrationStep={from !== 'profile'}
+      onBack={submitting ? undefined : applicationExit.requestLeave} showRegistrationStep={!fromAccount}
       error={error} submit={{ label: 'Submit application', valid: Boolean(isFormValid()), busy: submitting, onPress: handleSubmit }}
       overlays={<>
         {dropdownVisible && (

@@ -6,12 +6,13 @@ from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
 from fastapi import HTTPException, UploadFile
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 from starlette.datastructures import Headers
 
 from api import application_documents, dashboard, guardians, organizations, volunteers
 from core.database import Base
+from core.init_db import ensure_application_detail_columns
 from model.database_models import (
     ApplicationDocumentRequest, Guardian, Organization, OrganizationStage, User, UserRole,
     VolunteerApplication, VolunteerDocument, VolunteerStage,
@@ -159,3 +160,56 @@ class ApplicationDocumentsTest(IsolatedAsyncioTestCase):
             dashboard.request_application_document("guardian", self.guardian.id, "certificate_photo", "Please replace it.", self.db, self.staff)
         self.assertEqual(failure.exception.status_code, 403)
         self.assertEqual(self.db.query(ApplicationDocumentRequest).count(), 0)
+
+    async def test_guardian_rejection_and_resubmission_preserve_application_and_approval_rules(self):
+        guardian_id = self.guardian.id
+        request = self.request("guardian", self.guardian, "certificate_photo")
+        with self.assertRaises(HTTPException) as pending:
+            dashboard.reject_guardian_from_dashboard(guardian_id, "Need a newer certificate", self.db, self.staff)
+        self.assertEqual(pending.exception.status_code, 409)
+        await self.replace(request)
+        old_photo = Path(self.guardian.certificate_photo_path)
+        with self.assertRaises(HTTPException) as denied:
+            dashboard.reject_guardian_from_dashboard(guardian_id, 'Need a newer certificate', self.db, self.other)
+        self.assertEqual(denied.exception.status_code, 403)
+        dashboard.reject_guardian_from_dashboard(guardian_id, 'Need a newer certificate', self.db, self.staff)
+        status = await guardians.get_guardian_profile(self.owner, self.db)
+        self.assertEqual(status['application_status'], 'rejected')
+        self.assertEqual(status['rejection_reason'], 'Need a newer certificate')
+        self.assertFalse(status['is_approved'])
+        self.assertEqual(await guardians.get_pending_guardians(self.staff, self.db), [])
+        with self.assertRaises(HTTPException) as stale_approval:
+            await guardians.approve_guardian(guardian_id, self.staff, self.db)
+        self.assertEqual(stale_approval.exception.status_code, 409)
+
+        submitted = await guardians.register_guardian(
+            certificate_type='First aid', certificate_photo=upload(), organization_name=None,
+            zone=None, shift_preference=None, specialization=None, current_user=self.owner, db=self.db,
+        )
+        self.assertEqual(submitted['guardian_id'], guardian_id)
+        self.assertFalse(old_photo.exists())
+        self.assertEqual(self.db.query(Guardian).count(), 1)
+        status = await guardians.get_guardian_profile(self.owner, self.db)
+        self.assertEqual(status['application_status'], 'pending_approval')
+        self.assertIsNone(status['rejection_reason'])
+        self.assertIsNone(status['document_request'])
+        second_request = self.request("guardian", self.guardian, "certificate_photo")
+        self.assertEqual((await guardians.get_guardian_profile(self.owner, self.db))["document_request"]["id"], second_request.id)
+        await self.replace(second_request)
+        self.assertFalse(status['is_approved'])
+        self.assertEqual(len(await guardians.get_pending_guardians(self.staff, self.db)), 1)
+        await guardians.approve_guardian(guardian_id, self.staff, self.db)
+        self.assertEqual((await guardians.get_guardian_profile(self.owner, self.db))['application_status'], 'approved')
+
+
+    async def test_existing_guardian_approval_survives_the_schema_upgrade(self):
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE guardians (id INTEGER PRIMARY KEY, is_approved BOOLEAN)"))
+            connection.execute(text("INSERT INTO guardians (id, is_approved) VALUES (1, TRUE)"))
+        self.assertIn("guardians.rejection_reason", ensure_application_detail_columns(engine))
+        self.assertEqual(ensure_application_detail_columns(engine), [])
+        with engine.connect() as connection:
+            row = connection.execute(text("SELECT is_approved, rejection_reason FROM guardians")).one()
+        self.assertEqual(tuple(row), (1, None))

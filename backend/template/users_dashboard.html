@@ -190,6 +190,18 @@
                         </div>
                     </div>
                     {{ document_request_form("guardian", g.id, g.document_request, requested_document_labels.guardian) }}
+                    {% if not (g.document_request and g.document_request.pending) %}
+                    <details class="mb-3">
+                        <summary class="cursor-pointer text-sm text-red-700">Reject Guardian application</summary>
+                        <form method="post" action="/api/backend-dashboard/reject-guardian" class="mt-2 space-y-2">
+                            <input type="hidden" name="guardian_id" value="{{ g.id }}">
+                            <label class="block text-sm">Reason shown to the applicant
+                                <textarea name="reason" required maxlength="500" class="block w-full rounded border p-2"></textarea>
+                            </label>
+                            <button type="submit" class="rounded bg-red-700 px-4 py-2 text-sm text-white">Reject application</button>
+                        </form>
+                    </details>
+                    {% endif %}
                     {% else %}
                     <p class="text-sm text-gray-500">No applications waiting.</p>
                     {% endfor %}

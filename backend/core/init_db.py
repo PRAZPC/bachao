@@ -51,6 +51,7 @@ NEW_APPLICATION_COLUMNS = {
     },
     "guardians": {
         "alert_radius_km": "INTEGER",
+        "rejection_reason": "VARCHAR(500)",
         "organization_name": "VARCHAR(200)",
         "zone": "VARCHAR(200)",
         "shift_preference": "VARCHAR(100)",
