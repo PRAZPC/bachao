@@ -350,9 +350,9 @@ export default function GuardianIncidentsScreen() {
     const id = Number(incident);
     if (!Number.isSafeInteger(id) || id < 1) return;
     openedIncoming.current = incident;
-    if (myAlert) {
-      if (myAlert.id === id) setShowResponse(true);
-    } else if (incidents.some(item => item.id === id) && !hiddenIncidents.includes(id)) {
+    if (myAlert?.id === id) {
+      setShowResponse(true);
+    } else if (!myAlert && incidents.some(item => item.id === id) && !hiddenIncidents.includes(id)) {
       reviewAlert(id);
     } else {
       setOutcome('unavailable');
