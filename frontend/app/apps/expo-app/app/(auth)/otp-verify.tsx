@@ -13,17 +13,22 @@ import { VerificationDigits } from '../../components/auth/VerificationDigits';
 import { VerificationHeader } from '../../components/auth/VerificationHeader';
 import { EntryButton } from '../../components/onboarding/EntryButton';
 import { authColors, authFonts } from '../config/authTheme';
+import { usePhoneCode } from '../hooks/usePhoneCode';
 import { UserService } from '../services/api';
 import RegistrationDraft from '../services/registrationDraft';
 
 export default function OTPVerificationScreen() {
-  const router = useRouter();
   const params = useLocalSearchParams();
   const phoneNumber = typeof params.phoneNumber === 'string' ? params.phoneNumber : '';
-  const signingUp = params.intent === 'sign-up';
+  return <VerifyPhone key={phoneNumber} phoneNumber={phoneNumber} signingUp={params.intent === 'sign-up'} />;
+}
+
+function VerifyPhone({ phoneNumber, signingUp }: { phoneNumber: string; signingUp: boolean }) {
+  const router = useRouter();
   const active = useIsFocused();
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
+  const { delivery, sending, sendFailed, seconds, expired, send, expire } = usePhoneCode(phoneNumber);
 
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
@@ -35,10 +40,10 @@ export default function OTPVerificationScreen() {
   const shake = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (!active || !phoneNumber) return;
+    if (!active || !delivery || expired || sending) return;
     const focus = setTimeout(() => inputRef.current?.focus(), reduced ? 0 : 700);
     return () => clearTimeout(focus);
-  }, [active, phoneNumber, reduced]);
+  }, [active, delivery, expired, reduced, sending]);
 
   useEffect(() => {
     if (!active || !rejected || loading) return;
@@ -47,6 +52,20 @@ export default function OTPVerificationScreen() {
   }, [active, loading, rejected, retryKey]);
 
   const complete = /^\d{6}$/.test(pin);
+  const ready = !!delivery && !expired && !sending;
+  const feedback = sendFailed ? 'We couldn’t send the code. Check your number or try again.'
+    : expired ? 'That code expired. Request a new one.' : error;
+  const sendLabel = seconds > 0 ? 'Resend code in 0:' + String(seconds).padStart(2, '0')
+    : sendFailed ? 'Send again' : expired ? 'Send a new code' : 'Resend code';
+
+  async function resend() {
+    if (sending || seconds > 0 || loading) return;
+    setError('');
+    if (await send()) {
+      setPin('');
+      setRejected(false);
+    }
+  }
 
   function editNumber() {
     if (verifying.current) return;
@@ -72,11 +91,7 @@ export default function OTPVerificationScreen() {
   }
 
   async function verify() {
-    if (verifying.current || !complete) return;
-    if (!phoneNumber) {
-      setError('Go back and enter your phone number.');
-      return;
-    }
+    if (verifying.current || !complete || !ready || !delivery) return;
 
     verifying.current = true;
     Keyboard.dismiss();
@@ -85,12 +100,14 @@ export default function OTPVerificationScreen() {
     setRejected(false);
     try {
       if (signingUp) {
-        const registration = await UserService.registerStep1({ phone_number: phoneNumber, otp: Number(pin) });
+        const registration = await UserService.registerStep1({
+          phone_number: phoneNumber, otp: Number(pin), challenge_id: delivery.id,
+        });
         await openDocuments(registration.session_id, registration.session_expires_at);
         return;
       }
 
-      const verification = await UserService.verifyPhone(phoneNumber, Number(pin));
+      const verification = await UserService.verifyPhone(phoneNumber, Number(pin), delivery.id);
       if (verification.is_new_user) {
         await openDocuments(verification.session_id, verification.session_expires_at);
       } else {
@@ -100,7 +117,10 @@ export default function OTPVerificationScreen() {
       }
     } catch (cause: unknown) {
       const status = (cause as { statusCode?: number })?.statusCode;
-      if (status === 400) {
+      if (status === 410) {
+        setPin('');
+        expire();
+      } else if (status === 400) {
         setPin('');
         setRetryKey(key => key + 1);
         setRejected(true);
@@ -135,7 +155,8 @@ export default function OTPVerificationScreen() {
             <AuthReveal active={active} reduced={reduced} delay={550} style={styles.subtitle}>
               <View style={styles.subtitleRow}>
                 <Text style={styles.subtitleText}>
-                  {phoneNumber ? `Sent to +977 ${phoneNumber}.` : 'Go back and enter your phone number.'}
+                  {delivery ? 'Sent to +977 ' + phoneNumber + '.' : phoneNumber
+                    ? '+977 ' + phoneNumber : 'Go back and enter your phone number.'}
                 </Text>
                 <Pressable accessibilityRole="button" accessibilityLabel="Edit number" disabled={loading}
                   hitSlop={8} onPress={editNumber}>
@@ -149,15 +170,22 @@ export default function OTPVerificationScreen() {
               }}>
                 <VerificationDigits key={retryKey}
                   value={pin} onChange={update} input={inputRef}
-                  editable={!loading} rejected={rejected}
+                  editable={!loading && ready} rejected={rejected}
                 />
               </Animated.View>
             </AuthReveal>
             <AuthReveal active={active} reduced={reduced} delay={750} style={styles.feedback}>
-              <Text accessibilityRole={error ? 'alert' : undefined} style={styles.feedbackText}>{error}</Text>
+              <Text accessibilityRole={feedback ? 'alert' : undefined} style={styles.feedbackText}>{feedback}</Text>
             </AuthReveal>
             <AuthReveal active={active} reduced={reduced} delay={0} style={styles.action}>
-              <EntryButton variant="verify" title={loading ? 'Verifying…' : 'Verify'} onPress={verify} disabled={!complete || loading} />
+              <EntryButton variant="verify" title={sending ? 'Sending code…' : loading ? 'Verifying…' : 'Verify'}
+                onPress={verify} disabled={!complete || !ready || loading} />
+              {!!phoneNumber && !sending && (
+                <Pressable accessibilityRole="button" onPress={resend} disabled={seconds > 0 || loading}
+                  accessibilityState={{ disabled: seconds > 0 || loading }} style={styles.resend}>
+                  <Text style={[styles.resendText, seconds > 0 && styles.resendDisabled]}>{sendLabel}</Text>
+                </Pressable>
+              )}
             </AuthReveal>
           </View>
         </ScrollView>
@@ -187,4 +215,7 @@ const styles = StyleSheet.create({
     lineHeight: 19.5, textAlign: 'center',
   },
   action: { marginTop: 14 },
+  resend: { minHeight: 48, alignSelf: 'center', paddingHorizontal: 16, justifyContent: 'center' },
+  resendText: { color: authColors.red, fontFamily: authFonts.bold, fontSize: 13, textAlign: 'center' },
+  resendDisabled: { color: authColors.muted },
 });

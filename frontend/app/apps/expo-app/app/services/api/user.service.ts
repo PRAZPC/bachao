@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import { API_ENDPOINTS } from '../../config/api.config';
 import ApiClient from './client';
 import type {
+  PhoneCodeReceipt,
   RegisterStep1Request,
   RegisterStep1Response,
   RegisterStep2Request,
@@ -17,6 +18,12 @@ import type {
 export type EmergencyContact = { id: string; name: string; phone_number: string };
 
 export class UserService {
+  static requestPhoneCode(phoneNumber: string): Promise<PhoneCodeReceipt> {
+    return ApiClient.post<PhoneCodeReceipt>(API_ENDPOINTS.USERS.PHONE_CODE, { phone_number: phoneNumber }, {
+      retries: 0,
+    });
+  }
+
   /**
    * Step 1: Phone verification with OTP
    */
@@ -35,6 +42,7 @@ export class UserService {
   static async verifyPhone(
     phoneNumber: string,
     otp: number,
+    challengeId?: string,
   ): Promise<{
     is_new_user: boolean;
     session_id?: string;
@@ -50,7 +58,8 @@ export class UserService {
       message: string;
     }>(API_ENDPOINTS.USERS.VERIFY_PHONE, {
       phone_number: phoneNumber,
-      otp: otp,
+      otp,
+      challenge_id: challengeId,
     });
 
     // If login successful, store token
