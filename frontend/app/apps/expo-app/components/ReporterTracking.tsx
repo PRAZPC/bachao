@@ -9,7 +9,7 @@ import { SOSService } from '../app/services/api/sos.service';
 import type { SOSStatusResponse } from '../app/services/api/types';
 import { homeCategories } from '../app/data/homeEmergencies';
 import { startSOSStatusPolling, type SOSConnection } from '../app/services/sosStatusPoller';
-import { isResponderPositionStale, reporterPins, reporterRoute, reporterStep, routeSummary } from '../app/services/reporterLive';
+import { isResponderPositionStale, reporterPins, reporterRoute, reporterStep, responderPositionExpiresAt, routeSummary } from '../app/services/reporterLive';
 import type { TrackingMapState } from '../app/services/homeMapHtml';
 import { responseMapRoute } from '../app/services/mapHtml';
 import { getIncidentType } from '../app/utils/smsEncoder';
@@ -40,7 +40,10 @@ export default function ReporterTracking({
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const bottom = Math.max(22, insets.bottom + 8);
-  const [alertStatus, setAlertStatus] = useState<SOSStatusResponse | null>(initialStatus);
+  const [{ status: alertStatus, receivedAt }, setReportSnapshot] = useState(() => ({
+    status: initialStatus, receivedAt: Date.now(),
+  }));
+  const [expiredPosition, setExpiredPosition] = useState<number | null>(null);
   const [connection, setConnection] = useState<SOSConnection>('connected');
   const [restored, setRestored] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
@@ -63,7 +66,7 @@ export default function ReporterTracking({
     const stop = startSOSStatusPolling({
       reference,
       fetchStatus: (id) => SOSService.getStatus(id),
-      onStatus: setAlertStatus,
+      onStatus: status => setReportSnapshot({ status, receivedAt: Date.now() }),
       onConnection: state => {
         setRechecking(false);
         setConnection(state);
@@ -99,6 +102,16 @@ export default function ReporterTracking({
   const step = confirmedClosure ?? reporterStep(alertStatus);
   const finished = step === 'resolved' || step === 'cancelled';
   const guardian = alertStatus?.guardian;
+  const expiry = responderPositionExpiresAt(alertStatus, receivedAt);
+  const positionExpired = expiry !== null && (expiredPosition === expiry || expiry <= Date.now());
+  useEffect(() => {
+    if (expiry === null) return;
+    const delay = expiry - Date.now();
+    if (delay <= 0) return;
+    const timeout = setTimeout(() => setExpiredPosition(expiry), delay);
+    return () => clearTimeout(timeout);
+  }, [expiry]);
+  const showResponderPosition = connection !== 'unavailable' && !positionExpired;
   const stalePosition = isResponderPositionStale(alertStatus);
   const route = routeSummary(alertStatus);
   const etaValue = route ? guardian?.route?.minutes : guardian?.estimated_arrival_min;
@@ -108,17 +121,17 @@ export default function ReporterTracking({
   const map = useMemo<TrackingMapState>(() => {
     const pins = reporterPins(alertStatus, fallbackLocation);
     const point = pins.find(pin => pin.kind === 'me');
-    const responder = pins.find(pin => pin.kind === 'guardian');
+    const responder = showResponderPosition ? pins.find(pin => pin.kind === 'guardian') : null;
     return {
       reference,
       point: point ? { lat: point.lat, lng: point.lng } : null,
       guardian: responder ? { lat: responder.lat, lng: responder.lng } : null,
-      route: reporterRoute(alertStatus),
+      route: responder ? reporterRoute(alertStatus) : [],
       stale: stalePosition || connection === 'stale' || connection === 'unavailable',
       vehicle: responder && (alertStatus?.type === 'Medical' || alertStatus?.type === 'Accident')
         ? 'ambulance' : undefined,
     };
-  }, [alertStatus, connection, fallbackLocation, reference, stalePosition]);
+  }, [alertStatus, connection, fallbackLocation, reference, showResponderPosition, stalePosition]);
 
   useEffect(() => { onMapChange?.(map); }, [map, onMapChange]);
 
@@ -163,7 +176,7 @@ export default function ReporterTracking({
           bottom={bottom} reduced={reduced} onHeightChange={updateSheetHeight}
           step={step} connection={connection} restored={restored} reference={reference}
           onRetry={() => { setRechecking(true); setRetryCount(value => value + 1); }}
-          rechecking={rechecking} lastPosition={!!map.guardian} stalePosition={stalePosition}
+          rechecking={rechecking} lastPosition={!!map.guardian} stalePosition={stalePosition} positionExpired={positionExpired}
           directionOnly={responseMapRoute(map.route, map.guardian, map.point, 'incoming')?.tone === 'direction'}
           category={category?.title || kindText} art={category?.image}
           responder={guardian ? { name: guardian.name, role: guardian.certificate_type, verified: guardian.verified } : undefined}

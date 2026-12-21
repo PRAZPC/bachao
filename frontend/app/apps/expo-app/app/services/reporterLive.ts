@@ -33,6 +33,17 @@ export function reporterStep(status: StatusLike): ReporterStep {
   return 'sent';
 }
 
+// The server withholds a responder position after five minutes. Apply the same cap during outages.
+const RESPONDER_POSITION_MAX_AGE_MS = 5 * 60 * 1000;
+
+export function responderPositionExpiresAt(status: StatusLike, receivedAt: number): number | null {
+  const guardian = status?.guardian;
+  if (reporterStep(status) !== 'on_the_way' || !guardian ||
+    !isNum(guardian.latitude) || !isNum(guardian.longitude)) return null;
+  const age = isNum(guardian.position_age_s) ? Math.max(0, guardian.position_age_s) * 1000 : 0;
+  return receivedAt + RESPONDER_POSITION_MAX_AGE_MS - age;
+}
+
 export function isResponderPositionStale(status: StatusLike): boolean {
   const age = status?.guardian?.position_age_s;
   return reporterStep(status) === 'on_the_way' && isNum(age) && age * 1000 >= SOS_STATUS_STALE_AFTER_MS;
