@@ -168,6 +168,7 @@ test('the Profile sign-out path opens confirmation and can go back without signi
   const buttons = tree.root.findAllByType(Pressable);
   const findButton = text => buttons.find(button => button.findAll(node => node.props.children === text).length > 0);
   expect(findButton('Sign out')).toBeDefined();
+  expect(tree.root.findAll(node => node.props.children === 'Signing out clears unsubmitted role applications. A report in progress stays active.').length).toBeGreaterThan(0);
   act(() => findButton('Stay signed in').props.onPress());
   expect(mockBack).toHaveBeenCalledTimes(1);
 });

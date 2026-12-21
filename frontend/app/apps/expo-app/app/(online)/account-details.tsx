@@ -204,7 +204,7 @@ export default function AccountProfile() {
           {signingOut ? <View style={styles.busyGripSpace} /> :
             <DismissGrip gesture={gesture} label="Dismiss sign-out" onPress={dismiss} />}
           <Text accessibilityRole="header" style={styles.signOutTitle}>Sign out?</Text>
-          <Text style={styles.signOutBody}>Drafts on this phone are kept. A report in progress stays active.</Text>
+          <Text style={styles.signOutBody}>Signing out clears unsubmitted role applications. A report in progress stays active.</Text>
           {!!logoutError && <Text accessibilityRole="alert" style={styles.signOutError}>{logoutError}</Text>}
           <Pressable accessibilityRole="button" accessibilityState={{ busy: signingOut, disabled: signingOut }}
             disabled={signingOut} onPress={() => { void logout(); }} style={styles.signOutPrimary}>
