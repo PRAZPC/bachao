@@ -279,7 +279,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
   return (
     <View style={styles.screen} onLayout={onLayout}>
       <StatusBar style="dark" />
-      <View style={styles.main}>
+      <View style={styles.main} importantForAccessibility={sharingSheet ? 'no-hide-descendants' : 'auto'}>
         <HomeMap state={destination ? directionsMap ?? mapState : mapState} keepLocationActive={activeTab === 'services'} />
         <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
           <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={guest ? undefined : changeConnectionMode}
@@ -340,7 +340,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
           onBack={closeDirections} onMapChange={setDirectionsMap} toolbarTop={top} />}
         {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
           onDone={closeTracking} onReturnHome={returnHomeAfterTracking}
-          onShare={() => setSharingSheet({ reference: tracking.reference })} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
+          sharingOpen={!!sharingSheet} onShare={() => setSharingSheet({ reference: tracking.reference })} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
           !editingHome && !destination && !hasReportLink && <HomeNavigation guest={guest} selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
 
       </View>

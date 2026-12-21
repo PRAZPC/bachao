@@ -33,11 +33,12 @@ type Props = ReporterTrack & {
   onMapChange?: (map: TrackingMapState) => void;
   onSheetHeight?: (height: number) => void;
   onShare?: () => void;
+  sharingOpen?: boolean;
 };
 
 export default function ReporterTracking({
   reference, kindText, emergencyNumber, guardians, initialStatus = null,
-  fallbackLocation = null, onDone, onReturnHome, onMapChange, onSheetHeight, onShare,
+  fallbackLocation = null, onDone, onReturnHome, onMapChange, onSheetHeight, onShare, sharingOpen,
 }: Props) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -94,12 +95,13 @@ export default function ReporterTracking({
 
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (sharingOpen) return false;
       if (confirmingSafe || closeError) closeConfirmation();
       else if (!closeInFlight.current) onDone();
       return true;
     });
     return () => sub.remove();
-  }, [closeConfirmation, closeError, confirmingSafe, onDone]));
+  }, [closeConfirmation, closeError, confirmingSafe, onDone, sharingOpen]));
 
   const step = confirmedClosure ?? reporterStep(alertStatus);
   const finished = step === 'resolved' || step === 'cancelled';
