@@ -1,5 +1,6 @@
 import { useCallback, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useFocusEffect } from 'expo-router';
@@ -12,6 +13,7 @@ import { TrackingDrawer } from '../reporting/ReportSheet';
 const ignoreHeight = () => {};
 
 export function RoleStatusSheet({ title, onBack, children, gripName = 'application status', dim = true }: { title: string; onBack: () => void; children: ReactNode; gripName?: string; dim?: boolean }) {
+  const focused = useIsFocused();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   useFocusEffect(useCallback(() => {
@@ -23,8 +25,10 @@ export function RoleStatusSheet({ title, onBack, children, gripName = 'applicati
   }, [onBack]));
 
   return (
-    <View style={[styles.screen, dim && styles.scrim]} accessibilityViewIsModal>
-      <StatusBar style="dark" />
+    <View style={[styles.screen, dim && styles.scrim]} pointerEvents={focused ? 'auto' : 'none'}
+      accessibilityViewIsModal={focused} accessibilityElementsHidden={!focused}
+      importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'}>
+      {focused && <StatusBar style="dark" />}
       <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onBack} />
       <View style={[styles.bounds, { top: insets.top }]} pointerEvents="box-none">
         <TrackingDrawer bottom={Math.max(12, insets.bottom)} reduced={reduced} onHeightChange={ignoreHeight}
