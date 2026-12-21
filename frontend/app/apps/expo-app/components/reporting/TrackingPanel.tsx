@@ -10,17 +10,17 @@ import { TrackingDrawer } from './ReportSheet';
 type Responder = { name?: string | null; role?: string | null; verified?: boolean };
 
 export function TrackingPanel({
-  bottom, reduced, onHeightChange, step, connection, restored, lastPosition, stalePosition = false, directionOnly = false, reference, category, art, responder, eta, estimateDetail, detail,
+  bottom, reduced, onHeightChange, step, connection, restored, lastPosition, stalePosition = false, positionExpired = false, directionOnly = false, reference, category, art, responder, eta, estimateDetail, detail,
   emergencyNumber, onCall, onSafe, onBack, onRetry, rechecking, closureError, closingReport, onRetryClosure, onKeepTracking,
 }: {
   bottom: number; reduced: boolean; onHeightChange: (height: number) => void;
   step: Exclude<ReporterStep, 'resolved' | 'cancelled'>;
-  connection: SOSConnection; restored: boolean; lastPosition: boolean; stalePosition?: boolean; directionOnly?: boolean; reference: string; category: string; art?: ImageSourcePropType;
+  connection: SOSConnection; restored: boolean; lastPosition: boolean; stalePosition?: boolean; positionExpired?: boolean; directionOnly?: boolean; reference: string; category: string; art?: ImageSourcePropType;
   responder?: Responder; eta?: number; estimateDetail?: string; detail?: string;
   closureError: string; closingReport: boolean; onRetryClosure: () => void; onKeepTracking: () => void;
   emergencyNumber: string; onCall?: () => void; onSafe: () => void; onBack: () => void; onRetry: () => void; rechecking: boolean;
 }) {
-  const interrupted = connection !== 'connected' || stalePosition;
+  const interrupted = connection !== 'connected' || stalePosition || positionExpired;
   const routeHint = directionOnly ? <Text style={[styles.muted, styles.heading]}>Dashed line shows direction only.</Text> : null;
   const headline = step === 'arrived' ? 'Your responder has arrived.' :
     step === 'on_the_way' ? (interrupted ? 'Your responder was on the way.' : 'Your responder is on the way.') :
@@ -84,7 +84,9 @@ export function TrackingPanel({
       {interrupted && (
         <View style={styles.notice} accessibilityRole="alert">
           <HomeIcon name="signal" color="#6B4700" />
-          <Text style={styles.noticeText}>{stalePosition && connection === 'connected' ?
+          <Text style={styles.noticeText}>{positionExpired ?
+            'The last responder location is over 5 minutes old. We’ve hidden it from the map.' :
+            stalePosition && connection === 'connected' ?
             'No responder location updates for 2 minutes. The grey marker shows the last known position.' :
             connection === 'stale' ? lastPosition
               ? 'No updates for 2 minutes. The grey marker shows the last known position.'
@@ -114,7 +116,7 @@ export function TrackingPanel({
               <Text accessibilityRole="header" style={styles.eta}>{eta}<Text style={styles.etaUnit}> min</Text></Text>
             </View>
           ) : <Text accessibilityRole="header" style={[styles.title, styles.heading]}>{headline}</Text>}
-          {(connection === 'stale' || stalePosition) && <Text style={[styles.muted, styles.heading]}>Arrival estimate paused.</Text>}
+          {(connection === 'stale' || stalePosition || positionExpired) && <Text style={[styles.muted, styles.heading]}>Arrival estimate paused.</Text>}
           {responder && (
             <View style={styles.card}>
               <View style={styles.responderTop}>
@@ -144,6 +146,11 @@ export function TrackingPanel({
         </>
       )}
       <View style={styles.actions}>
+        {(connection === 'retrying' || connection === 'stale' || positionExpired) &&
+          <Pressable accessibilityRole="button" disabled={rechecking}
+            accessibilityState={{ disabled: rechecking, busy: rechecking }} style={styles.action} onPress={onRetry}>
+            <Text style={styles.actionText}>{rechecking ? 'Checking…' : 'Try again'}</Text>
+          </Pressable>}
         {onCall && <Pressable accessibilityRole="button" style={[styles.action, styles.primary]} onPress={onCall}>
           <HomeIcon name="call" color="#fff" />
           <Text style={[styles.actionText, styles.primaryText]}>{'Call ' + emergencyNumber}</Text>
