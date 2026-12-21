@@ -1,6 +1,6 @@
 import { mapMarkerColors, mapTheme } from './mapTheme';
 import { mapUserMarkerCss, mapUserMarkerRuntime } from './mapUserMarker';
-import { cleanRoute, cleanView } from './mapHtml';
+import { cleanRoute, cleanView, mapRouteStyles, responseMapRoute } from './mapHtml';
 import { guardianMapMotion } from './guardianMapMotion';
 import { SOS_STATUS_POLL_INTERVAL_MS } from './sosStatusPoller';
 
@@ -37,6 +37,7 @@ export function homeMapUpdate(state: HomeMapState) {
     reference: state.tracking.reference,
     guardian: state.tracking.guardian && cleanView({ ...state.tracking.guardian, zoom: homeMapDefault.zoom }),
     route: cleanRoute(state.tracking.route),
+    overlay: responseMapRoute(state.tracking.route, state.tracking.guardian, point, 'incoming'),
     ambulanceImage: state.tracking.ambulanceImage,
     stale: state.tracking.stale,
   };
@@ -223,31 +224,39 @@ function initializeHomeMap() {
       if (!element.classList.contains('ready')) console.warn('Base map:', event.error?.message);
     });
 
-    function drawRoute(points) {
+    const routeStyles = ${JSON.stringify(mapRouteStyles)};
+    function drawRoute(overlay) {
       if (!routeSource) return;
-      const serialized = JSON.stringify(points);
+      const serialized = JSON.stringify(overlay);
       if (serialized === lastRoute) return;
-      const data = { type: 'FeatureCollection', features: points.length < 2 ? [] : [{
-        type: 'Feature', properties: {},
-        geometry: { type: 'LineString', coordinates: points.map(([lat, lng]) => [lng, lat]) },
+      const data = { type: 'FeatureCollection', features: !overlay || overlay.points.length < 2 ? [] : [{
+        type: 'Feature', properties: { tone: overlay.tone },
+        geometry: { type: 'LineString', coordinates: overlay.points.map(([lat, lng]) => [lng, lat]) },
       }] };
       routeSource.setData(data);
       lastRoute = serialized;
-      drawnRoute = data.features[0]?.geometry.coordinates || [];
+      drawnRoute = overlay?.tone === 'direction' ? [] : data.features[0]?.geometry.coordinates || [];
     }
+    function navigationRoute(points) { return { points, tone: 'navigation' }; }
 
     map.once('load', () => {
       const id = 'reporter-tracking-route';
       map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      for (const [suffix, color, width] of [['casing', '#fff', 9], ['line', '#1F5FE0', 5]]) {
+      map.addLayer({
+        id: id + '-casing', source: id, type: 'line', filter: ['==', ['get', 'tone'], 'navigation'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#fff', 'line-width': 9 },
+      });
+      for (const [tone, style] of Object.entries(routeStyles)) {
         map.addLayer({
-          id: id + '-' + suffix, source: id, type: 'line',
+          id: id + '-' + tone, source: id, type: 'line', filter: ['==', ['get', 'tone'], tone],
           layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': color, 'line-width': width },
+          paint: { 'line-color': style.color, 'line-width': style.weight, 'line-opacity': style.opacity,
+            ...(tone === 'direction' ? { 'line-dasharray': [2, 2.5] } : {}) },
         });
       }
       routeSource = map.getSource(id);
-      drawRoute(latestState?.directions?.route || latestState?.tracking?.route || []);
+      drawRoute(latestState?.directions ? navigationRoute(latestState.directions.route) : latestState?.tracking?.overlay);
     });
 
     function cancelGuardianMotion() {
@@ -297,7 +306,7 @@ function initializeHomeMap() {
         placeGuardian(progress === 1 ? next : mapInterpolate(segment.start, segment.end, fraction), bearing, true);
         if (progress === 1) {
           guardianFrame = null;
-          drawRoute(latestState?.tracking?.route || []);
+          drawRoute(latestState?.tracking?.overlay);
         } else {
           guardianFrame = requestAnimationFrame(frame);
         }
@@ -323,7 +332,7 @@ function initializeHomeMap() {
         marker.remove();
       }
       previousPoint = point;
-      drawRoute(route);
+      drawRoute(navigationRoute(route));
 
       if (lastRecenter !== recenter) manual = false;
       lastRecenter = recenter;
@@ -393,7 +402,7 @@ function initializeHomeMap() {
         guardianHeading = null;
       }
       previousGuardian = guardian;
-      if (guardianFrame === null) drawRoute(route);
+      if (guardianFrame === null || !tracking?.overlay || tracking.overlay.tone === 'direction') drawRoute(tracking?.overlay);
       const firstPoint = !!point && !previousPoint;
       const moved = point?.lat !== previousPoint?.lat || point?.lng !== previousPoint?.lng;
       if (moved) {

@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import Optional
 
+from services.guardian_tracking import distance_m
+
 logger = logging.getLogger("bachao.routing")
 
 OSRM_URL = "https://router.project-osrm.org/route/v1/driving"
@@ -27,6 +29,7 @@ CACHE_OK_S = 30
 CACHE_FAIL_S = 10
 CACHE_MAX = 200
 MAX_POINTS = 150
+MAX_ENDPOINT_OFFSET_M = 350
 
 _cache = {}
 _cache_lock = Lock()
@@ -84,7 +87,7 @@ def parse_osrm(body) -> Optional[dict]:
     for c in coords:
         if isinstance(c, (list, tuple)) and len(c) >= 2 and _valid(c[1], c[0]):
             points.append([round(float(c[1]), 5), round(float(c[0]), 5)])
-    if len(points) < 2:
+    if len(points) < 2 or all(point == points[0] for point in points):
         return None
     return {
         "points": thin(points),
@@ -100,6 +103,14 @@ class RouteDiagnostic:
     message: Optional[str] = None
 
 
+def _matches_endpoints(route: dict, lat1: float, lng1: float, lat2: float, lng2: float) -> bool:
+    first, last = route["points"][0], route["points"][-1]
+    return (
+        distance_m(lat1, lng1, *first) <= MAX_ENDPOINT_OFFSET_M
+        and distance_m(lat2, lng2, *last) <= MAX_ENDPOINT_OFFSET_M
+    )
+
+
 def road_route_diagnostics(lat1, lng1, lat2, lng2, fetch_json=None) -> RouteDiagnostic:
     """Return a route or a safe, cacheable diagnostic without the provider's raw response."""
     if not (_valid(lat1, lng1) and _valid(lat2, lng2)):
@@ -108,7 +119,9 @@ def road_route_diagnostics(lat1, lng1, lat2, lng2, fetch_json=None) -> RouteDiag
     with _cache_lock:
         hit = _cache.get(key)
         if hit is not None and hit[0] > _now():
-            return hit[1]
+            cached = hit[1]
+            if cached.route is None or _matches_endpoints(cached.route, lat1, lng1, lat2, lng2):
+                return cached
     url = "%s/%.5f,%.5f;%.5f,%.5f?overview=full&geometries=geojson&steps=false" % (OSRM_URL, lng1, lat1, lng2, lat2)
     try:
         body = (fetch_json or _http_json)(url, TIMEOUT_S)
@@ -123,7 +136,9 @@ def road_route_diagnostics(lat1, lng1, lat2, lng2, fetch_json=None) -> RouteDiag
         route = parse_osrm(body)
         code = body.get("code") if isinstance(body, dict) else None
         if route is not None:
-            result = RouteDiagnostic(route=route)
+            result = RouteDiagnostic(route=route) if _matches_endpoints(route, lat1, lng1, lat2, lng2) else RouteDiagnostic(
+                category="unavailable", message="The road route did not reach the requested positions.",
+            )
         elif code in ("NoRoute", "NoSegment"):
             result = RouteDiagnostic(category="unavailable", message="OSRM found no route for these positions.")
         elif isinstance(code, str) and code != "Ok":

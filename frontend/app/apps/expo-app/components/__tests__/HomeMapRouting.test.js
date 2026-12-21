@@ -108,7 +108,13 @@ test('draws the queued road geometry on load and replaces it while tiles are bus
   harness.update(state);
   expect(harness.layers).toHaveLength(0);
   harness.load();
-  expect(harness.layers).toHaveLength(2);
+  expect(harness.layers.map(layer => layer.id)).toEqual([
+    'reporter-tracking-route-casing',
+    'reporter-tracking-route-navigation',
+    'reporter-tracking-route-incoming',
+    'reporter-tracking-route-direction',
+  ]);
+  expect(harness.data().features[0].properties.tone).toBe('incoming');
   expect(harness.data().features[0].geometry.coordinates).toEqual([
     [13.39, 52.53], [13.41, 52.55], [13.42, 52.52],
   ]);
@@ -120,6 +126,19 @@ test('draws the queued road geometry on load and replaces it while tiles are bus
   expect(harness.map.fitBounds).toHaveBeenCalledTimes(1);
 
   harness.update({ ...state, tracking: null });
+  expect(harness.data().features).toEqual([]);
+});
+
+test('draws a direction hint while both participants are visible and clears it when one disappears', () => {
+  const harness = mapHarness();
+  harness.load();
+  const tracking = { ...state.tracking, route: [] };
+  harness.update({ ...state, tracking });
+  expect(harness.data().features[0]).toMatchObject({
+    properties: { tone: 'direction' },
+    geometry: { coordinates: [[13.39, 52.53], [13.42, 52.52]] },
+  });
+  harness.update({ ...state, tracking: { ...tracking, guardian: null } });
   expect(harness.data().features).toEqual([]);
 });
 
@@ -264,7 +283,11 @@ test('the warm palette updates existing basemap layers and leaves the active rou
   expect(harness.map.setPaintProperty).toHaveBeenCalledWith('building', 'fill-color', '#DDD5C9');
   expect(harness.layers).toHaveLength(0);
   harness.load();
-  expect(harness.layers.find(layer => layer.id.endsWith('-line')).paint['line-color']).toBe('#1F5FE0');
+  const navigation = harness.layers.find(layer => layer.id.endsWith('-navigation'));
+  const incoming = harness.layers.find(layer => layer.id.endsWith('-incoming'));
+  expect(navigation.paint['line-color']).toBe('#1F5FE0');
+  expect(incoming.paint['line-width']).toBeLessThan(navigation.paint['line-width']);
+  expect(harness.layers.find(layer => layer.id.endsWith('-direction')).paint['line-dasharray']).toEqual([2, 2.5]);
 });
 
 

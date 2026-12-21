@@ -95,9 +95,35 @@ export function cleanRoute(points: unknown): [number, number][] {
   return thin;
 }
 
-/** Script to run inside the page to draw the road path (an empty path removes the line). */
-export function routeUpdateScript(points: unknown): string {
-  return 'if (window.__setRoute) { window.__setRoute(' + safeJson(cleanRoute(points)) + '); } true;';
+export type MapRoute = { points: [number, number][]; tone: 'navigation' | 'incoming' | 'direction' };
+
+export const mapRouteStyles = {
+  navigation: { color: '#1F5FE0', weight: 5, opacity: 0.9 },
+  incoming: { color: '#41679F', weight: 3, opacity: 0.65 },
+  direction: { color: '#59677B', weight: 2.5, opacity: 0.7 },
+} as const;
+
+type RouteEndpoint = { lat: number; lng: number };
+
+export function responseMapRoute(points: unknown, from: RouteEndpoint | null | undefined,
+  to: RouteEndpoint | null | undefined, tone: 'navigation' | 'incoming'): MapRoute | null {
+  if (!from || !to) return null;
+  const endpoints = cleanRoute([[from.lat, from.lng], [to.lat, to.lng]]);
+  if (endpoints.length < 2 || (from.lat === to.lat && from.lng === to.lng)) return null;
+  const road = cleanRoute(points);
+  return road.length >= 2 ? { points: road, tone } : { points: endpoints, tone: 'direction' };
+}
+
+export function incidentMapRoute(pins: MapPin[], points: unknown): MapRoute | null {
+  const valid = cleanPins(pins);
+  const incident = valid.find(pin => pin.kind === 'incident');
+  const responder = valid.find(pin => pin.kind === 'guardian');
+  const viewer = valid.find(pin => pin.kind === 'me');
+  return responseMapRoute(points, responder ?? viewer, incident, responder ? 'incoming' : 'navigation');
+}
+
+export function routeUpdateScript(route: MapRoute | null): string {
+  return 'if (window.__setRoute) { window.__setRoute(' + safeJson(route) + '); } true;';
 }
 
 const PAGE_SCRIPT = `// MAP-BEGIN
@@ -142,16 +168,30 @@ window.__setView = function (lat, lng, z) {
   try { map.setView([lat, lng], z); } catch (e) { }
 };
 var routeLine = null;
-window.__setRoute = function (pts) {
+var routeTone = null;
+var routeStyles = ${safeJson(mapRouteStyles)};
+var routeNote = document.getElementById('route-note');
+window.__setRoute = function (route) {
   if (!map) { return; }
   try {
-    if (pts && pts.length > 1) {
-      if (routeLine) routeLine.setLatLngs(pts);
-      else routeLine = L.polyline(pts, { color: '#2563eb', weight: 5, opacity: 0.8 }).addTo(map);
-    } else if (routeLine) {
+    routeNote.hidden = route?.tone !== 'direction';
+    if (routeLine && (!route || route.tone !== routeTone)) {
       map.removeLayer(routeLine);
       routeLine = null;
     }
+    if (!route) { routeTone = null; return; }
+    if (routeLine) routeLine.setLatLngs(route.points);
+    else {
+      routeLine = L.polyline(route.points, {
+        ...routeStyles[route.tone], interactive: false,
+        dashArray: route.tone === 'direction' ? '5 7' : null,
+      }).addTo(map);
+      var bounds = routeLine.getBounds();
+      if (!map.getBounds().contains(bounds)) {
+        map.fitBounds(bounds, { paddingTopLeft: [32, 40], paddingBottomRight: [32, Math.min(250, box.clientHeight * 0.35)], maxZoom: 16 });
+      }
+    }
+    routeTone = route.tone;
   } catch (e) { }
 };
 var box = document.getElementById('map');
@@ -205,8 +245,8 @@ export function buildMapHtml(pins: readonly MapPin[] | null | undefined, view?: 
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
     '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="' + LEAFLET_CSS_HASH + '" crossorigin=""/>',
     '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="' + LEAFLET_JS_HASH + '" crossorigin=""></script>',
-    '<style>html,body,#map{margin:0;padding:0;width:100%;height:100%}body{font:13px sans-serif;color:#555}#map{background:#F6F2EB}.leaflet-tile-pane{filter:saturate(.8) sepia(.08)}.leaflet-control-attribution{font-size:10px}.has-user-pose .pin-me{visibility:hidden}body{--map-user-color:' + mapMarkerColors.responder + '}' + mapUserMarkerCss + '</style>',
-    '</head><body><div id="map"></div>',
+    '<style>html,body,#map{margin:0;padding:0;width:100%;height:100%}body{font:13px sans-serif;color:#555}#map{background:#F6F2EB}.leaflet-tile-pane{filter:saturate(.8) sepia(.08)}.leaflet-control-attribution{font-size:10px}#route-note{position:absolute;z-index:600;top:42px;left:12px;padding:5px 8px;border-radius:12px;background:#fff;color:#414958;pointer-events:none}.has-user-pose .pin-me{visibility:hidden}body{--map-user-color:' + mapMarkerColors.responder + '}' + mapUserMarkerCss + '</style>',
+    '</head><body><div id="map"></div><div id="route-note" role="status" hidden>Direction only · no road route</div>',
     '<script>',
     'var INITIAL = ' + safeJson(cleanPins(pins)) + ';',
     'var INITIAL_VIEW = ' + safeJson(cleanView(view)) + ';',

@@ -10,17 +10,18 @@ import { TrackingDrawer } from './ReportSheet';
 type Responder = { name?: string | null; role?: string | null; verified?: boolean };
 
 export function TrackingPanel({
-  bottom, reduced, onHeightChange, step, connection, restored, lastPosition, stalePosition = false, reference, category, art, responder, eta, estimateDetail, detail,
+  bottom, reduced, onHeightChange, step, connection, restored, lastPosition, stalePosition = false, directionOnly = false, reference, category, art, responder, eta, estimateDetail, detail,
   emergencyNumber, onCall, onSafe, onBack, onRetry, rechecking, closureError, closingReport, onRetryClosure, onKeepTracking,
 }: {
   bottom: number; reduced: boolean; onHeightChange: (height: number) => void;
   step: Exclude<ReporterStep, 'resolved' | 'cancelled'>;
-  connection: SOSConnection; restored: boolean; lastPosition: boolean; stalePosition?: boolean; reference: string; category: string; art?: ImageSourcePropType;
+  connection: SOSConnection; restored: boolean; lastPosition: boolean; stalePosition?: boolean; directionOnly?: boolean; reference: string; category: string; art?: ImageSourcePropType;
   responder?: Responder; eta?: number; estimateDetail?: string; detail?: string;
   closureError: string; closingReport: boolean; onRetryClosure: () => void; onKeepTracking: () => void;
   emergencyNumber: string; onCall?: () => void; onSafe: () => void; onBack: () => void; onRetry: () => void; rechecking: boolean;
 }) {
   const interrupted = connection !== 'connected' || stalePosition;
+  const routeHint = directionOnly ? <Text style={[styles.muted, styles.heading]}>Dashed line shows direction only.</Text> : null;
   const headline = step === 'arrived' ? 'Your responder has arrived.' :
     step === 'on_the_way' ? (interrupted ? 'Your responder was on the way.' : 'Your responder is on the way.') :
       'Your responder is coming.';
@@ -32,6 +33,7 @@ export function TrackingPanel({
           <Text style={[styles.noticeText, styles.errorText]}>{closureError}</Text>
         </View>
         <TrackingProgress step={step} />
+        {routeHint}
         <Text accessibilityRole="header" style={[styles.title, styles.heading]}>
           {step === 'sent' ? 'Report received' : headline}
         </Text>
@@ -60,6 +62,7 @@ export function TrackingPanel({
         </View>
         <Text accessibilityRole="header" style={[styles.title, styles.heading]}>Report unavailable</Text>
         {step !== 'sent' && <Text style={[styles.muted, styles.heading]}>Last reported status · {headline}</Text>}
+        {routeHint}
         <View style={styles.actions}>
           <Pressable accessibilityRole="button" disabled={rechecking} accessibilityState={{ busy: rechecking, disabled: rechecking }}
             style={[styles.action, styles.primary]} onPress={onRetry}>
@@ -90,6 +93,7 @@ export function TrackingPanel({
         </View>
       )}
       <TrackingProgress step={step} />
+      {routeHint}
       {step === 'sent' ? (
         <View style={[styles.card, styles.reportCard]}>
           <View style={styles.iconTile}>
