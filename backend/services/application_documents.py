@@ -46,11 +46,12 @@ def lock_application(db, kind, application_id, owner_id=None):
     return query.populate_existing().one()
 
 
-def latest_request(db, kind, application_id):
+def latest_request(db, kind, application_id, since=None):
     _, field, _ = MODELS[kind]
-    return db.query(ApplicationDocumentRequest).filter(field == application_id).order_by(
-        ApplicationDocumentRequest.id.desc()
-    ).first()
+    query = db.query(ApplicationDocumentRequest).filter(field == application_id)
+    if since is not None:
+        query = query.filter(ApplicationDocumentRequest.created_at >= since)
+    return query.order_by(ApplicationDocumentRequest.id.desc()).first()
 
 
 def request_details(kind, request):
@@ -64,8 +65,8 @@ def request_details(kind, request):
     }
 
 
-def status_details(db, kind, application_id):
-    return request_details(kind, latest_request(db, kind, application_id))
+def status_details(db, kind, application_id, since=None):
+    return request_details(kind, latest_request(db, kind, application_id, since))
 
 
 def dashboard_requests(db, kind, applications):
@@ -74,6 +75,10 @@ def dashboard_requests(db, kind, applications):
     _, field, _ = MODELS[kind]
     ids = [application.id for application in applications]
     latest_ids = db.query(func.max(ApplicationDocumentRequest.id)).filter(field.in_(ids)).group_by(field)
+    if kind == "guardian":
+        latest_ids = latest_ids.join(Guardian, field == Guardian.id).filter(
+            ApplicationDocumentRequest.created_at >= Guardian.created_at,
+        )
     requests = db.query(ApplicationDocumentRequest).filter(ApplicationDocumentRequest.id.in_(latest_ids)).all()
     return {getattr(request, field.key): request_details(kind, request) for request in requests}
 
@@ -86,7 +91,7 @@ def require_no_pending_request(db, kind, application_id):
 
 def is_open(kind, application):
     if kind == "guardian":
-        return not application.is_approved
+        return not application.is_approved and not application.rejection_reason
     return application.stage.value not in {"approved", "rejected"}
 
 
@@ -105,6 +110,7 @@ def create_request(db, kind, application_id, slot, note, staff_id):
     _, field, _ = MODELS[kind]
     request = ApplicationDocumentRequest(
         **{field.key: application_id}, requested_by=staff_id, slot=slot, note=note, pending=True,
+        created_at=datetime.now(timezone.utc),
     )
     db.add(request)
     try:

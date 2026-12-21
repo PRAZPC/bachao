@@ -2,10 +2,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy import and_, func
 from model.database_models import Guardian, User, UserRole
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 import math
 
-from services.application_documents import lock_application, require_no_pending_request
+from services.application_documents import DocumentRequestError, lock_application, require_no_pending_request
 
 DEFAULT_DISPATCH_RADIUS_KM = 50.0
 
@@ -47,6 +47,37 @@ class GuardianService:
         
         return guardian
     
+    @staticmethod
+    def resubmit_guardian(guardian_id, user_id, certificate_type, certificate_photo_path, db, details):
+        guardian = lock_application(db, "guardian", guardian_id, user_id)
+        if guardian is None or guardian.is_approved or not guardian.rejection_reason:
+            raise DocumentRequestError(409, "Only a rejected Guardian application can be submitted again.")
+        require_no_pending_request(db, "guardian", guardian_id)
+        previous_photo = guardian.certificate_photo_path
+        guardian.certificate_type = certificate_type
+        guardian.certificate_photo_path = certificate_photo_path
+        guardian.rejection_reason = None
+        guardian.created_at = datetime.now(timezone.utc)
+        for field, value in details.items():
+            setattr(guardian, field, value)
+        db.commit()
+        return guardian, previous_photo
+
+    @staticmethod
+    def reject_guardian(guardian_id: int, reason: str, db: Session):
+        reason = reason.strip()
+        if not reason or len(reason) > 500:
+            raise DocumentRequestError(400, "Enter a reason in 1 to 500 characters.")
+        guardian = lock_application(db, "guardian", guardian_id)
+        if guardian is None:
+            raise DocumentRequestError(404, "Guardian application not found.")
+        if guardian.is_approved or guardian.rejection_reason:
+            raise DocumentRequestError(409, "Only a pending Guardian application can be rejected.")
+        require_no_pending_request(db, "guardian", guardian_id)
+        guardian.is_available = False
+        guardian.rejection_reason = reason
+        db.commit()
+
     @staticmethod
     def get_guardian_by_user_id(user_id: int, db: Session) -> Optional[Guardian]:
         """Get guardian profile by user ID"""
@@ -172,6 +203,8 @@ class GuardianService:
         if not guardian:
             raise ValueError("Guardian not found")
         
+        if guardian.rejection_reason:
+            raise DocumentRequestError(409, "Wait for the applicant to submit the application again.")
         require_no_pending_request(db, "guardian", guardian_id)
         guardian.is_approved = True
         # The role comes with approval; staff roles are left as they are.
@@ -186,4 +219,4 @@ class GuardianService:
     @staticmethod
     def get_pending_guardian_applications(db: Session) -> List[Guardian]:
         """Get guardians pending approval"""
-        return db.query(Guardian).filter(Guardian.is_approved == False).all()
+        return db.query(Guardian).filter(Guardian.is_approved == False, Guardian.rejection_reason.is_(None)).all()

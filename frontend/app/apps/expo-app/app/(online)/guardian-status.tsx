@@ -9,6 +9,7 @@ import {
 import { guardianProfileKey, useRoleApplicationStatus } from '../../components/profile/useRoleApplicationStatus';
 import { GuardiansService } from '../services/api/guardians.service';
 import { formatDateTime } from '../services/organizationStatus';
+import { RoleApplicationDraft } from '../services/roleApplicationDraft';
 
 export default function GuardianStatusScreen() {
   const router = useRouter();
@@ -17,6 +18,7 @@ export default function GuardianStatusScreen() {
   const application = status.data;
   const applied = formatDateTime(application?.created_at).slice(0, 10);
   const approved = application?.is_approved === true;
+  const rejected = application?.application_status === 'rejected';
   const correction = application?.document_request;
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back();
@@ -26,7 +28,7 @@ export default function GuardianStatusScreen() {
   return (
     <RoleStatusSheet title="Guardian application" dim={from !== 'account'} onBack={goBack}>
       <RoleApplicationStatusNotice {...status.notice} />
-      {correction && !approved && (
+      {correction && !approved && !rejected && (
         <ApplicationDocumentCorrection key={correction.id} request={correction}
           offline={status.notice.state === 'offline'} onChange={status.notice.onRetry} />
       )}
@@ -39,21 +41,28 @@ export default function GuardianStatusScreen() {
         <>
           <RoleStatusCard>
             <View style={styles.stack}>
-              <RoleStatusLabel label={correction?.pending ? 'Action needed' : approved ? 'Approved' : 'Pending approval'} tone={approved ? 'ok' : 'warn'} />
+              <RoleStatusLabel label={correction?.pending ? 'Action needed' : approved ? 'Approved' : rejected ? 'Not approved' : 'Pending approval'} tone={approved ? 'ok' : rejected ? 'danger' : 'warn'} />
               <Text accessibilityRole="header" style={styles.title}>{application.certificate_type || 'Guardian certificate'}</Text>
               {!!applied && <Text style={styles.body}>Applied on {applied}</Text>}
-              {!correction?.pending && <Text style={styles.body}>
+              {!correction?.pending && !rejected && <Text style={styles.body}>
                 {approved ? 'You can now review Guardian alerts and set your availability.' :
                   'Bachao staff will review your certificate. Check here for the decision.'}
               </Text>}
+              {rejected && <>
+                <Text accessibilityRole="header" style={styles.title}>Reason for rejection</Text>
+                <Text style={styles.body}>{application.rejection_reason}</Text>
+                <RoleStatusAction label={RoleApplicationDraft.has('guardian') ? 'Continue new application' : 'Apply again'}
+                  disabled={!!status.notice.state || status.notice.fetching}
+                  onPress={() => router.push({ pathname: '/(auth)/(profile-forms)/guardian', params: { from: 'status' } })} />
+              </>}
               {approved && <RoleStatusAction label="Open Guardian alerts" disabled={status.notice.state === 'offline'}
                 onPress={() => router.push('/(online)/guardian-incidents')} />}
             </View>
           </RoleStatusCard>
-          <RoleApplicationProgress steps={[
+          {!rejected && <RoleApplicationProgress steps={[
             { key: 'submitted', label: 'Application submitted', reached: true },
             { key: 'approved', label: 'Approved', reached: approved },
-          ]} />
+          ]} />}
         </>
       )}
     </RoleStatusSheet>

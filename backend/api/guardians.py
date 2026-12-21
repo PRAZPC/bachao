@@ -72,7 +72,8 @@ async def register_guardian(
         "shift_preference": clean_guardian_field(shift_preference, "Shift preference", 100),
         "specialization": clean_guardian_field(specialization, "Specialization", 300),
     }
-    if GuardianService.get_guardian_by_user_id(current_user.id, db):
+    existing = GuardianService.get_guardian_by_user_id(current_user.id, db)
+    if existing and (existing.is_approved or not existing.rejection_reason):
         raise HTTPException(status_code=400, detail="User is already a guardian")
 
     data, extension = await read_certificate_image(certificate_photo)
@@ -81,20 +82,31 @@ async def register_guardian(
     try:
         with open(certificate_path, "wb") as buffer:
             buffer.write(data)
-        guardian = GuardianService.create_guardian(
-            user_id=current_user.id,
-            certificate_type=certificate_type,
-            certificate_photo_path=certificate_path,
-            db=db,
-            details=details
-        )
+        if existing:
+            guardian, previous_photo = GuardianService.resubmit_guardian(
+                existing.id, current_user.id, certificate_type, certificate_path, db, details,
+            )
+        else:
+            guardian = GuardianService.create_guardian(
+                user_id=current_user.id, certificate_type=certificate_type, certificate_photo_path=certificate_path,
+                db=db, details=details,
+            )
+            previous_photo = None
         saved = True
+        if previous_photo:
+            try:
+                os.remove(os.path.join(CERT_UPLOAD_DIR, os.path.basename(previous_photo.replace("\\", "/"))))
+            except OSError:
+                logging.getLogger("bachao.api").warning("Could not remove the previous Guardian certificate")
         return {
             "message": "Guardian registration submitted successfully",
             "guardian_id": guardian.id,
             "status": "pending_approval",
             "certificate_type": guardian.certificate_type
         }
+    except DocumentRequestError as exc:
+        db.rollback()
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception:
@@ -126,7 +138,9 @@ async def get_guardian_profile(
         "is_approved": guardian.is_approved,
         "total_responses": guardian.total_responses,
         "successful_responses": guardian.successful_responses,
-        "document_request": status_details(db, "guardian", guardian.id),
+        "application_status": "approved" if guardian.is_approved else "rejected" if guardian.rejection_reason else "pending_approval",
+        "rejection_reason": guardian.rejection_reason,
+        "document_request": None if guardian.rejection_reason else status_details(db, "guardian", guardian.id, guardian.created_at),
         "created_at": guardian.created_at.isoformat()
     }
 

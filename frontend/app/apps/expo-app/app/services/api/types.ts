@@ -203,6 +203,8 @@ export interface RegisterGuardianRequest {
 export type GuardianAlertRadius = 1 | 2 | 5;
 
 export interface GuardianProfile {
+    application_status?: 'pending_approval' | 'approved' | 'rejected';
+    rejection_reason?: string | null;
     zone?: string | null;
     alert_radius_km?: GuardianAlertRadius | null;
     average_reply_minutes_30d?: number | null;

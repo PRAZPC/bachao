@@ -248,3 +248,17 @@ test('status Back preserves the previous screen when there is navigation history
   expect(mockBack).toHaveBeenCalledTimes(1);
   expect(mockReplace).not.toHaveBeenCalled();
 });
+
+
+test('a rejected Guardian application shows the decision and reopens the form', async () => {
+  mockQueries.guardian = ready({
+    is_approved: false, application_status: 'rejected', rejection_reason: 'Send the current certificate.',
+  });
+  await mount(GuardianStatus);
+  expect(tree.root.findAllByType(Text).some(text => text.props.children === 'Send the current certificate.')).toBe(true);
+  expect(action('Open Guardian alerts')).toBeUndefined();
+  act(() => action('Apply again').props.onPress());
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: '/(auth)/(profile-forms)/guardian', params: { from: 'status' },
+  });
+});

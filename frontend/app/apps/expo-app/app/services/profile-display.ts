@@ -3,6 +3,7 @@
 export interface GuardianStatusInput {
   is_approved: boolean;
   is_available: boolean;
+  application_status?: 'pending_approval' | 'approved' | 'rejected';
 }
 
 export function textOrNotProvided(value: unknown): string {
@@ -25,6 +26,7 @@ export function formatRole(role?: string | null): string {
 }
 
 export function guardianStatusLabel(guardian: GuardianStatusInput): string {
+  if (guardian.application_status === 'rejected') return 'Not approved';
   if (!guardian.is_approved) return 'Pending approval';
   return guardian.is_available ? 'Approved, available for alerts' : 'Approved, not available';
 }

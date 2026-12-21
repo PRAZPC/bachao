@@ -251,7 +251,7 @@ async def get_backend_stats(db: Session = Depends(get_db)):
             Guardian.is_approved == True,
             Guardian.is_available == True
         ).count(),
-        "pending_guardians": db.query(Guardian).filter(Guardian.is_approved == False).count()
+        "pending_guardians": db.query(Guardian).filter(Guardian.is_approved == False, Guardian.rejection_reason.is_(None)).count()
     }
     
     return stats
@@ -325,7 +325,7 @@ def pending_guardian_context(staff, db: Session):
     from model.database_models import Guardian, UserRole
     if staff.role != UserRole.ADMIN:
         return {"can_approve": False, "pending_guardians": []}
-    pending = db.query(Guardian).filter(Guardian.is_approved == False).order_by(Guardian.id).all()
+    pending = db.query(Guardian).filter(Guardian.is_approved == False, Guardian.rejection_reason.is_(None)).order_by(Guardian.id).all()
     document_requests = dashboard_requests(db, "guardian", pending)
     return {
         "can_approve": True,
@@ -621,6 +621,23 @@ async def approve_guardian_from_dashboard(
     except ValueError:
         raise HTTPException(status_code=404, detail="Guardian not found")
     return RedirectResponse("/api/backend-dashboard/users", status_code=303)
+
+@router.post("/backend-dashboard/reject-guardian")
+def reject_guardian_from_dashboard(
+    guardian_id: int = Form(...), reason: str = Form(...),
+    db: Session = Depends(get_db), staff = Depends(require_staff),
+):
+    from fastapi.responses import RedirectResponse
+    from services.guardian_service import GuardianService
+
+    require_admin(staff)
+    try:
+        GuardianService.reject_guardian(guardian_id, reason, db)
+    except DocumentRequestError as exc:
+        db.rollback()
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    return RedirectResponse("/api/backend-dashboard/users", status_code=303)
+
 
 @router.post("/backend-dashboard/application-document-request")
 def request_application_document(
