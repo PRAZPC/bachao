@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
-import { checkDeviceLocationPermission, recentPositionAge, refreshDevicePosition } from '../../app/services/devicePosition';
+import { checkDeviceLocationPermission, recentDevicePosition, recentPositionAge, refreshDevicePosition } from '../../app/services/devicePosition';
 import ApiClient from '../../app/services/api/client';
 import { confirmLocationStop, locationStopPending, LiveLocationService, queueLocationStop, rememberLocationOrigin, type ShareDuration } from '../../app/services/api/liveLocation';
 import { ownShareKey } from '../LiveLocationPublisher';
@@ -75,7 +75,7 @@ export function LiveLocationSheet({ reference, offline, onClose }: {
         setError('Location access is off. Allow access while using Bachao to share.');
         return;
       }
-      const fix = await refreshDevicePosition();
+      const fix = recentDevicePosition(recentPositionAge) ?? await refreshDevicePosition(true);
       if (!fix || Date.now() - fix.timestamp > recentPositionAge) {
         setError('Couldn’t find your current location. Try again.');
         return;
@@ -126,19 +126,27 @@ export function LiveLocationSheet({ reference, offline, onClose }: {
     }
   }
 
+  useEffect(() => {
+    if (Platform.OS !== 'android' || editingContacts) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      dismiss();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [dismiss, editingContacts]);
+
   if (editingContacts) return <ContactsSheet session={session} offline={offline} reduced={reduced} startAdding onClose={() => {
     setEditingContacts(false);
     void contacts.refetch();
   }} />;
 
-  return <Modal transparent visible animationType="none" onRequestClose={dismiss}>
-    <GestureHandlerRootView style={[styles.frame, { paddingBottom: Math.max(bottom, 10) }]}>
-      <Pressable accessible={false} disabled={busy} style={StyleSheet.absoluteFill} onPress={dismiss} />
-      <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : sheetEnter}
-        pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
+  const sheet = <View style={[styles.frame, { paddingBottom: Math.max(bottom, 10) }]}>
+    <Pressable accessible={false} disabled={busy} style={StyleSheet.absoluteFill} onPress={dismiss} />
+    <Animated.View style={[styles.anchor, slide]} pointerEvents={closing ? 'none' : 'auto'}>
+      <Animated.View style={styles.sheet} entering={reduced ? undefined : sheetEnter} accessibilityViewIsModal>
         <GlassBackdrop variant="profileSheet" />
         <DismissGrip gesture={gesture} label="Close location sharing" onPress={dismiss} />
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text accessibilityRole="header" style={styles.heading}>Share live location</Text>
           {offline ? <>
             <Text style={styles.copy}>{stoppingOnReconnect ? 'Location updates stopped on this phone. Reconnect to confirm.' : live
@@ -223,13 +231,23 @@ export function LiveLocationSheet({ reference, offline, onClose }: {
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         </ScrollView>
       </Animated.View>
-    </GestureHandlerRootView>
+    </Animated.View>
+  </View>;
+
+  if (Platform.OS === 'android') return <View style={styles.overlay}>{sheet}</View>;
+
+  return <Modal transparent visible animationType="none" onRequestClose={dismiss}>
+    <GestureHandlerRootView style={styles.root}>{sheet}</GestureHandlerRootView>
   </Modal>;
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
+  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 100, elevation: 100 },
   frame: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10, backgroundColor: '#00000059' },
-  sheet: { width: '100%', maxWidth: 520, maxHeight: '86%', borderRadius: 32, padding: 14, paddingTop: 0, overflow: 'hidden', backgroundColor: authColors.paper },
+  anchor: { width: '100%', maxWidth: 520, maxHeight: '86%' },
+  sheet: { maxHeight: '100%', flexShrink: 1, borderRadius: 32, padding: 14, paddingTop: 0, overflow: 'hidden', backgroundColor: authColors.paper },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   content: { gap: 10, paddingBottom: 6 },
   heading: { fontFamily: authFonts.heading, fontSize: 22, color: authColors.ink },
   copy: { fontFamily: authFonts.body, fontSize: 14, color: authColors.muted },
