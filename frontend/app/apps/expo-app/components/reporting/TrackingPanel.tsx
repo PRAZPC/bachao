@@ -11,14 +11,14 @@ type Responder = { name?: string | null; role?: string | null; verified?: boolea
 
 export function TrackingPanel({
   bottom, reduced, onHeightChange, step, connection, restored, lastPosition, stalePosition = false, positionExpired = false, directionOnly = false, reference, category, art, responder, eta, estimateDetail, detail,
-  emergencyNumber, onCall, onSafe, onBack, onRetry, rechecking, closureError, closingReport, onRetryClosure, onKeepTracking,
+  emergencyNumber, onCall, onSafe, onBack, onShare, onRetry, rechecking, closureError, closingReport, onRetryClosure, onKeepTracking,
 }: {
   bottom: number; reduced: boolean; onHeightChange: (height: number) => void;
   step: Exclude<ReporterStep, 'resolved' | 'cancelled'>;
   connection: SOSConnection; restored: boolean; lastPosition: boolean; stalePosition?: boolean; positionExpired?: boolean; directionOnly?: boolean; reference: string; category: string; art?: ImageSourcePropType;
   responder?: Responder; eta?: number; estimateDetail?: string; detail?: string;
   closureError: string; closingReport: boolean; onRetryClosure: () => void; onKeepTracking: () => void;
-  emergencyNumber: string; onCall?: () => void; onSafe: () => void; onBack: () => void; onRetry: () => void; rechecking: boolean;
+  emergencyNumber: string; onCall?: () => void; onShare?: () => void; onSafe: () => void; onBack: () => void; onRetry: () => void; rechecking: boolean;
 }) {
   const interrupted = connection !== 'connected' || stalePosition || positionExpired;
   const routeHint = directionOnly ? <Text style={[styles.muted, styles.heading]}>Dashed line shows direction only.</Text> : null;
@@ -156,6 +156,9 @@ export function TrackingPanel({
           <Text style={[styles.actionText, styles.primaryText]}>{'Call ' + emergencyNumber}</Text>
         </Pressable>}
 
+        {onShare && <Pressable accessibilityRole="button" style={styles.action} onPress={onShare}>
+          <Text style={styles.actionText}>Share live location</Text>
+        </Pressable>}
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="I am safe now" style={styles.safe} onPress={onSafe}>
         <Text style={styles.safeText}>I’m safe now</Text>

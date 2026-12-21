@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
+import IncidentMap from '../IncidentMap';
+import { LiveLocationService } from '../../app/services/api/liveLocation';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { homeCategories } from '../../app/data/homeEmergencies';
@@ -24,7 +27,7 @@ type Props = {
   onOrganization?: () => void;
 };
 
-type Selection = { kind: 'sms' } | { kind: 'event'; alert: ReporterAlert };
+type Selection = { kind: 'sms' } | { kind: 'event'; alert: ReporterAlert } | { kind: 'location'; id: number };
 const titles = { received: 'Report received', accepted: 'Responder accepted', arrived: 'Responder arrived', closed: 'Report closed' };
 const stages = ['Sent', 'Accepted', 'On the way', 'Arrived'];
 const stagesReached = { received: 1, accepted: 2, arrived: 4, closed: 4 };
@@ -107,7 +110,13 @@ function AlertsSheet({
   const reconnecting = online && state === 'loading' && saved;
   const showActive = !!active;
   const showRoles = !!(onGuardian || onOrganization);
-  const hasRows = !!(alerts?.length || showActive || packet);
+  const incoming = useQuery({
+    queryKey: ['live-location', 'received', session], queryFn: LiveLocationService.received,
+    enabled: open && focused && online, refetchInterval: open && focused && online ? 12_000 : false, retry: false,
+  });
+  const shares = online && incoming.isSuccess ? incoming.data.shares : [];
+  const selectedShare = selection?.kind === 'location' ? shares.find(item => item.id === selection.id) : undefined;
+  const hasRows = !!(alerts?.length || showActive || packet || shares.length);
   const event = selection?.kind === 'event'
     ? alerts?.find(alert => alert.id === selection.alert.id) ?? selection.alert
     : null;
@@ -147,12 +156,23 @@ function AlertsSheet({
           </Pressable>
           <View style={styles.copy}>
             <Text accessibilityRole="header" style={styles.title}>
-              {event ? titles[event.kind] : 'Latest SMS report'}
+              {selection.kind === 'location' ? 'Shared location' : event ? titles[event.kind] : 'Latest SMS report'}
             </Text>
           </View>
           {sms && <Badge label={receipt.reference ? 'Delivered' : 'Unconfirmed'} tone={receipt.reference ? 'green' : 'amber'} />}
         </View>}
-        {event ? (
+        {selection?.kind === 'location' ? (
+          <ScrollView style={styles.feed} contentContainerStyle={styles.list}>
+            {selectedShare ? <>
+              <Text style={styles.label}>{selectedShare.sender}</Text>
+              <Text style={styles.muted}>{selectedShare.active && Date.now() - Date.parse(selectedShare.updated_at) < 60_000
+                ? 'Sharing live location' : 'Last shared position'} · {eventDate(selectedShare.updated_at, true)}</Text>
+              <IncidentMap height={196} pins={[{ id: String(selectedShare.id), lat: selectedShare.latitude,
+                lng: selectedShare.longitude, kind: 'incident' }]}
+                view={{ lat: selectedShare.latitude, lng: selectedShare.longitude, zoom: 15 }} />
+            </> : <Text style={styles.muted}>{online ? 'This location is no longer available.' : 'Reconnect to see the shared location.'}</Text>}
+          </ScrollView>
+        ) : event ? (
           <ScrollView style={styles.feed} contentContainerStyle={styles.list}>
             {isOpen(event) ? (
               <>
@@ -211,6 +231,12 @@ function AlertsSheet({
               <Text style={[styles.noticeText, styles.retry]}>Retry</Text>
             </Pressable>}
           </View>}
+          {online && incoming.isError && <View style={[styles.notice, styles.error]}>
+            <Text style={[styles.copy, styles.noticeText, styles.noticeCopy]}>Couldn’t refresh shared locations.</Text>
+            <Pressable accessibilityRole="button" onPress={() => void incoming.refetch()} style={styles.retryAction}>
+              <Text style={[styles.noticeText, styles.retry]}>Retry</Text>
+            </Pressable>
+          </View>}
           {online && state === 'loading' && !saved ? (
             <View accessibilityLabel="Loading alerts" accessible style={styles.list}>
               {[0, 1, 2, 3].map(item => <View key={item} style={styles.skeleton} />)}
@@ -218,6 +244,9 @@ function AlertsSheet({
           ) : hasRows ? (
             <ScrollView style={[styles.feed, reconnecting && styles.dim]} contentContainerStyle={styles.feedItems}
               showsVerticalScrollIndicator={false}>
+              {shares.map(share => <AlertRow key={'location-' + share.id} title={share.sender + ' shared a location'}
+                subtitle={share.active && Date.now() - Date.parse(share.updated_at) < 60_000 ? 'Live location' : 'Last shared position'}
+                onPress={() => setSelection({ kind: 'location', id: share.id })} />)}
               {showActive && <AlertRow title="Resume tracking"
                 subtitle={`${category(active.type)?.title ?? active.type} · ${shortReference(active.reference)} · ${active.status === 'active' ? 'Waiting for a responder' : 'Response in progress'}`}
                 badge={online && activeFresh ? 'Live' : 'Saved'} tone={online && activeFresh ? 'green' : undefined}

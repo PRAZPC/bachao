@@ -4,6 +4,8 @@ import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
+import { useSyncExternalStore } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,6 +17,10 @@ import { HomeNavigation, HomeToolbar, type HomeTab } from '../home/HomeControls'
 import { HomeDrawerTabs, homeDrawerTabHeight, type HomeDrawerTab } from '../home/HomeDrawerTabs';
 import { HomeTabPane } from '../home/HomeTabPane';
 import { ProfileTab } from '../profile/ProfileTab';
+import { LiveLocationSheet } from '../profile/LiveLocationSheet';
+import { ownShareKey } from '../LiveLocationPublisher';
+import ApiClient from '../../app/services/api/client';
+import { LiveLocationService } from '../../app/services/api/liveLocation';
 import { HomeMap } from '../home/HomeMap';
 import { HomeActivity } from '../home/HomeActivity';
 import { ServiceDirections } from '../services/ServiceDirections';
@@ -102,6 +108,9 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
   const [reviewHeight, setReviewHeight] = useState(487);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [tracking, setTracking] = useState<ReporterTrack | null>(null);
+  const [sharingSheet, setSharingSheet] = useState<{ reference?: string } | null>(null);
+  const shareSession = useSyncExternalStore(ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion);
+  const ownShare = useQuery({ queryKey: ownShareKey(shareSession), queryFn: LiveLocationService.mine, enabled: false });
   const [trackingMap, setTrackingMap] = useState<TrackingMapState | null>(null);
   const [trackingHeight, setTrackingHeight] = useState(340);
   const [drawerTab, setDrawerTab] = useState<HomeDrawerTab | null>(null);
@@ -303,7 +312,9 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
           <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
             reduced={reduced} animateEntrance={false} location={servicesDemo ? null : location} locating={!servicesDemo && locating}
             locationDenied={!servicesDemo && locationDenied} onRefreshLocation={refreshLocation}
-            demo={servicesDemo} offline={manualOffline} onDirections={selectDestination} onEmergency={() => {
+            demo={servicesDemo} offline={manualOffline} onDirections={selectDestination}
+            sharing={ownShare.data?.share?.active} onShare={!guest && !servicesDemo ? () => setSharingSheet({}) : undefined}
+            onEmergency={() => {
               setState(idle);
               setCollapsed(false);
               selectTab('home');
@@ -319,11 +330,14 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
         {destination && <ServiceDirections place={destination} offline={manualOffline} reduced={reduced}
           onBack={closeDirections} onMapChange={setDirectionsMap} toolbarTop={top} />}
         {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
-          onDone={closeTracking} onReturnHome={returnHomeAfterTracking} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
+          onDone={closeTracking} onReturnHome={returnHomeAfterTracking}
+          onShare={() => setSharingSheet({ reference: tracking.reference })} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
           !editingHome && !destination && !hasReportLink && <HomeNavigation guest={guest} selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
 
       </View>
     </View>
+    {sharingSheet && <LiveLocationSheet reference={sharingSheet.reference} offline={offline}
+      onClose={() => setSharingSheet(null)} />}
   );
 }
 

@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Toaster } from '@kit/ui';
 
 import { GlobalThemeProvider } from './theme-provider';
+import { LiveLocationPublisher } from './LiveLocationPublisher';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -20,6 +21,7 @@ export function RootProvider({ children }: { children: React.ReactNode }) {
     <GestureHandlerRootView>
       <QueryClientProvider client={queryClient}>
         <GlobalThemeProvider>
+          <LiveLocationPublisher />
           {children}
 
           <Toaster />

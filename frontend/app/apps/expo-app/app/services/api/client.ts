@@ -307,11 +307,11 @@ export class ApiClient {
   /**
    * PUT request
    */
-  static async put<T>(endpoint: string, data?: any): Promise<T> {
+  static async put<T>(endpoint: string, data?: any, requestOptions: RequestOptions = {}): Promise<T> {
     return this.request<T>(endpoint, {
       method: 'PUT',
       body: data ? JSON.stringify(data) : undefined,
-    });
+    }, 0, requestOptions);
   }
 
   /**

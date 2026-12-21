@@ -31,11 +31,12 @@ type Props = ReporterTrack & {
   onReturnHome?: () => void;
   onMapChange?: (map: TrackingMapState) => void;
   onSheetHeight?: (height: number) => void;
+  onShare?: () => void;
 };
 
 export default function ReporterTracking({
   reference, kindText, emergencyNumber, guardians, initialStatus = null,
-  fallbackLocation = null, onDone, onReturnHome, onMapChange, onSheetHeight,
+  fallbackLocation = null, onDone, onReturnHome, onMapChange, onSheetHeight, onShare,
 }: Props) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -185,7 +186,7 @@ export default function ReporterTracking({
           detail={guardians === undefined ? 'No responder has answered yet.' :
             `No responder has answered yet · ${guardians} ${guardians === 1 ? 'guardian' : 'guardians'} notified`}
           emergencyNumber={emergencyNumber} onCall={localSmoke ? undefined : callEmergencyNumber}
-          onSafe={() => setConfirmingSafe(true)} onBack={onDone}
+          onSafe={() => setConfirmingSafe(true)} onBack={onDone} onShare={onShare}
           closureError={closeError} closingReport={closingReport}
           onRetryClosure={markSafe} onKeepTracking={closeConfirmation}
         />

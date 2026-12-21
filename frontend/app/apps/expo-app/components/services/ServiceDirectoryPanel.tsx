@@ -12,10 +12,10 @@ import {
   type DirectoryPlace, type ServiceFilter, type ServiceKind, type ServiceLocation,
 } from './serviceDirectory';
 
-export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true, location, locating, locationDenied, onRefreshLocation, demo = false, offline = false, onEmergency, onDirections }: {
+export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true, location, locating, locationDenied, onRefreshLocation, demo = false, offline = false, onEmergency, onDirections, onShare, sharing }: {
   top: number; bottom: number; reduced: boolean; animateEntrance?: boolean; location: ServiceLocation | null; locating: boolean;
   locationDenied: boolean; onRefreshLocation: () => void;
-  demo?: boolean; offline?: boolean; onEmergency: () => void; onDirections?: (place: DirectoryPlace) => void;
+  demo?: boolean; offline?: boolean; onEmergency: () => void; onDirections?: (place: DirectoryPlace) => void; onShare?: () => void; sharing?: boolean;
 }) {
   const reduceEntrance = reduced || !animateEntrance;
   const [selected, setSelected] = useState<ServiceFilter>('All');
@@ -183,11 +183,12 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
           <HomeGlass panel style={[styles.panel, styles.sharePanel]}>
             <View style={styles.rowCopy}>
               <Text style={styles.rowTitle}>Share live location</Text>
-              <Text style={styles.muted}>{demo ? 'With my 3 emergency contacts' : 'Sharing is unavailable'}</Text>
+              <Text style={styles.muted}>{demo ? 'With my 3 emergency contacts' : sharing ? 'Sharing with emergency contacts' : onShare ? 'With emergency contacts' : 'Sign in to share'}</Text>
             </View>
-            <View accessibilityRole="button" accessibilityState={{ disabled: true }} style={[styles.shareButton, demo && styles.demoSharing]}>
-              <Text style={[styles.actionLabel, demo && styles.filterLabelActive]}>{demo ? 'Sharing' : 'Share'}</Text>
-            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Share live location" disabled={!onShare}
+              accessibilityState={{ disabled: !onShare }} onPress={onShare} style={[styles.shareButton, (demo || sharing) && styles.demoSharing]}>
+              <Text style={[styles.actionLabel, (demo || sharing) && styles.filterLabelActive]}>{demo || sharing ? 'Sharing' : 'Share'}</Text>
+            </Pressable>
           </HomeGlass>
         </AuthReveal>
       </ScrollView>
@@ -242,7 +243,7 @@ const styles = StyleSheet.create({
   fullImage: { width: '100%', height: '100%' },
   content: { paddingHorizontal: 14, gap: 12 },
   titlePanel: { borderRadius: 28, paddingVertical: 10, paddingLeft: 20, paddingRight: 12 },
-  title: { fontFamily: authFonts.heading, fontSize: 30, lineHeight: 32, letterSpacing: -1.1, color: authColors.ink },
+  title: { fontFamily: authFonts.heading, fontSize: 28, lineHeight: 30, letterSpacing: -.98, color: authColors.ink },
   panel: { borderRadius: 28, padding: 14 },
   panelHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginHorizontal: 2, marginBottom: 12, gap: 6 },
   panelTitle: { fontFamily: authFonts.bold, color: authColors.ink, fontSize: 17, lineHeight: 20 },
