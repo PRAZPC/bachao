@@ -7,6 +7,7 @@ import { HomeIcon } from '../home/HomeIcon';
 import Svg, { Defs, Rect, LinearGradient, Stop } from 'react-native-svg';
 import { demoServicePlaces } from './demoServicePlaces';
 import { ServiceDirections } from './ServiceDirections';
+import { FirstAidSheet, type FirstAidTopic } from './FirstAidSheet';
 import {
   callNow, featuredPhotoForPlace, firstAid, helplines, nearbyPlaces, photoForPlace, placeDetail, serviceArt, serviceFilters,
   type DirectoryPlace, type ServiceFilter, type ServiceKind, type ServiceLocation,
@@ -19,6 +20,7 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
 }) {
   const reduceEntrance = reduced || !animateEntrance;
   const [selected, setSelected] = useState<ServiceFilter>('All');
+  const [aidTopic, setAidTopic] = useState<FirstAidTopic | null>(null);
   const [destination, setDestination] = useState<DirectoryPlace | null>(null);
   const openDirections = onDirections ?? setDestination;
   const places = useMemo(() => location ? nearbyPlaces(location) : [], [location]);
@@ -169,14 +171,15 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
           {!demo && <Text accessibilityRole="link" onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {})}
             style={styles.attribution}>© OpenStreetMap contributors</Text>}
         </Panel>
-        <Panel title="First aid" detail={demo ? 'Works offline' : 'Guides unavailable'} reduced={reduceEntrance} order={4}>
+        <Panel title="First aid" detail="Guides awaiting review" reduced={reduceEntrance} order={4}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail}
             contentContainerStyle={styles.aidRail} decelerationRate="fast" snapToInterval={150} disableIntervalMomentum>
-            {firstAid.map(item => <View key={item.title} style={styles.aidCard}>
+            {firstAid.map(item => <ServiceButton key={item.title} accessibilityRole="button"
+              accessibilityLabel={item.title + ' first aid'} onPress={() => setAidTopic(item.title)} style={styles.aidCard}>
               <Image source={item.image} resizeMode="cover" fadeDuration={0} style={styles.aidPhoto} />
               <Text style={styles.aidTitle}>{item.title}</Text>
               {demo && <Text style={styles.aidTime}>{item.time}</Text>}
-            </View>)}
+            </ServiceButton>)}
           </ScrollView>
         </Panel>
         <AuthReveal active reduced={reduceEntrance} delay={350} duration={800}>
@@ -192,6 +195,8 @@ export function ServiceDirectory({ top, bottom, reduced, animateEntrance = true,
           </HomeGlass>
         </AuthReveal>
       </ScrollView>
+      {aidTopic && <FirstAidSheet topic={aidTopic} reduced={reduceEntrance}
+        onClose={() => setAidTopic(null)} onCall={() => call(callNow[0].number)} />}
       <Modal visible={!!destination} animationType={reduced ? 'none' : 'fade'} statusBarTranslucent
         onRequestClose={() => setDestination(null)}>
         {destination && <ServiceDirections place={destination} offline={offline} reduced={reduced}

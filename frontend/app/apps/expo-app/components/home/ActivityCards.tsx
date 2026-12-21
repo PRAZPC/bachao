@@ -6,7 +6,10 @@ import { activityShine, activityWave, useActivityClock } from './activityMotion'
 import { authColors, authFonts } from '../../app/config/authTheme';
 import type { ReporterActivity } from '../../app/services/api/sos.service';
 
-const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const weekdays = [
+  ['M', 'Monday'], ['T', 'Tuesday'], ['W', 'Wednesday'], ['T', 'Thursday'],
+  ['F', 'Friday'], ['S', 'Saturday'], ['S', 'Sunday'],
+];
 const badges = [
   { name: 'First responder', image: require('../../assets/images/home/badge-first-responder.webp') },
   { name: 'Neighbour', image: require('../../assets/images/home/badge-neighbour.webp') },
@@ -93,13 +96,16 @@ function WeekColumn({ day, index, maximum, motion }: {
     transform: [{ translateY: motion.reduced ? 0 : -3 * activityWave(motion.time.value, 3800, -(index + 1) * 450) }],
   }));
 
-  return <View style={styles.column}>
-    <Animated.View style={[styles.bars, bob]} accessibilityLabel={day.reports + ' reports, ' + day.replies + ' replies'}>
+  const [initial, name] = weekdays[index];
+  const reports = day.reports + (day.reports === 1 ? ' report' : ' reports');
+  const replies = day.replies + (day.replies === 1 ? ' received a reply' : ' received replies');
+  return <View style={styles.column} accessible accessibilityLabel={name + ', ' + reports + ', ' + replies}>
+    <Animated.View style={[styles.bars, bob]}>
       <View style={[styles.bar, styles.reports, { height: day.reports / maximum * 126 }]} />
       <View style={[styles.bar, styles.replies, { height: day.replies / maximum * 126 }]} />
       <ChartHatch />
     </Animated.View>
-    <Text style={styles.day}>{weekdays[index]}</Text>
+    <Text style={styles.day}>{initial}</Text>
   </View>;
 }
 
@@ -108,7 +114,7 @@ function WeekChart({ week, motion }: { week: ReporterActivity['week']; motion: M
   return (
     <View style={[styles.card, styles.white]}>
       <View style={styles.heading}>
-        <Text style={styles.label}>Statistics</Text>
+        <Text style={styles.label} accessibilityLabel="Statistics. Replies are grouped by the day the report was sent.">Statistics</Text>
         <Text style={styles.pill}>This week</Text>
       </View>
       <View style={styles.chart}>
