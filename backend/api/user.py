@@ -19,9 +19,11 @@ from core.dev_otp import otp_matches, VERIFY_PHONE_OTP, LOGIN_OTP, REGISTER_STEP
 from core.phone import canonicalize_phone
 from core.phone_codes import test_phone_codes
 from api.emergency_contacts import router as emergency_contacts_router
+from api.live_location import router as live_location_router
 
 router = APIRouter()
 router.include_router(emergency_contacts_router, prefix="/profile/contacts")
+router.include_router(live_location_router, prefix="/location-shares")
 security = HTTPBearer()
 
 # Create uploads directory if it doesn't exist

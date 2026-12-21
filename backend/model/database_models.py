@@ -462,3 +462,29 @@ class ReplayEvent(Base):
     result = Column(String(20), nullable=False)
     occurred_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
     details = Column(Text, nullable=True)
+
+
+class LiveLocationShare(Base):
+    __tablename__ = "live_location_shares"
+    __table_args__ = (UniqueConstraint("owner_id", "active"),)
+
+    id = Column(Integer, primary_key=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    incident_id = Column(Integer, ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True)
+    duration = Column(String(20), nullable=False)
+    # NULL leaves the owner's active slot free while preserving the last shared position.
+    active = Column(Boolean, nullable=True, default=True)
+    started_at = Column(DateTime(timezone=True), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    accuracy = Column(Float, nullable=True)
+
+
+class LiveLocationRecipient(Base):
+    __tablename__ = "live_location_recipients"
+
+    share_id = Column(Integer, ForeignKey("live_location_shares.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    contact_key = Column(String(12), nullable=False)

@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from core.auth import get_current_user
 from core.database import get_db
-from core.phone import canonicalize_phone
-from model.database_models import EmergencyContact, User
+from core.phone import canonicalize_phone, canonical_phone_or_none
+from model.database_models import EmergencyContact, LiveLocationRecipient, LiveLocationShare, User
 
 
 router = APIRouter()
@@ -57,6 +58,14 @@ def owned_contact(contact_id: str, user_id: int, db: Session) -> EmergencyContac
     return contact
 
 
+def revoke_contact_shares(contact_id, user_id, db):
+    owned = select(LiveLocationShare.id).where(LiveLocationShare.owner_id == user_id)
+    db.query(LiveLocationRecipient).filter(
+        LiveLocationRecipient.contact_key == contact_id,
+        LiveLocationRecipient.share_id.in_(owned),
+    ).delete(synchronize_session=False)
+
+
 @router.get("")
 def list_contacts(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     contacts = (
@@ -94,12 +103,16 @@ def edit_contact(contact_id: str, body: ContactInput, user: User = Depends(get_c
     if contact_id == "primary":
         if existing_contact(user) is None:
             raise HTTPException(status_code=404, detail="Contact not found")
+        if canonical_phone_or_none(user.emergency_contact_phone) != body.phone_number:
+            revoke_contact_shares(contact_id, user.id, db)
         user.emergency_contact_name = body.name
         user.emergency_contact_phone = body.phone_number
         db.commit()
         return existing_contact(user)
 
     contact = owned_contact(contact_id, user.id, db)
+    if contact.phone_number != body.phone_number:
+        revoke_contact_shares(contact_id, user.id, db)
     contact.name = body.name
     contact.phone_number = body.phone_number
     try:
@@ -120,4 +133,5 @@ def remove_contact(contact_id: str, user: User = Depends(get_current_user), db: 
         user.emergency_contact_phone = None
     else:
         db.delete(owned_contact(contact_id, user.id, db))
+    revoke_contact_shares(contact_id, user.id, db)
     db.commit()

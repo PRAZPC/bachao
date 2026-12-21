@@ -3,6 +3,7 @@ import { act, create } from 'react-test-renderer';
 import { Animated, BackHandler, Modal, Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { EmergencySheet, emergencySheetHeight } from '../home/EmergencySheet';
 import { HomeDrawerTabs } from '../home/HomeDrawerTabs';
+import { useQuery } from '@tanstack/react-query';
 import { CitizenAlerts } from '../alerts/CitizenAlerts';
 import ApiClient from '../../app/services/api/client';
 import { SOSService } from '../../app/services/api/sos.service';
@@ -17,6 +18,9 @@ jest.mock('expo-router', () => ({
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
 jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
+jest.mock('../../app/services/api/liveLocation', () => ({ LiveLocationService: { received: jest.fn() } }));
+jest.mock('../IncidentMap', () => ({ __esModule: true, default: 'IncidentMap' }));
+jest.mock('@tanstack/react-query', () => ({ useQuery: jest.fn() }));
 jest.mock('../home/HomeIcon', () => ({ HomeIcon: 'HomeIcon' }));
 jest.mock('../home/HomeGlass', () => ({ HomeGlass: 'HomeGlass' }));
 jest.mock('../../app/services/smsHandoffStorage', () => ({ readSmsHandoffDetails: async () => null }));
@@ -40,6 +44,7 @@ let props;
 
 beforeEach(() => {
   session = 1;
+  useQuery.mockReturnValue({ isSuccess: true, data: { shares: [] } });
   props = { open: true, visible: true, online: true, focused: true, reduced: true, onClose: jest.fn(), onTrack: jest.fn() };
   ApiClient.getSessionVersion.mockImplementation(() => session);
   ApiClient.subscribeSession.mockImplementation(listener => {
@@ -242,4 +247,18 @@ test('the citizen feed stays mounted under report details and only shows role ch
   await act(async () => { tree.update(<CitizenAlerts {...props} onGuardian={jest.fn()} />); });
   expect(rendered()).toContain('Citizen');
   expect(findButton('Guardian')).toBeDefined();
+});
+
+
+test('an incoming location opens its map and hides it when authorization is gone', async () => {
+  const share = { id: 12, sender: 'Test sender', latitude: 27.71, longitude: 85.32,
+    active: true, updated_at: new Date().toISOString() };
+  useQuery.mockReturnValue({ isSuccess: true, data: { shares: [share] } });
+  await act(async () => { tree = create(<CitizenAlerts {...props} />); });
+  await act(async () => findButton('Test sender shared a location').props.onPress());
+  expect(tree.root.findByType('IncidentMap').props.view).toEqual({ lat: 27.71, lng: 85.32, zoom: 15 });
+  useQuery.mockReturnValue({ isSuccess: true, data: { shares: [] } });
+  await act(async () => { tree.update(<CitizenAlerts {...props} />); });
+  expect(rendered()).toContain('This location is no longer available.');
+  expect(tree.root.findAllByType('IncidentMap')).toHaveLength(0);
 });

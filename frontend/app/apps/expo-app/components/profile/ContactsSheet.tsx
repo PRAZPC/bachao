@@ -18,8 +18,8 @@ import { ProfileSheetHeader } from './ProfileSheetHeader';
 
 type Editor = { kind: 'edit'; contact?: EmergencyContact } | { kind: 'remove'; contact: EmergencyContact };
 
-export function ContactsSheet({ session, offline, reduced, onClose }: {
-  session: number; offline: boolean; reduced: boolean; onClose: () => void;
+export function ContactsSheet({ session, offline, reduced, onClose, startAdding = false }: {
+  session: number; offline: boolean; reduced: boolean; onClose: () => void; startAdding?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const client = useQueryClient();
@@ -27,7 +27,7 @@ export function ContactsSheet({ session, offline, reduced, onClose }: {
   const list = useQuery({
     queryKey: key, queryFn: () => UserService.getEmergencyContacts(), enabled: !offline, retry: false,
   });
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(startAdding ? { kind: "edit" } : null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
