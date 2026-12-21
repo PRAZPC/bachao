@@ -14,6 +14,7 @@ import type {
     GuardianProfile,
     GuardianRespondResult,
     GuardianResponseType,
+    GuardianResponseDetails,
     RegisterGuardianRequest,
     UpdateLocationRequest,
 } from './types';
@@ -100,6 +101,14 @@ export class GuardiansService {
             form,
             GUARDIAN_ACTION_OPTIONS,
         );
+    }
+
+    static getResponseDetails(incidentId: number) {
+        return ApiClient.get<GuardianResponseDetails>('/guardians/response-details/' + incidentId, undefined, GUARDIAN_ACTION_OPTIONS);
+    }
+
+    static saveResponseDetails(incidentId: number, details: Omit<GuardianResponseDetails, 'can_share_phone'>) {
+        return ApiClient.put<GuardianResponseDetails>('/guardians/response-details/' + incidentId, details, GUARDIAN_ACTION_OPTIONS);
     }
 
     static setAlertRadius(radius: GuardianAlertRadius | null) {

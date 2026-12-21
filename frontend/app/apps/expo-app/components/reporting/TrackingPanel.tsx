@@ -7,18 +7,21 @@ import type { ReporterStep } from '../../app/services/reporterLive';
 import { HomeIcon } from '../home/HomeIcon';
 import { TrackingDrawer } from './ReportSheet';
 
-type Responder = { name?: string | null; role?: string | null; verified?: boolean };
+type Responder = {
+  name?: string | null; role?: string | null; verified?: boolean;
+  vehicle?: string | null; plate?: string | null; assignmentReason?: string | null;
+};
 
 export function TrackingPanel({
-  bottom, reduced, onHeightChange, step, connection, restored, lastPosition, stalePosition = false, positionExpired = false, directionOnly = false, reference, category, art, responder, eta, estimateDetail, detail,
-  emergencyNumber, onCall, onSafe, onBack, onShare, onRetry, rechecking, closureError, closingReport, onRetryClosure, onKeepTracking,
+  bottom, reduced, onHeightChange, step, connection, restored, lastPosition, stalePosition = false, positionExpired = false, directionOnly = false, reference, art, responder, eta, estimateDetail, detail,
+  emergencyNumber, onCall, onCallResponder, callingResponder, onSafe, onBack, onShare, onRetry, rechecking, closureError, closingReport, onRetryClosure, onKeepTracking,
 }: {
   bottom: number; reduced: boolean; onHeightChange: (height: number) => void;
   step: Exclude<ReporterStep, 'resolved' | 'cancelled'>;
-  connection: SOSConnection; restored: boolean; lastPosition: boolean; stalePosition?: boolean; positionExpired?: boolean; directionOnly?: boolean; reference: string; category: string; art?: ImageSourcePropType;
+  connection: SOSConnection; restored: boolean; lastPosition: boolean; stalePosition?: boolean; positionExpired?: boolean; directionOnly?: boolean; reference: string; art?: ImageSourcePropType;
   responder?: Responder; eta?: number; estimateDetail?: string; detail?: string;
   closureError: string; closingReport: boolean; onRetryClosure: () => void; onKeepTracking: () => void;
-  emergencyNumber: string; onCall?: () => void; onShare?: () => void; onSafe: () => void; onBack: () => void; onRetry: () => void; rechecking: boolean;
+  emergencyNumber: string; onCall?: () => void; onCallResponder?: () => void; callingResponder?: boolean; onShare?: () => void; onSafe: () => void; onBack: () => void; onRetry: () => void; rechecking: boolean;
 }) {
   const interrupted = connection !== 'connected' || stalePosition || positionExpired;
   const routeHint = directionOnly ? <Text style={[styles.muted, styles.heading]}>Dashed line shows direction only.</Text> : null;
@@ -125,8 +128,8 @@ export function TrackingPanel({
                     <HomeIcon name="warning" size={26} />}
                 </View>
                 <View style={styles.cardBody}>
-                  <Text style={styles.name}>{category}</Text>
-                  <Text style={styles.muted}>Vehicle not provided</Text>
+                  <Text style={styles.name}>{responder.vehicle?.trim() || 'Vehicle not provided'}</Text>
+                  {!!responder.plate?.trim() && <Text style={[styles.muted, styles.plate]}>{responder.plate.trim()}</Text>}
                 </View>
               </View>
               <View style={styles.responder}>
@@ -139,8 +142,12 @@ export function TrackingPanel({
                   <Text style={styles.muted}>{responder.role?.trim() || 'Qualification not provided'}</Text>
                 </View>
               </View>
+              <Text style={styles.explanation}>{responder.assignmentReason?.trim() || 'Assignment reason not provided.'}</Text>
               {!!estimateDetail && !interrupted && <Text style={styles.explanation}>{estimateDetail}</Text>}
-              <Text style={styles.explanation}>No direct number for this responder.</Text>
+              {!onCallResponder && <Text style={styles.explanation}>No direct number for this responder.</Text>}
+              {onCallResponder && onCall && <Pressable accessibilityRole="button" onPress={onCall} style={styles.emergencyLink}>
+                <Text style={styles.actionText}>{'Call ' + emergencyNumber}</Text>
+              </Pressable>}
             </View>
           )}
         </>
@@ -151,7 +158,12 @@ export function TrackingPanel({
             accessibilityState={{ disabled: rechecking, busy: rechecking }} style={styles.action} onPress={onRetry}>
             <Text style={styles.actionText}>{rechecking ? 'Checking…' : 'Try again'}</Text>
           </Pressable>}
-        {onCall && <Pressable accessibilityRole="button" style={[styles.action, styles.primary]} onPress={onCall}>
+        {onCallResponder ? <Pressable accessibilityRole="button" disabled={callingResponder}
+          accessibilityState={{ disabled: !!callingResponder, busy: !!callingResponder }}
+          style={[styles.action, styles.primary]} onPress={onCallResponder}>
+          <HomeIcon name="call" color="#fff" />
+          <Text style={[styles.actionText, styles.primaryText]}>{callingResponder ? 'Opening…' : 'Call responder'}</Text>
+        </Pressable> : onCall && <Pressable accessibilityRole="button" style={[styles.action, styles.primary]} onPress={onCall}>
           <HomeIcon name="call" color="#fff" />
           <Text style={[styles.actionText, styles.primaryText]}>{'Call ' + emergencyNumber}</Text>
         </Pressable>}
@@ -197,6 +209,9 @@ const styles = StyleSheet.create({
     borderRadius: 13, paddingVertical: 3, paddingHorizontal: 8, fontSize: 11, overflow: 'hidden' },
   avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: authColors.soft,
     justifyContent: 'center', alignItems: 'center' },
+  plate: { alignSelf: 'flex-start', paddingVertical: 2, paddingHorizontal: 6, borderRadius: 5,
+    backgroundColor: authColors.soft, overflow: 'hidden' },
+  emergencyLink: { alignSelf: 'flex-start', minHeight: 48, justifyContent: 'center' },
   explanation: { marginTop: 8, fontFamily: authFonts.body, color: authColors.muted, fontSize: 12.5, lineHeight: 17 },
   actions: { flexDirection: 'row', gap: 10 },
   action: { flex: 1, minHeight: 58, borderRadius: 29, backgroundColor: 'rgba(17,17,19,0.07)',

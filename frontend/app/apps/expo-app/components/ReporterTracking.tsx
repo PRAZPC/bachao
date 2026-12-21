@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import ApiClient from '../app/services/api/client';
 import { SOSService } from '../app/services/api/sos.service';
 import type { SOSStatusResponse } from '../app/services/api/types';
 import { homeCategories } from '../app/data/homeEmergencies';
@@ -103,6 +104,14 @@ export default function ReporterTracking({
   const step = confirmedClosure ?? reporterStep(alertStatus);
   const finished = step === 'resolved' || step === 'cancelled';
   const guardian = alertStatus?.guardian;
+  const [callingResponder, setCallingResponder] = useState(false);
+  const callInFlight = useRef(false);
+  const canCall = connection === 'connected' && !finished && !confirmingSafe && guardian?.can_call === true;
+  const readyToCall = useRef(false);
+  useEffect(() => {
+    readyToCall.current = canCall;
+    return () => { readyToCall.current = false; };
+  }, [canCall]);
   const expiry = responderPositionExpiresAt(alertStatus, receivedAt);
   const positionExpired = expiry !== null && (expiredPosition === expiry || expiry <= Date.now());
   useEffect(() => {
@@ -166,6 +175,26 @@ export default function ReporterTracking({
     );
   };
 
+  const callResponder = async () => {
+    if (localSmoke || !readyToCall.current || callInFlight.current) return;
+    callInFlight.current = true;
+    setCallingResponder(true);
+    const session = ApiClient.getSessionVersion();
+    try {
+      const { phone } = await SOSService.getResponderContact(reference);
+      if (!readyToCall.current || session !== ApiClient.getSessionVersion()) return;
+      if (!/^\+977\d{10}$/.test(phone)) throw new Error('Invalid responder number');
+      await Linking.openURL('tel:' + phone);
+    } catch {
+      if (readyToCall.current && session === ApiClient.getSessionVersion()) {
+        Alert.alert('Could not reach your responder', 'Try again or call ' + emergencyNumber + ' from tracking.');
+      }
+    } finally {
+      callInFlight.current = false;
+      setCallingResponder(false);
+    }
+  };
+
   const category = homeCategories.find(item => getIncidentType(item.code).apiType === (alertStatus?.type ?? kindText));
   const panel = finished ? <ReportClosed reference={reference} state={step}
     markedSafe={confirmedClosure === 'resolved'} bottom={bottom} onDone={onReturnHome ?? onDone} /> : (
@@ -179,13 +208,15 @@ export default function ReporterTracking({
           onRetry={() => { setRechecking(true); setRetryCount(value => value + 1); }}
           rechecking={rechecking} lastPosition={!!map.guardian} stalePosition={stalePosition} positionExpired={positionExpired}
           directionOnly={responseMapRoute(map.route, map.guardian, map.point, 'incoming')?.tone === 'direction'}
-          category={category?.title || kindText} art={category?.image}
-          responder={guardian ? { name: guardian.name, role: guardian.certificate_type, verified: guardian.verified } : undefined}
+          art={category?.image}
+          responder={guardian ? { name: guardian.name, role: guardian.certificate_type, verified: guardian.verified,
+            vehicle: guardian.vehicle, plate: guardian.vehicle_plate, assignmentReason: guardian.assignment_reason } : undefined}
           eta={eta} estimateDetail={route ? 'Driving estimate without traffic.' :
             guardian?.estimated_arrival_min != null ? 'Arrival estimate shared by your responder.' : undefined}
           detail={guardians === undefined ? 'No responder has answered yet.' :
             `No responder has answered yet · ${guardians} ${guardians === 1 ? 'guardian' : 'guardians'} notified`}
           emergencyNumber={emergencyNumber} onCall={localSmoke ? undefined : callEmergencyNumber}
+          onCallResponder={!localSmoke && canCall ? callResponder : undefined} callingResponder={callingResponder}
           onSafe={() => setConfirmingSafe(true)} onBack={onDone} onShare={onShare}
           closureError={closeError} closingReport={closingReport}
           onRetryClosure={markSafe} onKeepTracking={closeConfirmation}

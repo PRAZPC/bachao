@@ -3,6 +3,10 @@ import { BackHandler } from 'react-native';
 import ReporterTracking from '../ReporterTracking';
 import { startSOSStatusPolling } from '../../app/services/sosStatusPoller';
 
+jest.mock('../../app/services/api/client', () => ({
+  __esModule: true,
+  default: { getSessionVersion: () => 1 },
+}));
 jest.mock('expo-router', () => ({ useFocusEffect: effect => require('react').useEffect(effect, [effect]) }));
 jest.mock('react-native-reanimated', () => ({
   ...jest.requireActual('react-native-reanimated/mock'),

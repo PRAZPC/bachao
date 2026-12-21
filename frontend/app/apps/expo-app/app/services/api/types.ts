@@ -153,6 +153,10 @@ export interface SOSStatusGuardian {
     name: string | null;
     certificate_type: string | null;
     verified?: boolean;
+    vehicle?: string | null;
+    vehicle_plate?: string | null;
+    assignment_reason?: string | null;
+    can_call?: boolean;
     stage: string | null;
     estimated_arrival_min: number | null;
     distance_km?: number | null; // rounded, only while the guardian is on the way
@@ -201,6 +205,13 @@ export interface RegisterGuardianRequest {
 
 // What GET /guardians/profile answers with for the signed-in guardian.
 export type GuardianAlertRadius = 1 | 2 | 5;
+
+export type GuardianResponseDetails = {
+    vehicle: string;
+    plate: string;
+    share_phone: boolean;
+    can_share_phone: boolean;
+};
 
 export interface GuardianProfile {
     application_status?: 'pending_approval' | 'approved' | 'rejected';

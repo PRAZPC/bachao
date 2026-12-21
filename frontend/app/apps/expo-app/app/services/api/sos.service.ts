@@ -156,6 +156,11 @@ export class SOSService {
         return request;
     }
 
+    static getResponderContact(reference: string) {
+        return ApiClient.get<{ phone: string }>('/sos/' + encodeURIComponent(reference) + '/responder-contact',
+            undefined, SOS_STATUS_REQUEST_OPTIONS);
+    }
+
     static async markSafe(reference: string): Promise<{ reference: string; status: string }> {
         return ApiClient.post(
             API_ENDPOINTS.SOS.SAFE(reference),

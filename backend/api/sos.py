@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 from model.sos import DispatchPreviewRequest, SOSRequest
 from services.incident_service import IncidentService
@@ -19,6 +19,7 @@ from services.severity import score_and_escalate, severity_fields
 from services.sub_types import normalize_sub_type
 from services.reporter_activity import reporter_activity, reporter_alerts
 from services.dispatch_preview import dispatch_preview
+from services import responder_details
 
 router = APIRouter()
 
@@ -183,7 +184,17 @@ def _guardian_summary(incident, db, share_position=False):
         **position_summary(incident, guardian, stage),
         **own,
         "route": route,
+        **(responder_details.public_details(incident, guardian, accepted is not None, db) if share_position else {}),
     }
+
+
+@router.get("/{external_id}/responder-contact")
+def get_responder_contact(
+    external_id: str, response: Response,
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return responder_details.get_phone_for_reporter(external_id, current_user, db)
 
 
 @router.get("/active")

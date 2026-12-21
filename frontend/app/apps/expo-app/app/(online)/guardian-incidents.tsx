@@ -15,6 +15,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { ResponseDetailsEditor } from '../../components/guardian/ResponseDetailsEditor';
 import { HomeIcon } from '../../components/home/HomeIcon';
 import { RoleStatusAction, RoleStatusCard, RoleStatusLabel, roleStatusText } from '../../components/profile/RoleStatusSheet';
 import { GuardiansService } from '../services/api/guardians.service';
@@ -539,6 +540,7 @@ export default function GuardianIncidentsScreen() {
                 <GuardianResponseButton label="Open in Maps" disabled={busy} onPress={() => openNavigation(myAlert)} />
               </>
             )}
+            {!closing && <ResponseDetailsEditor key={myAlert.id} incidentId={myAlert.id} />}
           </>
         )}
       </GuardianResponseSheet>}
