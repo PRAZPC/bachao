@@ -7,7 +7,7 @@ import { HomeIcon } from '../home/HomeIcon';
 const empty = '—';
 
 type ProfileCardsProps = {
-  name: string; location: string; verified: boolean; avatar?: ImageSourcePropType;
+  name: string; location: string; verified: boolean; avatar?: ImageSourcePropType; onAvatarError?: () => void;
   blood?: string | null; allergies?: string; conditions?: string; medicalShared?: boolean;
   contactCount: number; contactPhotos?: ImageSourcePropType[];
   nearby?: { count: number; radius_km: number };
@@ -19,7 +19,7 @@ type ProfileCardsProps = {
 };
 
 export function ProfileCards({
-  name, location, verified, avatar,
+  name, location, verified, avatar, onAvatarError,
   blood, allergies, conditions, medicalShared, contactCount, contactPhotos, nearby, nearbyMessage, onRetryNearby, onOpenAccount, onMedicalId, onContacts,
 }: ProfileCardsProps) {
   return <View style={styles.cards}>
@@ -28,7 +28,7 @@ export function ProfileCards({
       accessibilityHint={verified ? 'Verified citizen' : 'Identity unverified'}
       onPress={onOpenAccount} style={styles.identityCard}>
       <View style={styles.avatar}>
-        {avatar ? <Image source={avatar} fadeDuration={0} style={styles.portrait} resizeMode="cover" />
+        {avatar ? <Image source={avatar} onError={onAvatarError} fadeDuration={0} style={styles.portrait} resizeMode="cover" />
           : <HomeIcon name="profile" size={28} color={authColors.muted} />}
       </View>
       <View style={styles.identity}>
