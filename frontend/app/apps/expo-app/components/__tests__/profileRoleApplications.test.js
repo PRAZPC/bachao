@@ -3,6 +3,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { useRoleApplicationExit } from '../../app/hooks/useRoleApplicationExit';
 import GuardianStatus from '../../app/(online)/guardian-status';
+import VolunteerStatus from '../../app/(online)/volunteer-status';
 import OrganizationStatus from '../../app/(online)/organization-status';
 import AccountDetails from '../../app/(online)/account-details';
 import Profile from '../../app/(online)/profile';
@@ -10,13 +11,15 @@ import { ProtectedDocuments } from '../profile/ProtectedDocuments';
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+const mockReplace = jest.fn();
+let mockCanGoBack;
 const mockDismissTo = jest.fn();
 let mockAction;
 const mockQueries = {};
 const mockClient = { invalidateQueries: jest.fn() };
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush, canGoBack: () => true, back: mockBack, dismissTo: mockDismissTo }),
+  useRouter: () => ({ push: mockPush, canGoBack: () => mockCanGoBack, back: mockBack, replace: mockReplace, dismissTo: mockDismissTo }),
   useLocalSearchParams: () => ({ action: mockAction }),
   Redirect: 'Redirect',
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
@@ -55,11 +58,13 @@ const ready = data => ({ data, isSuccess: true, refetch: jest.fn() });
 beforeEach(() => {
   jest.clearAllMocks();
   mockAction = 'account';
+  mockCanGoBack = true;
   Object.assign(mockQueries, {
     user: ready({ id: 1, name: 'Test user', role: 'user' }),
     guardian: ready(null),
     volunteer: ready({ volunteer: null }),
     organization: ready({ organization: null }),
+    'organization-alert-access': ready(null),
   });
 });
 
@@ -221,4 +226,25 @@ test('Organization status only offers Alerts for the approved organization autho
     pathname: '/(online)/organization-alerts',
     params: { organization: '17' },
   });
+});
+
+
+test.each([GuardianStatus, VolunteerStatus, OrganizationStatus])('%p Back restores Role applications when opened directly', async Screen => {
+  mockCanGoBack = false;
+  await mount(Screen);
+  const back = tree.root.findAllByType(Pressable).find(button => button.props.accessibilityLabel === 'Back');
+  act(() => back.props.onPress());
+  expect(mockReplace).toHaveBeenCalledWith({
+    pathname: '/(online)/account-details',
+    params: { action: 'applications' },
+  });
+  expect(mockBack).not.toHaveBeenCalled();
+});
+
+test('status Back preserves the previous screen when there is navigation history', async () => {
+  await mount(GuardianStatus);
+  const back = tree.root.findAllByType(Pressable).find(button => button.props.accessibilityLabel === 'Back');
+  act(() => back.props.onPress());
+  expect(mockBack).toHaveBeenCalledTimes(1);
+  expect(mockReplace).not.toHaveBeenCalled();
 });

@@ -20,7 +20,7 @@ export default function GuardianStatusScreen() {
   const correction = application?.document_request;
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back();
-    else router.replace({ pathname: '/(online)/account-details', params: { action: 'roles' } });
+    else router.replace({ pathname: '/(online)/account-details', params: { action: 'applications' } });
   }, [router]);
 
   return (
