@@ -43,10 +43,23 @@ export default function DocumentUploadScreen() {
   const [selectedKey, setSelectedKey] = useState<PhotoKey>(() =>
     rejectedSlot?.key ?? photoSlots.find(({ key }) => !documents[key])?.key ?? photoSlots[0].key);
   const selectedSlot = photoSlots.find(({ key }) => key === selectedKey) ?? photoSlots[0];
-  const [notice, setNotice] = useState<{ message: string; error?: boolean; settings?: boolean } | null>(() =>
-    rejectedSlot ? { message: `That photo couldn't be uploaded. Tap ${rejectedSlot.title} to choose a JPEG or PNG.`, error: true } : null);
-  const [rejected, setRejected] = useState<PhotoKey | null>(rejectedSlot?.key ?? null);
+  const [notice, setNotice] = useState<{ message: string; error?: boolean; settings?: boolean } | null>(null);
+  const [rejected, setRejected] = useState<PhotoKey | null>(() =>
+    rejectedSlot && !documents[rejectedSlot.key] ? rejectedSlot.key : null);
+  const visibleNotice = notice ?? (rejected === selectedKey
+    ? { message: `Tap ${selectedSlot.title} to choose a JPEG or PNG. Your other photos are kept.`, error: true }
+    : null);
   const choice = photoSlots.find(slot => slot.key === choosing);
+
+  useEffect(() => {
+    if (!active) return;
+    const photos = RegistrationDraft.getPhotos();
+    setDocuments(photos);
+    if (!rejectedSlot || photos[rejectedSlot.key]) return;
+    setSelectedKey(rejectedSlot.key);
+    setRejected(rejectedSlot.key);
+    setNotice(null);
+  }, [active, rejectedSlot]);
 
   useEffect(() => {
     if (!scanning) return;
@@ -80,6 +93,7 @@ export default function DocumentUploadScreen() {
         return;
       }
       if (asset.mimeType && !['image/jpeg', 'image/jpg', 'image/png'].includes(asset.mimeType)) {
+        if (!RegistrationDraft.getPhotos()[key]) setRejected(key);
         setNotice({ message: 'Choose a JPEG or PNG image. Your other photos are kept.', error: true });
         return;
       }
@@ -171,10 +185,10 @@ export default function DocumentUploadScreen() {
                   onPress={() => Platform.OS === 'web' && !documents[selectedKey]
                     ? void pickDocument(selectedKey, 'gallery') : setChoosing(selectedKey)}
                 />
-                {notice && (
-                  <View style={[styles.notice, notice.error && styles.noticeError]}>
-                    <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{notice.message}</Text>
-                    {notice.settings && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => {
+                {visibleNotice && (
+                  <View style={[styles.notice, visibleNotice.error && styles.noticeError]}>
+                    <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{visibleNotice.message}</Text>
+                    {'settings' in visibleNotice && visibleNotice.settings && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => {
                       void Linking.openSettings().catch(() => setNotice({ message: 'Open Android Settings to allow camera access.', error: true }));
                     }}>
                       <Text style={styles.settings}>Open settings</Text>
