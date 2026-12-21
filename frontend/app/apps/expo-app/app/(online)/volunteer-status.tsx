@@ -21,7 +21,7 @@ export default function VolunteerStatusScreen() {
   const correction = application?.document_request;
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back();
-    else router.replace('/(online)/account-details');
+    else router.replace({ pathname: '/(online)/account-details', params: { action: 'applications' } });
   }, [router]);
 
   return (
