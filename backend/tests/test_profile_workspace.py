@@ -21,6 +21,7 @@ from model.database_models import (
 )
 from services import ability_service, guardian_credentials
 from services.guardian_service import GuardianService
+from services.incident_service import GuardianResponseError, GuardianResponseService
 from services.organization_service import OrganizationError, OrganizationService
 
 
@@ -231,3 +232,25 @@ class ProfileWorkspaceTest(TestCase):
         self.assertEqual(guardian_alert_preview(self.member, self.db)["state"], "off_duty")
         with self.assertRaises(HTTPException):
             guardian_alert_preview(self.owner, self.db)
+
+
+    def test_closed_or_claimed_alert_cannot_take_a_second_response(self):
+        other_guardian = Guardian(user_id=self.user(3).id, certificate_type="First aid",
+                                  certificate_photo_path="fixture.png", is_approved=True, is_available=True)
+        claimed = Incident(external_id="QA-CLAIMED", type=IncidentType.MEDICAL, latitude=27.7,
+                           longitude=85.3, status=IncidentStatus.ACTIVE, creator_id=self.owner.id, source="APP")
+        closed = Incident(external_id="QA-SAFE", type=IncidentType.MEDICAL, latitude=27.7,
+                          longitude=85.3, status=IncidentStatus.RESOLVED, creator_id=self.owner.id,
+                          source="APP", resolution_source="reporter")
+        self.db.add_all([other_guardian, claimed, closed])
+        self.db.commit()
+        GuardianResponseService.create_response(claimed.id, other_guardian.id, "ACCEPTED", db=self.db)
+        for incident in (claimed, closed):
+            for response in ("ACCEPTED", "DECLINED"):
+                with self.assertRaises(GuardianResponseError) as unavailable:
+                    GuardianResponseService.create_response(incident.id, self.guardian.id, response, db=self.db)
+                self.assertEqual(unavailable.exception.status_code, 409)
+                self.db.rollback()
+        self.assertEqual(claimed.assigned_guardian_id, other_guardian.id)
+        self.assertEqual(closed.status, IncidentStatus.RESOLVED)
+        self.assertTrue(self.guardian.is_available)
