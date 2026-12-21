@@ -210,7 +210,8 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
             onMedicalId={() => setMedicalOpen(true)}
             onContacts={() => setContactsOpen(true)}
             contactCount={contacts.data?.contacts.length ?? Number(!!(user.emergency_contact_name || user.emergency_contact_phone))}
-            nearby={nearby.data} nearbyMessage={nearbyMessage} onRetryNearby={retryNearby} onOpenAccount={onOpenAccount} />
+            nearby={!offline && location && !nearby.isError ? nearby.data : undefined}
+            nearbyMessage={nearbyMessage} onRetryNearby={retryNearby} onOpenAccount={onOpenAccount} />
         ) : !offline && userQuery.isError && (
           <View style={styles.notice}>
             <Pressable accessibilityRole="button" onPress={() => void userQuery.refetch()}>
