@@ -69,7 +69,7 @@ export function ProfileCards({
           {nearby ? `guardians in ${nearby.radius_km} km` : nearbyMessage ?? 'Location unavailable'}
         </Text>
         {onRetryNearby && <Pressable accessibilityRole="button" accessibilityLabel="Retry nearby guardian count"
-          onPress={onRetryNearby} style={styles.retryNearby}>
+          onPress={onRetryNearby} hitSlop={{ top: 6, bottom: 6, left: 8, right: 18 }} style={styles.retryNearby}>
           <Text style={styles.retryNearbyLabel}>Retry</Text>
         </Pressable>}
       </GlassSurface>
