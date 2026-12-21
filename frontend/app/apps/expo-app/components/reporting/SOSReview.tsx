@@ -31,6 +31,7 @@ import { AppBar, Button, Card, StatusChip } from '../ui';
 import SosSendControl from '../SosSendControl';
 import SmsReceiptPanel from '../SmsReceiptPanel';
 import { SOSService, type DispatchPreview } from '../../app/services/api/sos.service';
+import { smsFallbackEnabled } from '../../app/services/smsFallbackPreference';
 import { rememberSmsHandoff, updateSmsHandoff } from '../../app/services/smsHandoffStorage';
 import { colors } from '../../app/config/theme';
 import { setStringAsync } from 'expo-clipboard';
@@ -428,10 +429,11 @@ export function SOSReview({ params, home, allowOnline = false, guest = false }: 
       }
 
       const online = delivery === 'online' && (retryOnline || await isInternetUsable());
+      const useSms = !online && !!smsRecipients && (delivery === 'sms' || await smsFallbackEnabled());
       if (!stillReviewing()) return;
       applyLocation(fix);
       if (online) await sendOnline(fix);
-      else if (smsRecipients) prepareSms(fix);
+      else if (useSms) prepareSms(fix);
       else setSendStatus({ kind: 'failed', failure: 'unreachable' });
     } catch {
       setSendStatus({ kind: 'failed', failure: 'unreachable' });

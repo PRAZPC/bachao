@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { setSmsFallbackEnabled, smsFallbackEnabled } from '../../app/services/smsFallbackPreference';
 import { authColors, authFonts } from '../../app/config/authTheme';
 
 const toggleEase = Easing.bezier(0.22, 1, 0.36, 1);
@@ -8,10 +9,44 @@ export function ProfilePreferences({ demo, smsConfigured, reduced, onSignOut }: 
   demo: boolean; smsConfigured: boolean; reduced: boolean; onSignOut: () => void;
 }) {
   const [smsDemo, setSmsDemo] = useState(true);
+  const [deviceFallback, setDeviceFallback] = useState<boolean>();
+  const [savingFallback, setSavingFallback] = useState(false);
+  const [fallbackError, setFallbackError] = useState('');
+  const fallbackInFlight = useRef(false);
+  useEffect(() => {
+    if (demo) return;
+    let current = true;
+    void smsFallbackEnabled().then(enabled => {
+      if (current) setDeviceFallback(enabled);
+    });
+    return () => { current = false; };
+  }, [demo]);
+
+  async function toggleFallback() {
+    if (fallbackInFlight.current || deviceFallback === undefined) return;
+    fallbackInFlight.current = true;
+    setSavingFallback(true);
+    setFallbackError('');
+    try {
+      await setSmsFallbackEnabled(!deviceFallback);
+      setDeviceFallback(!deviceFallback);
+    } catch {
+      setFallbackError('Couldn’t update SMS fallback. Try again.');
+    } finally {
+      fallbackInFlight.current = false;
+      setSavingFallback(false);
+    }
+  }
+
   const [shareDemo, setShareDemo] = useState(true);
   return <View style={styles.panel}>
-    <PreferenceSwitch title="SMS fallback" detail="Prepare a text when offline"
-      value={demo ? smsDemo : smsConfigured} reduced={reduced} onToggle={demo ? () => setSmsDemo(value => !value) : undefined} />
+    <PreferenceSwitch title="SMS fallback" detail={demo || smsConfigured
+      ? 'If the connection drops, prepare a draft on this device'
+      : 'Applies when SMS reporting is available on this device'}
+      value={demo ? smsDemo : deviceFallback ?? true} reduced={reduced}
+      onToggle={demo ? () => setSmsDemo(value => !value)
+        : deviceFallback !== undefined && !savingFallback ? () => void toggleFallback() : undefined} />
+    {!!fallbackError && <Text accessibilityRole="alert" style={styles.fallbackError}>{fallbackError}</Text>}
     <PreferenceSwitch title="Share location with guardians" detail="Only during a report"
       value={demo ? shareDemo : true} reduced={reduced} onToggle={demo ? () => setShareDemo(value => !value) : undefined} />
     <View style={[styles.row, styles.divider]}>
@@ -64,6 +99,7 @@ const styles = StyleSheet.create({
   text: { flex: 1, minWidth: 0 },
   label: { color: authColors.ink, fontFamily: authFonts.bold, fontSize: 14, lineHeight: 21 },
   detail: { color: authColors.muted, fontFamily: authFonts.body, fontSize: 12, lineHeight: 18 },
+  fallbackError: { color: authColors.error, fontFamily: authFonts.semibold, paddingHorizontal: 16, paddingTop: 8 },
   track: { width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: '#D6D6DA' },
   trackOn: { backgroundColor: '#3DB58C' },
   knob: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff' },
