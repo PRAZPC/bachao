@@ -335,9 +335,9 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
           !editingHome && !destination && !hasReportLink && <HomeNavigation guest={guest} selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
 
       </View>
+      {sharingSheet && <LiveLocationSheet reference={sharingSheet.reference} offline={offline}
+        onClose={() => setSharingSheet(null)} />}
     </View>
-    {sharingSheet && <LiveLocationSheet reference={sharingSheet.reference} offline={offline}
-      onClose={() => setSharingSheet(null)} />}
   );
 }
 
