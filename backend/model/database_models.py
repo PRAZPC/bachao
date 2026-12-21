@@ -187,6 +187,16 @@ class GuardianResponse(Base):
     incident = relationship("Incident", back_populates="guardian_responses")
     guardian = relationship("Guardian", back_populates="responses")
 
+class GuardianResponseDetails(Base):
+    __tablename__ = "guardian_response_details"
+
+    incident_id = Column(Integer, ForeignKey("incidents.id", ondelete="CASCADE"), primary_key=True)
+    guardian_id = Column(Integer, ForeignKey("guardians.id", ondelete="CASCADE"), primary_key=True)
+    vehicle = Column(String(100), nullable=True)
+    plate = Column(String(24), nullable=True)
+    share_phone = Column(Boolean, nullable=False, default=False)
+
+
 class GuardianCredential(Base):
     __tablename__ = "guardian_credentials"
     __table_args__ = (UniqueConstraint("guardian_id", "request_key", name="uq_guardian_credential_request"),)

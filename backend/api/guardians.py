@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from typing import Dict, Literal, Optional
 from sqlalchemy import func, or_
 from services.guardian_service import DEFAULT_DISPATCH_RADIUS_KM, GuardianService
-from services import guardian_credentials
+from services import guardian_credentials, responder_details
 from services.incident_service import GuardianResponseService, GuardianResponseError, IncidentService
 from ws.incidents import manager as incident_ws
 from ws.guardians import manager as guardian_ws
@@ -329,6 +329,21 @@ def get_my_alert(
             "route": route,
         }
     }
+
+@router.get("/response-details/{incident_id}")
+def get_response_details(
+    incident_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    return responder_details.get_mine(incident_id, current_user, db)
+
+
+@router.put("/response-details/{incident_id}")
+def save_response_details(
+    incident_id: int, body: responder_details.ResponseDetailsInput,
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    return responder_details.save(incident_id, body, current_user, db)
+
 
 @router.post('/respond/{incident_id}')
 def respond_to_incident(
