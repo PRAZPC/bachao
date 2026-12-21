@@ -253,7 +253,7 @@ export default function AccountProfile() {
                   <>
                     <View style={styles.identity}>
                       <View style={styles.avatar}>
-                        {avatar.status === 'ready' ? <Image source={{ uri: avatar.uri }} style={styles.avatarImage} accessibilityLabel="Your profile photo" /> :
+                        {avatar.status === 'ready' ? <Image source={{ uri: avatar.uri }} onError={avatar.onError} style={styles.avatarImage} accessibilityLabel="Your profile photo" /> :
                           <Text style={styles.initials}>{(user.name ?? '').trim().slice(0, 1).toUpperCase() || 'B'}</Text>}
                       </View>
                       <View style={styles.identityCopy}>

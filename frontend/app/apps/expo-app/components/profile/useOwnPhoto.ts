@@ -5,7 +5,7 @@ type PhotoState =
   | { status: 'loading' }
   | { status: 'none' }
   | { status: 'error' }
-  | { status: 'ready'; uri: string };
+  | { status: 'ready'; uri: string; onError: () => void };
 
 // Loads one of the signed-in user's own photos and frees it again when the screen goes away.
 export function useOwnPhoto(kind: PhotoKind, userId: number | undefined, attempt = 0): PhotoState {
@@ -28,7 +28,13 @@ export function useOwnPhoto(kind: PhotoKind, userId: number | undefined, attempt
           return;
         }
         held.release = photo.release;
-        update({ status: 'ready', uri: photo.uri });
+        update({
+          status: 'ready',
+          uri: photo.uri,
+          onError: () => {
+            if (!cancelled) update({ status: 'error' });
+          },
+        });
       })
       .catch(() => {
         if (!cancelled) update({ status: 'error' });

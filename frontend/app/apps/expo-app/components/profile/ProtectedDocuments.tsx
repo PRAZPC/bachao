@@ -20,7 +20,7 @@ function DocumentPhoto({ kind, title, userId }: { kind: PhotoKind; title: string
     <View style={styles.row}>
       <Text style={styles.label}>{title}</Text>
       {photo.status === 'ready' ? (
-        <Image source={{ uri: photo.uri }} accessibilityLabel={title} resizeMode="contain" style={styles.photo} />
+        <Image source={{ uri: photo.uri }} onError={photo.onError} accessibilityLabel={title} resizeMode="contain" style={styles.photo} />
       ) : photo.status === 'error' ? (
         <Pressable accessibilityRole="button" onPress={() => setAttempt(value => value + 1)}>
           <Text style={styles.link}>Couldn’t load photo. Retry</Text>

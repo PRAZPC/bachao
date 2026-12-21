@@ -168,7 +168,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
           {canSwitch && <Pressable accessibilityRole="button" accessibilityLabel="Switch profile"
             accessibilityState={{ expanded: rolePickerOpen }} onPress={() => setRolePickerOpen(true)} style={styles.switcher}>
             {organizationPage && organization ? <OrganizationLogo name={organization.name} uri={logo} size={36} /> : photo.status === 'ready'
-              ? <Image source={{ uri: photo.uri }} fadeDuration={0} style={styles.switcherPhoto} />
+              ? <Image source={{ uri: photo.uri }} onError={photo.onError} fadeDuration={0} style={styles.switcherPhoto} />
               : <HomeIcon name="profile" color={authColors.muted} />}
             {invitations.length > 0 && <View accessibilityLabel="Pending organization invitation" style={styles.invitationDot} />}
             <ChevronDown size={16} color={authColors.muted} />
@@ -204,6 +204,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
         {demo ? <ProfileCards {...sampleProfile} onOpenAccount={onOpenAccount} /> : user ? (
           <ProfileCards name={user.name} verified={user.is_verified}
             location={place || 'Location unavailable'} avatar={photo.status === 'ready' ? { uri: photo.uri } : undefined}
+            onAvatarError={photo.status === 'ready' ? photo.onError : undefined}
             blood={user.blood_group}
             allergies={user.medical_allergies ?? undefined} conditions={user.medical_conditions ?? undefined}
             onMedicalId={() => setMedicalOpen(true)}
