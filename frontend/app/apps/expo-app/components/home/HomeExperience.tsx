@@ -29,7 +29,7 @@ import { ServiceDirectory } from '../services/ServiceDirectoryPanel';
 import { SOSReview } from '../reporting/SOSReview';
 import { useHomeTileEntrance } from '../home/useHomeTileEntrance';
 import { useReportViewport } from '../home/useReportViewport';
-import { findHomeCategory, homeCategories, type HomeCategory, type HomeProblem } from '../../app/data/homeEmergencies';
+import { findHomeCategory, findHomeReport, homeCategories, type HomeCategory, type HomeProblem } from '../../app/data/homeEmergencies';
 import { EMERGENCY_TYPES, getBackendCodeForEmergency, getEmergencyTypeById, type EmergencyTypeId } from '../../app/data/emergencyData';
 import { getIncidentType } from '../../app/utils/smsEncoder';
 import type { SOSStatusResponse } from '../../app/services/api/types';
@@ -39,6 +39,7 @@ import { useNetworkStatus } from '../../app/hooks/useNetworkStatus';
 import { GuardiansService } from '../../app/services/api/guardians.service';
 import { OrganizationsService } from '../../app/services/api/organization.service';
 import { useForegroundLocation } from '../../app/hooks/useForegroundLocation';
+import { takeGuestReview, type GuestReviewDraft } from '../../app/services/guestReviewDraft';
 import { locationAccuracyContext } from '../../app/services/devicePosition';
 import { usePositionPlace } from '../../app/hooks/usePositionLabel';
 
@@ -58,8 +59,8 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
 }) {
   const router = useRouter();
   const focused = useIsFocused();
-  const { tab, reportLink, reference, type, subtype, delivery } =
-    useLocalSearchParams<{ tab?: string; reportLink?: string; reference?: string; type?: string; subtype?: string; delivery?: string }>();
+  const { tab, reportLink, reference, type, subtype, delivery, resumeGuestDraft } =
+    useLocalSearchParams<{ tab?: string; reportLink?: string; reference?: string; type?: string; subtype?: string; delivery?: string; resumeGuestDraft?: string }>();
   const legacyType = typeof type === 'string' && getEmergencyTypeById(type as EmergencyTypeId) ? type as EmergencyTypeId : undefined;
   const legacyCode = legacyType ? getBackendCodeForEmergency(legacyType, subtype) : undefined;
   const legacyCategory = findHomeCategory(type) ?? homeCategories.find(category => category.code === legacyCode)
@@ -112,8 +113,19 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
     selectDestination(null);
     setDirectionsMap(null);
   }, [selectDestination]);
-  const [review, setReview] = useState<{ category: HomeCategory; problem?: HomeProblem; legacy?: boolean } | null>(() =>
+  const [review, setReview] = useState<{ category: HomeCategory; problem?: HomeProblem; legacy?: boolean; draft?: GuestReviewDraft } | null>(() =>
     legacyEntry === 'review' ? { category: legacyCategory ?? homeCategories[0], legacy: true } : null);
+  useEffect(() => {
+    if (guest || !focused || typeof resumeGuestDraft !== 'string') return;
+    const draft = takeGuestReview(resumeGuestDraft);
+    router.setParams({ resumeGuestDraft: undefined });
+    if (!draft) return;
+    const category = findHomeCategory(draft.category);
+    if (!category) return;
+    const problem = findHomeReport(category.key, draft.problem)?.problem;
+    showTab('home');
+    setReview({ category, problem, draft });
+  }, [focused, guest, resumeGuestDraft, router, showTab]);
   const [reviewHeight, setReviewHeight] = useState(487);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [tracking, setTracking] = useState<ReporterTrack | null>(null);
@@ -291,6 +303,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
           {!tracking && !hasReportLink && (review ? (
             <SOSReview
               key={review.category.key + ':' + (review.problem?.key ?? '')}
+              restoredDraft={review.draft}
               params={{ homeCategory: review.category.key, homeProblem: review.problem?.key, delivery: review.legacy ? delivery : undefined,
                 type: review.legacy ? legacyType : undefined, subtype: review.legacy ? subtype : undefined }}
               guest={guest}

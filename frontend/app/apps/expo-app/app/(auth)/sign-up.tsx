@@ -4,7 +4,7 @@ import {
   ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +20,7 @@ import { cleanPhoneInput } from '../services/phoneInput';
 
 export default function SignInScreen() {
   const router = useRouter();
+  const { resumeGuestDraft } = useLocalSearchParams<{ resumeGuestDraft?: string }>();
   const active = useIsFocused();
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
@@ -73,7 +74,7 @@ export default function SignInScreen() {
 
     const navigate = () => router.push({
       pathname: '/(auth)/otp-verify',
-      params: { phoneNumber, ...(signUp.current ? { intent: 'sign-up' } : {}) },
+      params: { phoneNumber, ...(resumeGuestDraft ? { resumeGuestDraft } : {}), ...(signUp.current ? { intent: 'sign-up' } : {}) },
     });
 
     if (reduced) {

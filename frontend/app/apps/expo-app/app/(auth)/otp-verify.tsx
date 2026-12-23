@@ -20,10 +20,11 @@ import RegistrationDraft from '../services/registrationDraft';
 export default function OTPVerificationScreen() {
   const params = useLocalSearchParams();
   const phoneNumber = typeof params.phoneNumber === 'string' ? params.phoneNumber : '';
-  return <VerifyPhone key={phoneNumber} phoneNumber={phoneNumber} signingUp={params.intent === 'sign-up'} />;
+  return <VerifyPhone key={phoneNumber} phoneNumber={phoneNumber} signingUp={params.intent === 'sign-up'}
+    resumeGuestDraft={typeof params.resumeGuestDraft === 'string' ? params.resumeGuestDraft : undefined} />;
 }
 
-function VerifyPhone({ phoneNumber, signingUp }: { phoneNumber: string; signingUp: boolean }) {
+function VerifyPhone({ phoneNumber, signingUp, resumeGuestDraft }: { phoneNumber: string; signingUp: boolean; resumeGuestDraft?: string }) {
   const router = useRouter();
   const active = useIsFocused();
   const reduced = useReducedMotion();
@@ -71,7 +72,7 @@ function VerifyPhone({ phoneNumber, signingUp }: { phoneNumber: string; signingU
     if (verifying.current) return;
     Keyboard.dismiss();
     if (router.canGoBack()) router.back();
-    else router.replace('/(auth)/sign-up');
+    else router.replace(resumeGuestDraft ? { pathname: '/(auth)/sign-up', params: { resumeGuestDraft } } : '/(auth)/sign-up');
   }
 
   function update(next: string) {
@@ -87,7 +88,7 @@ function VerifyPhone({ phoneNumber, signingUp }: { phoneNumber: string; signingU
     }
     await RegistrationDraft.startVerified(phoneNumber, sessionId, expiresAt);
     Keyboard.dismiss();
-    router.push('/(auth)/document-upload');
+    router.push(resumeGuestDraft ? { pathname: '/(auth)/document-upload', params: { resumeGuestDraft } } : '/(auth)/document-upload');
   }
 
   async function verify() {
@@ -113,7 +114,7 @@ function VerifyPhone({ phoneNumber, signingUp }: { phoneNumber: string; signingU
       } else {
         RegistrationDraft.clear();
         Keyboard.dismiss();
-        router.replace('/(online)/home');
+        router.replace(resumeGuestDraft ? { pathname: '/(online)/home', params: { resumeGuestDraft } } : '/(online)/home');
       }
     } catch (cause: unknown) {
       const status = (cause as { statusCode?: number })?.statusCode;

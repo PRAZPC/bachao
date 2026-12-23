@@ -31,6 +31,7 @@ import { AppBar, Button, Card, StatusChip } from '../ui';
 import SosSendControl from '../SosSendControl';
 import SmsReceiptPanel from '../SmsReceiptPanel';
 import { SOSService, type DispatchPreview } from '../../app/services/api/sos.service';
+import { keepGuestReview, type GuestReviewDraft } from '../../app/services/guestReviewDraft';
 import { smsFallbackEnabled } from '../../app/services/smsFallbackPreference';
 import { rememberSmsHandoff, updateSmsHandoff } from '../../app/services/smsHandoffStorage';
 import { colors } from '../../app/config/theme';
@@ -116,8 +117,8 @@ type HomeReview = {
   onTrack?: (report: ReporterTrack) => void;
 };
 
-export function SOSReview({ params, home, allowOnline = false, guest = false }: {
-  params: ReviewParams; home?: HomeReview; allowOnline?: boolean; guest?: boolean;
+export function SOSReview({ params, home, restoredDraft, allowOnline = false, guest = false }: {
+  params: ReviewParams; home?: HomeReview; restoredDraft?: GuestReviewDraft; allowOnline?: boolean; guest?: boolean;
 }) {
   const router = useRouter();
   const reduced = useReducedMotion();
@@ -136,8 +137,8 @@ export function SOSReview({ params, home, allowOnline = false, guest = false }: 
   const [receivedPacket, setReceivedPacket] = useState('');
   const [smsFeedback, setSmsFeedback] = useState('');
   const [smsStage, setSmsStage] = useState<SmsDraftStage>('prepared');
-  const [note, setNote] = useState('');
-  const [selectedDetails, setSelectedDetails] = useState<string[]>([]);
+  const [note, setNote] = useState(restoredDraft?.note ?? '');
+  const [selectedDetails, setSelectedDetails] = useState<string[]>(restoredDraft?.details ?? []);
   const description = [...selectedDetails, note.trim()].filter(Boolean).join(' · ');
   const openingMessages = React.useRef(false);
   const sendAttempt = React.useRef(false);
@@ -578,6 +579,15 @@ export function SOSReview({ params, home, allowOnline = false, guest = false }: 
         note={note} selected={selectedDetails} location={location} delivery={delivery} busy={sending}
         onBack={home.onBack} onChange={home.onChange} onNote={setNote}
         onToggle={value => setSelectedDetails(items => items.includes(value) ? items.filter(item => item !== value) : [...items, value])}>
+        {guest && <View style={styles.guestPrompt}>
+          <Text style={smsStyles.body}>Sign in to follow responders. Your draft stays here.</Text>
+          <Button label="Sign in and keep draft" variant="secondary" disabled={sending} onPress={() => {
+            Keyboard.dismiss();
+            const resumeGuestDraft = keepGuestReview({ category: homeCategory.key, problem: homeReport?.problem?.key,
+              note, details: selectedDetails });
+            router.push({ pathname: '/(auth)/sign-up', params: { resumeGuestDraft } });
+          }} />
+        </View>}
         {changedNotice}
         {failure && <Text accessibilityRole="alert" style={smsStyles.body}>{describeFailure(failure)}</Text>}
         {!preferOnline && !!description && (
@@ -740,6 +750,7 @@ export function SOSReview({ params, home, allowOnline = false, guest = false }: 
 }
 
 const styles = StyleSheet.create({
+  guestPrompt: { gap: 6 },
   disabledHold: { minHeight: 64, borderRadius: 32, backgroundColor: '#D8381E', opacity: 0.55,
     flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
   disabledLabel: { color: '#fff', fontSize: 16, fontWeight: '700' },

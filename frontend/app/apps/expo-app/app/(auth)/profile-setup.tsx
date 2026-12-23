@@ -4,7 +4,7 @@ import {
   View, useWindowDimensions, type TextInputProps,
 } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -53,6 +53,7 @@ function validate(field: Field, raw: string) {
 
 export default function ProfileSetupScreen() {
   const router = useRouter();
+  const { resumeGuestDraft } = useLocalSearchParams<{ resumeGuestDraft?: string }>();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const focused = useIsFocused();
@@ -197,15 +198,15 @@ export default function ProfileSetupScreen() {
           ? previousDetails.emergencyContactName.trim() : undefined,
         bloodGroup: form.blood,
       });
-      if (alive.current) router.replace('/(online)/home');
+      if (alive.current) router.replace(resumeGuestDraft ? { pathname: '/(online)/home', params: { resumeGuestDraft } } : '/(online)/home');
     } catch (cause) {
       if (!alive.current) return;
       const issue = cause instanceof Error ? cause.message : '';
       if (/^Invalid or expired session$|^Invalid session or incomplete previous steps$/.test(issue)) {
         RegistrationDraft.expireSession();
-        router.replace('/(auth)/document-upload');
+        router.replace(resumeGuestDraft ? { pathname: '/(auth)/document-upload', params: { resumeGuestDraft } } : '/(auth)/document-upload');
       } else if (cause instanceof RegistrationPhotoRejected) {
-        router.dismissTo({ pathname: '/(auth)/document-upload', params: { invalidPhoto: cause.slot } });
+        router.dismissTo({ pathname: '/(auth)/document-upload', params: { invalidPhoto: cause.slot, ...(resumeGuestDraft ? { resumeGuestDraft } : {}) } });
       } else if (cause instanceof Error && cause.message === 'User with this email already exists') {
         setErrors(current => ({ ...current, email: 'This email is already registered. Use a different one.' }));
         const y = positions.current.email;
