@@ -30,7 +30,7 @@ const photoTabs = photoSlots.map(({ key, title }) => ({ key, label: title }));
 
 export default function DocumentUploadScreen() {
   const router = useRouter();
-  const { invalidPhoto } = useLocalSearchParams<{ invalidPhoto?: string }>();
+  const { invalidPhoto, resumeGuestDraft } = useLocalSearchParams<{ invalidPhoto?: string; resumeGuestDraft?: string }>();
   const active = useIsFocused();
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
@@ -143,8 +143,8 @@ export default function DocumentUploadScreen() {
           </Text>
           <Button label="Verify again" onPress={() => {
             const phoneNumber = RegistrationDraft.getPhone();
-            if (phoneNumber) router.replace({ pathname: '/(auth)/otp-verify', params: { phoneNumber } });
-            else router.replace('/(auth)/sign-up');
+            if (phoneNumber) router.replace({ pathname: '/(auth)/otp-verify', params: { phoneNumber, ...(resumeGuestDraft ? { resumeGuestDraft } : {}) } });
+            else router.replace(resumeGuestDraft ? { pathname: '/(auth)/sign-up', params: { resumeGuestDraft } } : '/(auth)/sign-up');
           }} fullWidth />
         </View>
       </View>
@@ -207,7 +207,7 @@ export default function DocumentUploadScreen() {
             variant="identity"
             disabled={!canContinue}
             onPress={() => {
-              if (canContinue) router.push('/(auth)/profile-setup');
+              if (canContinue) router.push(resumeGuestDraft ? { pathname: '/(auth)/profile-setup', params: { resumeGuestDraft } } : '/(auth)/profile-setup');
             }}
           />
         </AuthReveal>
