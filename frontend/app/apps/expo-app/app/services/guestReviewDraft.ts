@@ -15,6 +15,14 @@ export function keepGuestReview(draft: GuestReviewDraft) {
   return id;
 }
 
+export function readGuestReview() {
+  return pending?.draft;
+}
+
+export function discardGuestReview() {
+  pending = undefined;
+}
+
 export function takeGuestReview(id: string) {
   if (pending?.id !== id) return;
   const { draft } = pending;

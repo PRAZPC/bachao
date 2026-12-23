@@ -39,7 +39,7 @@ import { useNetworkStatus } from '../../app/hooks/useNetworkStatus';
 import { GuardiansService } from '../../app/services/api/guardians.service';
 import { OrganizationsService } from '../../app/services/api/organization.service';
 import { useForegroundLocation } from '../../app/hooks/useForegroundLocation';
-import { takeGuestReview, type GuestReviewDraft } from '../../app/services/guestReviewDraft';
+import { discardGuestReview, readGuestReview, takeGuestReview, type GuestReviewDraft } from '../../app/services/guestReviewDraft';
 import { locationAccuracyContext } from '../../app/services/devicePosition';
 import { usePositionPlace } from '../../app/hooks/usePositionLabel';
 
@@ -116,16 +116,17 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
   const [review, setReview] = useState<{ category: HomeCategory; problem?: HomeProblem; legacy?: boolean; draft?: GuestReviewDraft } | null>(() =>
     legacyEntry === 'review' ? { category: legacyCategory ?? homeCategories[0], legacy: true } : null);
   useEffect(() => {
-    if (guest || !focused || typeof resumeGuestDraft !== 'string') return;
-    const draft = takeGuestReview(resumeGuestDraft);
-    router.setParams({ resumeGuestDraft: undefined });
+    if (!focused || review || (guest && startInServices)) return;
+    if (!guest && typeof resumeGuestDraft !== 'string') return;
+    const draft = guest ? readGuestReview() : takeGuestReview(resumeGuestDraft ?? '');
+    if (!guest) router.setParams({ resumeGuestDraft: undefined });
     if (!draft) return;
     const category = findHomeCategory(draft.category);
     if (!category) return;
     const problem = findHomeReport(category.key, draft.problem)?.problem;
     showTab('home');
     setReview({ category, problem, draft });
-  }, [focused, guest, resumeGuestDraft, router, showTab]);
+  }, [focused, guest, resumeGuestDraft, review, router, showTab, startInServices]);
   const [reviewHeight, setReviewHeight] = useState(487);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [tracking, setTracking] = useState<ReporterTrack | null>(null);
@@ -192,14 +193,19 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
     closeReportLink();
     resumeTracking(report, status);
   }, [closeReportLink, resumeTracking]);
+  const clearGuestReturn = useCallback(() => {
+    if (guest) discardGuestReview();
+  }, [guest]);
   const closeReview = useCallback(() => {
+    clearGuestReturn();
     setReview(null);
     setState(current => current.kind === 'category' ? current : idle);
-  }, []);
+  }, [clearGuestReturn]);
   const changeReview = useCallback(() => {
+    clearGuestReturn();
     setReview(null);
     setState(current => current.kind === 'category' ? current : { kind: 'search' });
-  }, []);
+  }, [clearGuestReturn]);
   const [guardian, setGuardian] = useState(false);
   const [organization, setOrganization] = useState(false);
 
@@ -270,6 +276,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
       else router.replace('/(auth)/sign-up');
       return;
     }
+    clearGuestReturn();
     setReview(null);
     closeAlerts();
     if (tab === 'home' && activeTab === 'home') {
