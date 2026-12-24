@@ -134,10 +134,24 @@ def shared_run_to_log(
         "report_created": "reported", "guardian_accepted": "accepted",
         "guardian_arrived": "arrived", "incident_resolved": "resolved",
     }
-    for change in scenario.get("availability_changes", []):
-        events.append({"type": "available" if change["available"] else "unavailable",
-                       "guardian_id": change["guardian_id"], "at": change["time_s"]})
+    on_duty = {guardian["id"]: guardian["available"] for guardian in scenario["guardians"]}
+    assigned = set()
+    changes = iter(scenario.get("availability_changes", []))
+    next_change = next(changes, None)
+
+    def apply_duty_changes(through):
+        nonlocal next_change
+        while next_change is not None and next_change["time_s"] <= through:
+            guardian = next_change["guardian_id"]
+            available = next_change["available"]
+            if guardian not in assigned and on_duty[guardian] != available:
+                events.append({"type": "available" if available else "unavailable",
+                               "guardian_id": guardian, "at": next_change["time_s"]})
+            on_duty[guardian] = available
+            next_change = next(changes, None)
+
     for record in records:
+        apply_duty_changes(record["time_s"])
         kind = transition_map.get(record["type"])
         # A recommendation is a candidate reservation, not confirmed acceptance.
         if kind is None:
@@ -145,7 +159,10 @@ def shared_run_to_log(
                 events.append({"type":"responder_recommended", "incident_id":record["incident_id"],
                                "guardian_id":record["guardian_id"], "at":record["time_s"]})
             elif record["type"] == "responder_released":
-                events.append({"type": "available", "guardian_id": record["guardian_id"], "at": record["time_s"]})
+                guardian = record["guardian_id"]
+                assigned.remove(guardian)
+                if on_duty[guardian]:
+                    events.append({"type": "available", "guardian_id": guardian, "at": record["time_s"]})
             continue
         event = {"type": kind, "incident_id": record["incident_id"], "at": record["time_s"]}
         if kind == "reported":
@@ -156,7 +173,9 @@ def shared_run_to_log(
             event["guardian_id"] = record["guardian_id"]
         events.append(event)
         if kind == "accepted":
+            assigned.add(record["guardian_id"])
             events.append({"type": "unavailable", "guardian_id": record["guardian_id"], "at": record["time_s"]})
+    apply_duty_changes(horizon)
     return {"schema_version": "1.0", "metadata": metadata, "analysis":{"bin_degrees":bin_degrees,"bucket_minutes":60}, "events": events,
             "scenario_content": canonical_scenario, "spatial": spatial,
             "responders": {"capacity_unit": "individual_guardians", "one_guardian_per_incident": True,
@@ -260,8 +279,8 @@ def _scenario_fingerprint(log: dict[str, Any]) -> str:
         if content["scenario_id"] != metadata["scenario_id"] or content["seed"] != metadata["seed"]:
             raise ValueError("scenario identity or seed disagrees with run metadata")
         duration = (_time(metadata.get("simulation_horizon", metadata.get("horizon"))) -
-                    _time(metadata.get("simulation_start", metadata.get("start")))).total_seconds()
-        if duration != content["horizon_s"] or content["time_unit"] != metadata["time_unit"]:
+                    _time(metadata.get("simulation_start", metadata.get("start"))))
+        if duration != timedelta(seconds=content["horizon_s"]) or content["time_unit"] != metadata["time_unit"]:
             raise ValueError("scenario horizon or time unit disagrees with run metadata")
         report_events = [event for event in log.get("events", []) if isinstance(event, dict) and event.get("type") == "reported"]
         expected_reports = _reports_within_horizon(content, content["horizon_s"])
@@ -287,7 +306,7 @@ def _scenario_fingerprint(log: dict[str, Any]) -> str:
         start = _time(metadata.get("simulation_start", metadata.get("start")))
         for event in report_events:
             report = by_id.get(event.get("incident_id"))
-            if report is None or (_time(event.get("at")) - start).total_seconds() != report["time_s"]:
+            if report is None or _time(event.get("at")) - start != timedelta(seconds=report["time_s"]):
                 raise ValueError("scenario report timing does not match event-log report records")
             location = report["location"]
             if (event.get("latitude"), event.get("longitude")) != (location["latitude"], location["longitude"]):

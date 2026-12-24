@@ -389,6 +389,7 @@ Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to kn
 | [`docs/simulation-contract.md`](docs/simulation-contract.md) | Shared simulation formats, example run, and Bachao contract mapping |
 | [`docs/simulation-backend-replay.md`](docs/simulation-backend-replay.md) | Replay a shared simulation incident through isolated Bachao API routes |
 | [`docs/simulation-scenarios.md`](docs/simulation-scenarios.md) | Generate seeded normal-load, surge, and responder-shortage scenarios |
+| [`docs/simulation-policy-comparison.md`](docs/simulation-policy-comparison.md) | Compare FIFO and severity-weighted dispatch on matched scenarios |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | The issue, branch, signed commit and pull request flow |
 | [`packages/sms-core/spec.md`](packages/sms-core/spec.md) | Older SMS format specification, out of date in places (see `docs/sms-protocol.md`) |
 | [`backend/middleware/README.md`](backend/middleware/README.md) | The middleware stack |
