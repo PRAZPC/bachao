@@ -1,6 +1,6 @@
 # Synthetic simulation exports
 
-The exporter reads either the standalone versioned event-log format documented below or the shared synthetic run format from `simulation/contracts`. It derives reports from recorded events and does not run or alter a simulation. Issue #140 provides a validated manifest, scenario and JSON Lines event stream; the repository's example is a checked-in hand-authored synthetic run. There is not yet a general-purpose simulation runner that creates arbitrary policy runs. Run metadata comes from the validated manifest or standalone event-log producer; the exporter never invents it. Staff replay remains a separate wall-clock diagnostic flow.
+The exporter reads either the standalone versioned event-log format documented below or the shared synthetic run format from `simulation/contracts`. It derives reports from recorded events and does not run or alter a simulation. Issue #140 provides a validated manifest, scenario and JSON Lines event stream; the repository's example is a checked-in hand-authored synthetic run. Run metadata comes from the validated manifest or standalone event-log producer; the exporter never invents it. Staff replay remains a separate wall-clock diagnostic flow.
 
 ## Reproduce
 
@@ -58,7 +58,7 @@ The standalone event-log and report schema are version `1.0`; shared-run input i
 
 `services.simulation_export.replay_records_to_log` adapts persisted synthetic incidents and replay records. It maps report/accept/arrival/close records and recorded busy/available transitions; failed and route-unavailable records do not become lifecycle transitions. The adapter marks its timestamps `time_basis: "wall_clock"`; paired comparisons reject this basis. The caller must still supply scenario, random seed, policy, and an observation interval because `ReplayExecution` stores only database start/completion timestamps, not simulation metadata. These wall-clock timestamps must not be relabeled as simulation time. The replay also lacks a full historical Guardian roster and start-time availability snapshots, so its records alone do not support population capacity metrics or a valid paired policy comparison. No actual demand/capacity ratio is claimed for this adapter.
 
-The shared #140 format supplies actual scenario, seed, policy ID/settings, time unit, horizon and event-stream metadata through its manifest. The checked-in example can be exported now; a general runner for creating arbitrary runs is outside this export integration. The adapter derives scenario start as zero seconds, uses manifest `horizon_s`, and uses validated scenario content. The staff replay still has only wall-clock timestamps and caller-supplied run metadata; paired comparisons reject it as non-simulation data.
+The shared #140 format supplies actual scenario, seed, policy ID/settings, time unit, horizon and event-stream metadata through its manifest. The [simulation quickstart](../simulation/README.md) shows how to generate and execute FIFO runs and paired policy experiments before exporting them. The adapter derives scenario start as zero seconds, uses manifest `horizon_s`, and uses validated scenario content. The staff replay still has only wall-clock timestamps and caller-supplied run metadata; paired comparisons reject it as non-simulation data.
 
 Run the exporter and shared contract tests with:
 

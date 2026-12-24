@@ -2,7 +2,7 @@
 
 The experiment compares two dispatchers on matched synthetic arrivals, initial guardian and organization rosters, and duty changes. It uses the shared scenario generator and response engine and the paired export metrics. [Scenario generation](simulation-scenarios.md) · [Response engine](response-simulation.md) · [Metric definitions](simulation-exports.md)
 
-From the repository root, with the response engine from PR #159 available, run:
+Run the experiment from the repository root.
 
 ```sh
 python -m simulation.experiments.compare --preset surge --code-version "$(git rev-parse HEAD)" --output runs/surge-comparison

@@ -330,6 +330,8 @@ Visibility on `/api/dispatch/incidents`: admins and dispatchers see all incident
 
 ## Repository layout
 
+The [simulation quickstart](simulation/README.md) runs seeded emergency-response scenarios, compares dispatch policies and replays a synthetic incident in an isolated backend.
+
 ```text
 bachao/
 ├── backend/
@@ -345,6 +347,7 @@ bachao/
 │   └── assign_admin.py      role helper for local users
 ├── frontend/app/            pnpm and Turborepo workspace
 │   └── apps/expo-app/       the mobile and web app (Expo Router: (auth), (offline), (online))
+├── simulation/              seeded scenarios, response engine, policy experiments and replay
 ├── packages/sms-core/       SMS spec, TypeScript encoder, Python decoder
 ├── assets/                  README images and the offline demo
 ├── docs/                    STATUS.md, ISSUES.md, architecture.md, api.md, sms-protocol.md, setup.md, testing.md, deployment.md and use-cases.md
@@ -381,6 +384,7 @@ Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to kn
 | [`docs/sms-protocol.md`](docs/sms-protocol.md) | The SMS text, the kind-code table, how the app writes it and how the backend reads it |
 | [`docs/setup.md`](docs/setup.md) | Link to local development, plus staff account and Docker notes |
 | [`docs/testing.md`](docs/testing.md) | How changes are checked, what is committed and what is not tested |
+| [`simulation/README.md`](simulation/README.md) | Start here to run, compare, export and replay synthetic simulations |
 | [`docs/response-simulation.md`](docs/response-simulation.md) | Synthetic response lifecycle, dispatch rules, and engine tests |
 | [`docs/incident-replay.md`](docs/incident-replay.md) | Staff-only synthetic incident replay, isolation and test command |
 | [`docs/simulation-exports.md`](docs/simulation-exports.md) | Offline synthetic event-log reports, paired comparison, metrics and reproducible fixture |
