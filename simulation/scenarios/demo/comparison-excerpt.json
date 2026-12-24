@@ -1,0 +1,247 @@
+{
+  "capacity_conflict": {
+    "coordinated_selected": "report-base-000007",
+    "fifo_selected": "report-surge-000003",
+    "guardian_id": "guardian-1-1",
+    "reports": [
+      {
+        "coordinated_accept_s": 1616.081830828455,
+        "fifo_accept_s": 1380.609716490343,
+        "incident_id": "report-surge-000003",
+        "reported_at_s": 1363.9576910787262,
+        "severity_tier": "B",
+        "zone": "east"
+      },
+      {
+        "coordinated_accept_s": 1380.609716490343,
+        "fifo_accept_s": 1616.081830828455,
+        "incident_id": "report-base-000007",
+        "reported_at_s": 1377.5099783797266,
+        "severity_tier": "A",
+        "zone": "east"
+      }
+    ],
+    "time_s": 1380.609716490343
+  },
+  "engine_code_version": "712c6ddc254d2e68ac1c3523ac0a9cc30e7e2bc4",
+  "event_count_fifo": 152,
+  "label": "SYNTHETIC SIMULATION DATA \u2014 NOT REAL-WORLD EMERGENCY STATISTICS",
+  "policies": {
+    "fifo-nearest": {
+      "configuration": {
+        "bin_degrees": 0.01,
+        "bucket_minutes": 60,
+        "spatial_origin": [
+          -0.01,
+          -0.03
+        ],
+        "spatial_shape": [
+          2,
+          6
+        ]
+      },
+      "guardian_workload": [
+        {
+          "completed_assignments": 8,
+          "confirmed_assignments": 9,
+          "guardian_id": "guardian-1-1",
+          "outstanding_assignments": 1
+        },
+        {
+          "completed_assignments": 2,
+          "confirmed_assignments": 2,
+          "guardian_id": "guardian-1-2",
+          "outstanding_assignments": 0
+        },
+        {
+          "completed_assignments": 4,
+          "confirmed_assignments": 4,
+          "guardian_id": "guardian-1-3",
+          "outstanding_assignments": 0
+        },
+        {
+          "completed_assignments": 6,
+          "confirmed_assignments": 7,
+          "guardian_id": "guardian-2-1",
+          "outstanding_assignments": 1
+        },
+        {
+          "completed_assignments": 2,
+          "confirmed_assignments": 2,
+          "guardian_id": "guardian-2-2",
+          "outstanding_assignments": 0
+        },
+        {
+          "completed_assignments": 0,
+          "confirmed_assignments": 0,
+          "guardian_id": "guardian-2-3",
+          "outstanding_assignments": 0
+        }
+      ],
+      "horizon_capacity": {
+        "active_assignments": 2,
+        "at": 3600.0,
+        "available_responders": 4,
+        "busy_responders": 2,
+        "demand_to_capacity_ratio": 0.5,
+        "open_incident_demand": 2,
+        "total_responders": 6,
+        "unknown_availability_count": 0
+      },
+      "incidents": {
+        "accepted": 24,
+        "accepted_not_arrived": 1,
+        "arrived": 23,
+        "arrived_not_resolved": 1,
+        "assigned": 0,
+        "assigned_not_arrived": 0,
+        "reported": 24,
+        "resolved": 22,
+        "statuses": {
+          "accepted_not_arrived": 1,
+          "arrived_unresolved": 1,
+          "resolved": 22
+        },
+        "unresolved": 2,
+        "waiting_for_acceptance": 0
+      },
+      "policy_settings": {},
+      "queue": {
+        "definition": "Reported incidents without a confirmed assignment or acceptance at each time bucket end.",
+        "horizon_end_length": 0,
+        "mean_length": 0,
+        "peak_length": 0
+      },
+      "report_to_accept": {
+        "count": 24,
+        "eligible": 24,
+        "mean_seconds": 187.97929120833334,
+        "median_seconds": 0.0,
+        "p90_seconds": 629.565549,
+        "unit": "seconds",
+        "without_acceptance": 0
+      },
+      "report_to_arrival": {
+        "count": 23,
+        "eligible": 24,
+        "mean_seconds": 320.4131734347826,
+        "median_seconds": 241.448779,
+        "p90_seconds": 760.565549,
+        "unit": "seconds",
+        "without_arrival": 1
+      }
+    },
+    "severity-wait": {
+      "configuration": {
+        "bin_degrees": 0.01,
+        "bucket_minutes": 60,
+        "spatial_origin": [
+          -0.01,
+          -0.03
+        ],
+        "spatial_shape": [
+          2,
+          6
+        ]
+      },
+      "guardian_workload": [
+        {
+          "completed_assignments": 8,
+          "confirmed_assignments": 9,
+          "guardian_id": "guardian-1-1",
+          "outstanding_assignments": 1
+        },
+        {
+          "completed_assignments": 2,
+          "confirmed_assignments": 2,
+          "guardian_id": "guardian-1-2",
+          "outstanding_assignments": 0
+        },
+        {
+          "completed_assignments": 4,
+          "confirmed_assignments": 4,
+          "guardian_id": "guardian-1-3",
+          "outstanding_assignments": 0
+        },
+        {
+          "completed_assignments": 6,
+          "confirmed_assignments": 7,
+          "guardian_id": "guardian-2-1",
+          "outstanding_assignments": 1
+        },
+        {
+          "completed_assignments": 2,
+          "confirmed_assignments": 2,
+          "guardian_id": "guardian-2-2",
+          "outstanding_assignments": 0
+        },
+        {
+          "completed_assignments": 0,
+          "confirmed_assignments": 0,
+          "guardian_id": "guardian-2-3",
+          "outstanding_assignments": 0
+        }
+      ],
+      "horizon_capacity": {
+        "active_assignments": 2,
+        "at": 3600.0,
+        "available_responders": 4,
+        "busy_responders": 2,
+        "demand_to_capacity_ratio": 0.5,
+        "open_incident_demand": 2,
+        "total_responders": 6,
+        "unknown_availability_count": 0
+      },
+      "incidents": {
+        "accepted": 24,
+        "accepted_not_arrived": 1,
+        "arrived": 23,
+        "arrived_not_resolved": 1,
+        "assigned": 0,
+        "assigned_not_arrived": 0,
+        "reported": 24,
+        "resolved": 22,
+        "statuses": {
+          "accepted_not_arrived": 1,
+          "arrived_unresolved": 1,
+          "resolved": 22
+        },
+        "unresolved": 2,
+        "waiting_for_acceptance": 0
+      },
+      "policy_settings": {
+        "seconds_per_tier": 60
+      },
+      "queue": {
+        "definition": "Reported incidents without a confirmed assignment or acceptance at each time bucket end.",
+        "horizon_end_length": 0,
+        "mean_length": 0,
+        "peak_length": 0
+      },
+      "report_to_accept": {
+        "count": 24,
+        "eligible": 24,
+        "mean_seconds": 198.87396266666667,
+        "median_seconds": 0.0,
+        "p90_seconds": 696.086164,
+        "unit": "seconds",
+        "without_acceptance": 0
+      },
+      "report_to_arrival": {
+        "count": 23,
+        "eligible": 24,
+        "mean_seconds": 324.11927839130436,
+        "median_seconds": 145.0,
+        "p90_seconds": 753.565549,
+        "unit": "seconds",
+        "without_arrival": 1
+      }
+    }
+  },
+  "python_version": "3.14.4",
+  "scenario_fingerprint": "8628428ee4f5e94536ea067c52e5804648abb49ae6bb3f76f0272dfeaac94144",
+  "scenario_id": "generated-d8c075101179abed1735ae68",
+  "seed": 141,
+  "simulation_horizon": 3600,
+  "synthetic": true
+}

@@ -8,7 +8,7 @@ python -m simulation.scenarios.generate --preset surge --seed 141 --code-version
 python -m simulation.scenarios.generate --preset shortage --seed 141 --code-version "$(git rev-parse HEAD)" --output runs/shortage-141
 ```
 
-Each new directory contains `generation.json` with the generator settings, `scenario.json` with the versioned inputs, and a shared v1 `manifest.json` with the seed, code revision, synthetic provenance, and path for the future event log. With the runner available, use `run_scenario()` and `serialize_events()` to write `events.jsonl` at that path. A run directory is ready for `read_run()` after the event log has been written. [Shared contract and runner example](simulation-contract.md)
+Each new directory contains `generation.json` with the generator settings, `scenario.json` with the versioned inputs, and a shared v1 `manifest.json` with the seed, code revision, synthetic provenance, and path for the future event log. Run `python -m simulation.experiments.run runs/normal-141/manifest.json` to write and validate `events.jsonl` for the normal example. The command uses `run_scenario()` and `serialize_events()`. A run directory is ready for `read_run()` after the event log has been written. [Shared contract and runner example](simulation-contract.md)
 
 The default run ID derives from the generated scenario and baseline policy. Use `--run-id` to name a separate execution. For repeatable generation, use the same saved settings, seed, generator revision, and Python version. Stable report IDs let the presets refer to the same baseline arrivals.
 

@@ -520,6 +520,67 @@ class SimulationExportTests(unittest.TestCase):
             self.assertEqual(set(paired["policies"]),{"fifo-nearest","coordinated"})
             self.assertEqual(paired["differences_second_minus_first"]["incidents.reported"],0)
 
+    def test_shared_comparison_handles_fractional_report_times_and_horizons(self):
+        from simulation.contracts.events import read_run, serialize_events
+
+        fixture = Path(__file__).resolve().parents[2] / "simulation/scenarios/example/manifest.json"
+        scenario, manifest, events = read_run(fixture)
+        scenario["reports"][-1]["time_s"] = 1.123456789
+        scenario["horizon_s"] = manifest["horizon_s"] = 6.123456789
+        for event in events:
+            if event["time_s"] == 1:
+                event["time_s"] = scenario["reports"][-1]["time_s"]
+            if event["time_s"] == 6:
+                event["time_s"] = scenario["horizon_s"]
+
+        with tempfile.TemporaryDirectory() as temporary:
+            logs = []
+            for policy in ("fifo-nearest", "coordinated"):
+                run = Path(temporary) / policy
+                run.mkdir()
+                run_manifest = manifest | {"run_id": policy, "policy": {"id": policy, "settings": {}}}
+                records = [
+                    event | {"run_id": policy, "event_id": f"{policy}:{event['sequence']}"}
+                    for event in events
+                ]
+                (run / "scenario.json").write_text(json.dumps(scenario), encoding="utf-8")
+                (run / "manifest.json").write_text(json.dumps(run_manifest), encoding="utf-8")
+                (run / "events.jsonl").write_bytes(serialize_events(records, scenario, run_manifest))
+                logs.append(shared_run_to_log(run / "manifest.json"))
+            result = compare_runs(*logs)
+        self.assertEqual(result["differences_second_minus_first"]["incidents.reported"], 0)
+
+    def test_shared_release_does_not_make_an_off_duty_guardian_available(self):
+        from simulation.contracts.events import read_run, serialize_events
+
+        fixture = Path(__file__).resolve().parents[2] / "simulation/scenarios/example/manifest.json"
+        scenario, manifest, events = read_run(fixture)
+        scenario["reports"] = scenario["reports"][:1]
+        scenario["availability_changes"] = [
+            {"guardian_id": "guardian-b", "time_s": 1, "available": False},
+            {"guardian_id": "guardian-b", "time_s": 2, "available": True},
+            {"guardian_id": "guardian-b", "time_s": 4, "available": False},
+            {"guardian_id": "guardian-b", "time_s": 7, "available": True},
+        ]
+        records = [
+            event | {"sequence": index, "event_id": f"{manifest['run_id']}:{index}"}
+            for index, event in enumerate(
+                (row for row in events if row["incident_id"] == "incident-a"), 1
+            )
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            run = Path(temporary)
+            (run / "scenario.json").write_text(json.dumps(scenario), encoding="utf-8")
+            (run / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            (run / "events.jsonl").write_bytes(serialize_events(records, scenario, manifest))
+            log = shared_run_to_log(run / "manifest.json")
+        availability = [event["type"] for event in log["events"]
+                        if event["type"] in ("available", "unavailable")]
+        self.assertEqual(availability, ["unavailable"])
+        final = summarize(log)["responder_capacity"]["availability_timeline"][-1]
+        self.assertEqual(final["available_responders"], 1)
+        self.assertEqual(final["active_assignments"], 0)
+
     def test_shared_categories_remain_distinct_from_unknown_priority_in_json_and_csv(self):
         manifest=Path(__file__).resolve().parents[2]/"simulation"/"scenarios"/"example"/"manifest.json"
         log=shared_run_to_log(manifest)

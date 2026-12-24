@@ -48,6 +48,9 @@ jobs:
           PYTHONPATH: backend:packages
         run: python -m unittest discover -s simulation/tests/backend -v
 
+      - name: Smoke-test the simulation quickstart
+        run: python -m simulation.experiments.smoke
+
   app:
     name: Expo checks
     runs-on: ubuntu-latest
