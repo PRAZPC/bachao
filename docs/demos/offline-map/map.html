@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Bachao Offline Map Study</title>
+<style>
+:root { color-scheme: light; font: 16px/1.45 system-ui, sans-serif; color: #26291e; background: #f7f5ec; }
+body { margin: 0 auto; padding: 1.2rem; max-width: 65rem; }
+h1 { font-size: clamp(1.6rem, 5vw, 2.4rem); margin: 0; }
+p { margin: .5rem 0; }
+small { display: block; color: #545243; }
+.credit { margin-top: .3rem; text-align: right; }
+main { display: grid; gap: 1.1rem; grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr); margin-top: 1rem; }
+canvas { width: 100%; display: block; border: 1px solid #867c62; box-sizing: border-box; border-radius: .35rem; }
+button, input, select { font: inherit; color: inherit; }
+button, select { min-height: 2.75rem; border: 1px solid #817a65; border-radius: .35rem; background: #fffdf4; padding: .3rem .65rem; }
+input[type=search] { box-sizing: border-box; min-height: 2.75rem; width: 100%; border: 1px solid #817a65; border-radius: .35rem; padding: .25rem .5rem; }
+label { display: block; font-weight: 600; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin: .7rem 0; }
+aside { min-width: 0; }
+aside section { border-top: 1px solid #c6c1ad; padding: .8rem 0; }
+ul { margin: .4rem 0; padding: 0; list-style: none; }
+li button { width: 100%; margin-bottom: .2rem; text-align: left; }
+a { color: #405b32; }
+@media (max-width: 44rem) { main { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+<h1>Offline map study</h1>
+<p>Research preview for orientation. Walking directions are unavailable.</p>
+</header>
+<main>
+<section aria-label="Map and location">
+<canvas id="map" width="480" height="320">Search the landmark list for this map.</canvas>
+<small class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a></small>
+<div class="bar"><button id="locate" type="button">Use my location</button>
+<label for="zoom">Zoom</label><select id="zoom"><option value="1">Show coverage</option><option value="2">2×</option><option value="4">4×</option></select></div>
+<p id="location-status" role="status"></p>
+<small id="coverage"></small>
+<small>Dashed line marks coverage. A blue circle shows position uncertainty.</small>
+</section>
+<aside aria-label="Landmarks and map packs">
+<section>
+<label for="search">Find a landmark</label><input id="search" type="search" autocomplete="off">
+<small id="search-status" role="status"></small><ul id="results"></ul>
+<p id="selection" aria-live="polite"></p>
+</section>
+<section>
+<label for="pack">Open a regional map file</label><input id="pack" type="file" accept=".json,application/json">
+<p id="pack-status" role="status"></p>
+<button id="starter" type="button">Show starter map</button>
+</section>
+</aside>
+</main>
+<script type="application/json" id="starter-data">/* STARTER_DATA */</script>
+<script>/* MAP_CODE */</script>
+</body>
+</html>

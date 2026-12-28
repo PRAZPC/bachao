@@ -379,6 +379,7 @@ Details and severities are in [`docs/ISSUES.md`](docs/ISSUES.md). The ones to kn
 |---|---|
 | [`docs/STATUS.md`](docs/STATUS.md) | Feature status and how each change was checked |
 | [`docs/ISSUES.md`](docs/ISSUES.md) | Known issues with severity |
+| [`docs/offline-map-study.md`](docs/offline-map-study.md) | Offline map prototype, pack size measurements and Android test plan |
 | [`docs/architecture.md`](docs/architecture.md) | How the backend is put together: layers, middleware, incident life cycle, WebSocket channels, data model |
 | [`docs/api.md`](docs/api.md) | Every REST route: who may call it, what it takes and what it answers |
 | [`docs/sms-protocol.md`](docs/sms-protocol.md) | The SMS text, the kind-code table, how the app writes it and how the backend reads it |
