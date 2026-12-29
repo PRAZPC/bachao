@@ -4,7 +4,7 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss, SheetBackdrop } from '../SheetMotion';
 import { StatusBar } from 'expo-status-bar';
 import { Check, ChevronDown, X } from 'lucide-react-native';
 
@@ -101,7 +101,7 @@ export function RoleApplicationChoices({ title, options, value, onSelect, onClos
   return (
     <Modal visible transparent animationType="none" onRequestClose={dismiss}>
       <GestureHandlerRootView style={styles.modal}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
+        <SheetBackdrop onPress={dismiss} />
         <Animated.View style={[styles.choiceSheet, slide]} entering={reduced ? undefined : sheetEnter} pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
           <DismissGrip gesture={gesture} label="Dismiss options" onPress={dismiss} />
           <SafeAreaView edges={['bottom']} style={styles.choices}>

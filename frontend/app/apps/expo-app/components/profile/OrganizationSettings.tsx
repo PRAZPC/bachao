@@ -9,7 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import ApiClient, { ApiClientError } from '../../app/services/api/client';
 import { OrganizationsService, type MyOrganization, type MyOrganizationResult } from '../../app/services/api/organization.service';
-import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss, SheetBackdrop } from '../SheetMotion';
 import { GlassBackdrop } from '../ui/GlassBackdrop';
 import { HomeIcon } from '../home/HomeIcon';
 import { OrganizationLogo, organizationLogoKey } from './OrganizationLogo';
@@ -227,7 +227,7 @@ function OrganizationLeaveSheet({ name, logo, busy, offline, notice, onCancel, o
   const { dismiss, slide, gesture, closing } = useSheetDismiss(onCancel, reduced, !busy, true);
   return <Modal transparent animationType="none" onRequestClose={dismiss}>
     <GestureHandlerRootView style={styles.confirmScrim}>
-      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} disabled={busy} />
+      <SheetBackdrop onPress={dismiss} disabled={busy} />
       <Animated.View entering={reduced ? undefined : sheetEnter} style={[styles.confirmSheet, slide]}
         accessibilityViewIsModal pointerEvents={closing ? 'none' : 'auto'}>
         <GlassBackdrop variant="profileSheet" />

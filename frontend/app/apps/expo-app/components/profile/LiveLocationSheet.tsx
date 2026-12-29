@@ -10,7 +10,7 @@ import { checkDeviceLocationPermission, recentDevicePosition, recentPositionAge,
 import ApiClient from '../../app/services/api/client';
 import { confirmLocationStop, locationStopPending, LiveLocationService, queueLocationStop, rememberLocationOrigin, type ShareDuration } from '../../app/services/api/liveLocation';
 import { ownShareKey } from '../LiveLocationPublisher';
-import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss, SheetBackdrop } from '../SheetMotion';
 import { GlassBackdrop } from '../ui/GlassBackdrop';
 import { ContactsSheet } from './ContactsSheet';
 import { RoleStatusAction } from './RoleStatusSheet';
@@ -141,7 +141,7 @@ export function LiveLocationSheet({ reference, offline, onClose }: {
   }} />;
 
   const sheet = <View style={[styles.frame, { paddingBottom: Math.max(bottom, 10) }]}>
-    <Pressable accessible={false} disabled={busy} style={StyleSheet.absoluteFill} onPress={dismiss} />
+    <SheetBackdrop onPress={dismiss} disabled={busy} />
     <Animated.View style={[styles.anchor, slide]} pointerEvents={closing ? 'none' : 'auto'}>
       <Animated.View style={styles.sheet} entering={reduced ? undefined : sheetEnter} accessibilityViewIsModal>
         <GlassBackdrop variant="profileSheet" />

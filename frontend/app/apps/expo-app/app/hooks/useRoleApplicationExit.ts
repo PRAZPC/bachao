@@ -10,7 +10,7 @@ export function useRoleApplicationExit(from: string | undefined, role: string, s
   const fromProfile = from === 'profile' || fromStatus;
   const leave = useCallback(() => {
     if (fromStatus && statusRoute) router.dismissTo(statusRoute);
-    else if (fromProfile) router.dismissTo('/(online)/account-details');
+    else if (fromProfile) router.dismissTo({ pathname: '/(online)/account-details', params: { action: 'applications' } });
     else if (router.canGoBack()) router.back();
     else router.replace('/(online)/account-details');
   }, [fromProfile, fromStatus, router, statusRoute]);

@@ -4,7 +4,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   Easing, FadeInUp, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming,
 } from 'react-native-reanimated';
-import { DismissGrip, useSheetDismiss } from './SheetMotion';
+import { DismissGrip, useSheetDismiss, SheetBackdrop } from './SheetMotion';
 import { useFocusEffect } from 'expo-router';
 import { Button } from './ui';
 import { HomeIcon } from './home/HomeIcon';
@@ -143,7 +143,7 @@ export default function SosSendControl({ onSend, appearance, prepareSms = false 
         </View>
       ) : (
         <GestureHandlerRootView style={styles.modalFrame}>
-          <Pressable accessible={false} onPress={cancel} style={StyleSheet.absoluteFill} />
+          <SheetBackdrop onPress={cancel} />
           <Animated.View style={[styles.dialog, slide]} entering={reduced ? undefined : FadeInUp.duration(190)} accessibilityViewIsModal>
             <DismissGrip gesture={gesture} label="Dismiss confirmation" onPress={cancel} />
             <Text accessibilityRole="header" style={styles.dialogTitle}>{prepareSms ? 'Prepare SMS now?' : 'Send SOS now?'}</Text>
