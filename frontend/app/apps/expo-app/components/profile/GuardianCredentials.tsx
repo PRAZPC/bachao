@@ -16,7 +16,7 @@ import {
 import { makeRequestId } from '../../app/services/requestId';
 import { photoSizeError } from '../../app/services/photoLimits';
 import { HomeIcon } from '../home/HomeIcon';
-import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss, SheetBackdrop } from '../SheetMotion';
 import { GlassBackdrop } from '../ui/GlassBackdrop';
 import { GlassSurface } from '../ui/GlassSurface';
 import { RoleStatusAction } from './RoleStatusSheet';
@@ -132,7 +132,7 @@ function CredentialSheet({ item, session, offline, reduced, onClose }: {
     <GestureHandlerRootView style={styles.modal}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[styles.scrim, { paddingBottom: Math.max(10, bottom) }]}>
-        <Pressable accessible={false} onPress={dismiss} style={StyleSheet.absoluteFill} />
+        <SheetBackdrop onPress={dismiss} />
         <Animated.View accessibilityViewIsModal style={[styles.sheet, slide]} pointerEvents={closing ? 'none' : 'auto'}
           entering={reduced ? undefined : sheetEnter}>
           <GlassBackdrop variant="profileSheet" />

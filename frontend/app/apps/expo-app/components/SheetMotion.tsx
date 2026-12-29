@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { FadeInUp, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
@@ -53,6 +53,14 @@ export function useSheetDismiss(onDismiss: () => void, reduced: boolean, enabled
     transform: [{ translateY: offset.value + (1 - visibility.value) * 14 }],
   }));
   return { gesture, slide, dismiss, closing, offset };
+}
+
+export function SheetBackdrop({ onPress, disabled }: { onPress: () => void; disabled?: boolean }) {
+  if (Platform.OS === 'web') {
+    // The web modal focus trap can focus a Pressable even when it is excluded from tab order.
+    return <View aria-hidden style={StyleSheet.absoluteFill} {...{ onClick: disabled ? undefined : onPress }} />;
+  }
+  return <Pressable accessible={false} disabled={disabled} onPress={onPress} style={StyleSheet.absoluteFill} />;
 }
 
 export function DismissGrip({ gesture, label, onPress }: {

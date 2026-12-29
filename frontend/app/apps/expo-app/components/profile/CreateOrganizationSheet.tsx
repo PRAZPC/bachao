@@ -11,7 +11,7 @@ import ApiClient, { ApiClientError } from '../../app/services/api/client';
 import { OrganizationsService } from '../../app/services/api/organization.service';
 import { photoSizeError } from '../../app/services/photoLimits';
 import { appendImage } from '../../app/services/registrationDraft';
-import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss, SheetBackdrop } from '../SheetMotion';
 import { ProfileSheetHeader } from './ProfileSheetHeader';
 
 const types = ['NGO', 'Emergency service', 'Community group'] as const;
@@ -106,7 +106,7 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
   return <Modal transparent animationType="none" onRequestClose={back}>
     <GestureHandlerRootView style={styles.fill}>
       <KeyboardAvoidingView style={[styles.scrim, { paddingBottom: Math.max(10, insets.bottom) }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable accessible={false} onPress={closeOrConfirm} style={StyleSheet.absoluteFill} />
+        <SheetBackdrop onPress={closeOrConfirm} />
         <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : sheetEnter}
           accessibilityViewIsModal pointerEvents={closing ? 'none' : 'auto'}>
           <DismissGrip gesture={gesture} label="Close organization application" onPress={closeOrConfirm} />

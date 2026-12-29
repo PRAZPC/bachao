@@ -1,3 +1,4 @@
+import { SheetBackdrop } from '../SheetMotion';
 import { useCallback, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
@@ -29,7 +30,7 @@ export function RoleStatusSheet({ title, onBack, children, gripName = 'applicati
       accessibilityViewIsModal={focused} accessibilityElementsHidden={!focused}
       importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'}>
       {focused && <StatusBar style="dark" />}
-      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onBack} />
+      <SheetBackdrop onPress={onBack} />
       <View style={[styles.bounds, { top: insets.top }]} pointerEvents="box-none">
         <TrackingDrawer bottom={Math.max(12, insets.bottom)} reduced={reduced} onHeightChange={ignoreHeight}
           gripName={gripName} animateEntrance>

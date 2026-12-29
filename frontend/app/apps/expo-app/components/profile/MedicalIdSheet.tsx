@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
-import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss, SheetBackdrop } from '../SheetMotion';
 import { AuthReveal } from '../auth/AuthReveal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -76,7 +76,7 @@ export function MedicalIdSheet({ details, offline, reduced, onSave, onClose }: {
       <GestureHandlerRootView style={styles.modalRoot}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[styles.scrim, { paddingBottom: Math.max(10, insets.bottom) }]}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
+        <SheetBackdrop onPress={dismiss} />
         <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : sheetEnter} pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal>
           {saving ? <View style={styles.busyGripSpace} /> : <DismissGrip gesture={gesture} label={editing ? 'Cancel changes' : 'Close Medical ID'} onPress={dismiss} />}
           <ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">

@@ -94,6 +94,12 @@ export default function AccountProfile() {
   const [openPages, setOpenPages] = useState<AccountPage[]>(action === 'applications' ? ['roles'] : []);
   const tabsOpen = openPages.length > 0;
 
+  React.useEffect(() => {
+    if (action !== 'applications') return;
+    setSection('roles');
+    setOpenPages(current => current.includes('roles') ? current : [...current, 'roles']);
+  }, [action]);
+
   function openPage(page: AccountPage) {
     setOpenPages(current => current.includes(page) ? current : [...current, page]);
     setSection(page);

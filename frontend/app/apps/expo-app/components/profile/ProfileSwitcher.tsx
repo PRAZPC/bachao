@@ -9,7 +9,7 @@ import type { GuardianProfile } from '../../app/services/api/types';
 import type { OrganizationAccount, OrganizationInvitation } from '../../app/services/api/organization.service';
 import { HomeIcon } from '../home/HomeIcon';
 import { formatRole } from '../../app/services/profile-display';
-import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss, SheetBackdrop } from '../SheetMotion';
 import { GlassBackdrop } from '../ui/GlassBackdrop';
 import { OrganizationInvitations } from './OrganizationInvitations';
 import { OrganizationLogo } from './OrganizationLogo';
@@ -46,7 +46,7 @@ export function ProfileSwitcher({ mode, name, photo, guardian, guardianArea, org
 
   return <Modal visible transparent animationType="none" onRequestClose={dismiss}>
     <GestureHandlerRootView style={[styles.scrim, { paddingBottom: Math.max(10, insets.bottom) }]}>
-      <Pressable accessible={false} onPress={dismiss} style={StyleSheet.absoluteFill} />
+      <SheetBackdrop onPress={dismiss} />
       <Animated.View style={[styles.sheet, slide]} entering={reduced ? undefined : sheetEnter}
         accessibilityViewIsModal pointerEvents={closing ? 'none' : 'auto'}>
         <GlassBackdrop variant="profileSheet" />

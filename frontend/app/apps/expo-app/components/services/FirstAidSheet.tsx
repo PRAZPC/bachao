@@ -5,7 +5,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
-import { DismissGrip, sheetEnter, useSheetDismiss } from '../SheetMotion';
+import { DismissGrip, sheetEnter, useSheetDismiss, SheetBackdrop } from '../SheetMotion';
 import { HomeGlass } from '../home/HomeGlass';
 import { RoleStatusAction } from '../profile/RoleStatusSheet';
 import { firstAid } from './serviceDirectory';
@@ -21,7 +21,7 @@ export function FirstAidSheet({ topic, reduced, onClose, onCall }: {
 
   return <Modal transparent visible animationType="none" onRequestClose={dismiss}>
     <GestureHandlerRootView style={[styles.frame, { paddingBottom: Math.max(bottom, 10) }]}>
-      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
+      <SheetBackdrop onPress={dismiss} />
       <Animated.View pointerEvents={closing ? 'none' : 'auto'} accessibilityViewIsModal
         style={[styles.anchor, slide]} entering={reduced ? undefined : sheetEnter}>
         <HomeGlass sheet style={styles.sheet}>
