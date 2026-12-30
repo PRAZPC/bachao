@@ -14,7 +14,7 @@ const origins = ['*'];
 const allowMapDocument = ({ url }: { url: string }) => url === 'about:blank';
 
 export const HomeMap = memo(function HomeMap({ state, keepLocationActive = false }: { state: HomeMapState; keepLocationActive?: boolean }) {
-  const native = useRef<WebView>(null);
+  const native = useRef<WebView<object>>(null);
   const browser = useRef<HTMLIFrameElement>(null);
   const [ambulanceImage, setAmbulanceImage] = useState<string>();
   const latestPose = useRef<MapUserPose | null>(null);
@@ -84,7 +84,7 @@ export const HomeMap = memo(function HomeMap({ state, keepLocationActive = false
         ref: browser, srcDoc: html, title: 'Emergency map', onLoad: initialize,
         style: { width: '100%', height: '100%', border: 0 },
       }) : (
-        <WebView
+        <WebView<object>
           ref={native}
           source={source}
           originWhitelist={origins}
@@ -106,6 +106,6 @@ export const HomeMap = memo(function HomeMap({ state, keepLocationActive = false
 });
 
 const styles = StyleSheet.create({
-  map: { ...StyleSheet.absoluteFillObject, backgroundColor: '#ECE9E2' },
+  map: { ...StyleSheet.absoluteFill, backgroundColor: '#ECE9E2' },
   browser: { flex: 1, backgroundColor: 'transparent' },
 });

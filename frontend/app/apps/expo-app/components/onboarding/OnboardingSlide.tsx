@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
+import { BlurTargetView } from 'expo-blur';
 import Svg, { Path } from 'react-native-svg';
 
 import { entryColors, entryFonts } from '../../app/config/entryTheme';
@@ -104,6 +105,8 @@ export function OnboardingSlide({
     ],
   };
 
+  const photoTarget = useRef<View>(null);
+
   return (
     <View style={[styles.slide, { width, paddingTop: top }]}>
       <View
@@ -138,7 +141,9 @@ export function OnboardingSlide({
           />
         ))}
         <Animated.View style={[styles.photo, frame, artEntry]}>
-          <Image source={slide.image} resizeMode="cover" style={styles.image} />
+          <BlurTargetView ref={photoTarget} style={styles.image}>
+            <Image source={slide.image} resizeMode="cover" style={styles.image} />
+          </BlurTargetView>
         </Animated.View>
         <Animated.View
           style={[
@@ -157,7 +162,7 @@ export function OnboardingSlide({
           ]}
         >
           <View style={styles.badgeContent}>
-            <BadgeGlass />
+            <BadgeGlass blurTarget={photoTarget} />
             <View style={[styles.badgeIcon, { backgroundColor: slide.badge.color }]}>
               <Svg width={18} height={18} viewBox="0 0 24 24">
                 <Path d={slide.badge.path} fill="none" stroke={entryColors.white} strokeWidth={2.4} />
@@ -183,8 +188,8 @@ export function OnboardingSlide({
 const styles = StyleSheet.create({
   slide: { flex: 1, paddingHorizontal: 24 },
   art: { marginBottom: 22, marginHorizontal: 20 },
-  layer: { ...StyleSheet.absoluteFillObject },
-  photo: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
+  layer: { ...StyleSheet.absoluteFill },
+  photo: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
   image: { width: '100%', height: '100%' },
   badge: {
     position: 'absolute', maxWidth: '90%', borderRadius: 30, borderBottomLeftRadius: 8,

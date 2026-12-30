@@ -15,17 +15,19 @@ const mockRouter = {
   push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(),
 };
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   Redirect: 'Redirect',
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockParams,
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
-jest.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
+
+
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
   SafeAreaView: 'SafeAreaView',
 }));
+jest.mock('react-native-reanimated', () => ({ ...require('react-native-reanimated/mock'), useReducedMotion: () => true }));
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('../auth/IdentityPhotoSlot', () => ({ IdentityPhotoSlot: 'IdentityPhotoSlot' }));
 jest.mock('../auth/PhotoSourceDialog', () => ({ PhotoSourceDialog: 'PhotoSourceDialog' }));
@@ -50,7 +52,7 @@ beforeEach(() => {
   });
   RegistrationDraft.hasSession.mockReturnValue(true);
   mockRouter.canGoBack.mockReturnValue(true);
-  jest.spyOn(Animated, 'timing').mockReturnValue({ startVerified: jest.fn().mockResolvedValue(undefined), stop: jest.fn() });
+  jest.spyOn(Animated, 'timing').mockReturnValue({ start: jest.fn(), stop: jest.fn() });
 });
 afterEach(() => {
   if (tree) act(() => { tree.unmount(); });
@@ -193,7 +195,7 @@ test('registration photo tabs retain each attachment and require all three befor
   const choose = async uri => {
     ImagePicker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: false, assets: [{ uri, mimeType: 'image/png' }] });
     act(() => slot().onPress());
-    await act(async () => { tree.root.findByType('PhotoSourceDialog').props.onGallery(); });
+    await act(async () => { await tree.root.findByType('PhotoSourceDialog').props.onGallery(); });
   };
   mount(<DocumentUpload />);
   expect(verifyButton().disabled).toBe(true);

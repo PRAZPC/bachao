@@ -19,9 +19,9 @@ let tree;
 let send;
 
 beforeEach(() => {
+  Object.defineProperty(AppState, 'currentState', { configurable: true, writable: true, value: 'active' });
   jest.useFakeTimers();
   jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: () => {} });
-  AppState.currentState = 'active';
   send = jest.fn().mockResolvedValue(undefined);
 });
 

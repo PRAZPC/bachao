@@ -51,10 +51,10 @@ class Layout:
     @property
     def node_minimum(self):
         requirement = json.loads((self.workspace / "package.json").read_text())["engines"]["node"]
-        match = re.fullmatch(r">=(\d+)", requirement)
+        match = re.fullmatch(r">=(\d+(?:\.\d+){0,2})", requirement)
         if not match:
             raise DevError("Update the development command for the workspace's new Node.js version requirement.")
-        return int(match[1])
+        return tuple(map(int, match[1].split(".")))
 
     @property
     def sdk(self):
@@ -62,7 +62,7 @@ class Layout:
         match = re.search(r'^  ["\']?expo["\']?:\s*["\']?[~^]?(\d+)\.', catalog, re.M)
         if not match:
             raise DevError("Couldn't read the Expo SDK from the workspace catalog.")
-        return int(match[1])
+        return tuple(map(int, match[1].split(".")))
 
 
 SETUP = "Run python3 scripts/dev.py setup."
@@ -122,8 +122,8 @@ def system_checks(layout):
         parts = tuple(map(int, version.split(".")))
         if name == "python3" and parts[:2] < (3, 11):
             yield name, Result("FAIL", f"found {version}; the workflow needs Python 3.11+", TOOL_TIPS[name], True)
-        elif name == "node" and parts[0] < layout.node_minimum:
-            yield name, Result("FAIL", f"found {version}; the workspace requires Node >= {layout.node_minimum}", TOOL_TIPS[name], True)
+        elif name == "node" and parts < layout.node_minimum:
+            yield name, Result("FAIL", f"found {version}; the workspace requires Node >= {'.'.join(map(str, layout.node_minimum))}", TOOL_TIPS[name], True)
         else:
             yield name, Result("PASS", f"found {version}", "No action needed.")
 

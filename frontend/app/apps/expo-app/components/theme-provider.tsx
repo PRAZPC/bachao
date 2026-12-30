@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ThemeProvider } from '@react-navigation/native';
+import { ThemeProvider } from 'expo-router';
 import { SplashScreen } from 'expo-router';
 import { Platform } from 'react-native';
 

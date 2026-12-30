@@ -88,7 +88,7 @@ export function ReportClosed({ state, markedSafe, reference, bottom, onDone }: {
 }
 
 const styles = StyleSheet.create({
-  scrim: { ...StyleSheet.absoluteFillObject, zIndex: 20, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)', paddingHorizontal: 10 },
+  scrim: { ...StyleSheet.absoluteFill, zIndex: 20, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)', paddingHorizontal: 10 },
   dialog: { backgroundColor: '#fff', borderRadius: 32, padding: 22 },
   dialogTitle: { fontFamily: authFonts.heading, fontSize: 24, lineHeight: 29, color: authColors.ink, marginBottom: 6 },
   dialogBody: { fontFamily: authFonts.body, fontSize: 15, lineHeight: 21, color: authColors.muted, marginBottom: 18 },
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
   statusTag: { backgroundColor: '#E4F5F1', color: '#0A6B5E', paddingHorizontal: 9, paddingVertical: 3,
     borderRadius: 16, overflow: 'hidden', fontSize: 11, fontFamily: authFonts.bold },
   cancelledTag: { backgroundColor: '#FDF1D8', color: '#8A5A00' },
-  closed: { ...StyleSheet.absoluteFillObject, zIndex: 10, justifyContent: 'center', alignItems: 'center',
+  closed: { ...StyleSheet.absoluteFill, zIndex: 10, justifyContent: 'center', alignItems: 'center',
     padding: 30, backgroundColor: '#0E8F7E' },
   tick: { width: 110, height: 110, borderRadius: 55, justifyContent: 'center', alignItems: 'center',
     backgroundColor: '#fff', marginBottom: 26 },

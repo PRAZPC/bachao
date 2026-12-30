@@ -3,7 +3,7 @@ import {
   BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput,
   View, useWindowDimensions, type TextInputProps,
 } from 'react-native';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused } from 'expo-router';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -82,7 +82,7 @@ export default function ProfileSetupScreen() {
   const positions = useRef<Partial<Record<Exclude<Active, null>, number>>>({});
   const focusField = useRef<Field | null>(null);
   const alive = useRef(true);
-  const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>();
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const ready = fields.every(({ key }) => !!form[key].trim());
   const count = fields.filter(({ key }) => form[key].trim() && !errors[key]).length;
 

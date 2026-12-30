@@ -482,7 +482,7 @@ export function SOSReview({ params, home, restoredDraft, allowOnline = false, gu
     const received = receivedPacket === smsHandoff.body;
     return (
       <SafeAreaView style={smsStyles.screen}>
-        <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+        <StatusBar barStyle="light-content" />
         <AppBar title={received ? 'SMS report status' : 'Send by SMS'} onBack={closeSmsHandoff} />
         <ScrollView contentContainerStyle={smsStyles.content}>
           <View style={smsStyles.summary}>
@@ -615,7 +615,7 @@ export function SOSReview({ params, home, restoredDraft, allowOnline = false, gu
 
   return (
     <SafeAreaView style={smsStyles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <StatusBar barStyle="light-content" />
       <AppBar title="Review and send" onBack={sending ? undefined : handleBack} />
       <ScrollView contentContainerStyle={smsStyles.content}>
         <Card>
@@ -720,7 +720,7 @@ export function SOSReview({ params, home, restoredDraft, allowOnline = false, gu
           onRequestClose={() => setChoosingDetails(false)}
         >
           <SafeAreaView style={smsStyles.screen}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+            <StatusBar barStyle="light-content" />
             <AppBar title="Emergency details" onBack={() => setChoosingDetails(false)} />
             <ScrollView contentContainerStyle={smsStyles.content}>
               <Text style={smsStyles.body}>
