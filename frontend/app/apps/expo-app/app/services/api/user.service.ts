@@ -17,11 +17,17 @@ import type {
 
 export type EmergencyContact = { id: string; name: string; phone_number: string };
 
+// Sending or verifying a one-time code may already have succeeded on the server.
+// Return control to the form instead of replaying the same request automatically.
+const phoneCodeOptions = { retries: 0, timeoutMs: 10_000 };
+
 export class UserService {
   static requestPhoneCode(phoneNumber: string): Promise<PhoneCodeReceipt> {
-    return ApiClient.post<PhoneCodeReceipt>(API_ENDPOINTS.USERS.PHONE_CODE, { phone_number: phoneNumber }, {
-      retries: 0, timeoutMs: 10000,
-    });
+    return ApiClient.post<PhoneCodeReceipt>(
+      API_ENDPOINTS.USERS.PHONE_CODE,
+      { phone_number: phoneNumber },
+      phoneCodeOptions,
+    );
   }
 
   /**
@@ -33,6 +39,7 @@ export class UserService {
     return ApiClient.post<RegisterStep1Response>(
       API_ENDPOINTS.USERS.REGISTER_STEP1,
       data,
+      phoneCodeOptions,
     );
   }
 
@@ -53,14 +60,14 @@ export class UserService {
     const response = await ApiClient.post<{
       is_new_user: boolean;
       session_id?: string;
-    session_expires_at?: string;
+      session_expires_at?: string;
       access_token?: string;
       message: string;
     }>(API_ENDPOINTS.USERS.VERIFY_PHONE, {
       phone_number: phoneNumber,
       otp,
       challenge_id: challengeId,
-    });
+    }, phoneCodeOptions);
 
     // If login successful, store token
     if (response.access_token) {

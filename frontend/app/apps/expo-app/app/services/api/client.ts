@@ -190,13 +190,16 @@ export class ApiClient {
         requestOptions.timeoutMs ?? this.timeout,
       );
 
-      const response = await fetch(url, {
-        ...options,
-        headers,
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          ...options,
+          headers,
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       if (__DEV__) console.log(`[API] Response status: ${response.status}`);
 
