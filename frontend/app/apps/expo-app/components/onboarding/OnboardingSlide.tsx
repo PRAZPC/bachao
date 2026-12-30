@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
 import Svg, { Path } from 'react-native-svg';
 
 import { entryColors, entryFonts } from '../../app/config/entryTheme';
+import { IntroPhoto } from './IntroPhoto';
 import { BadgeGlass } from './BadgeGlass';
 import type { IntroSlide } from './slides';
 
@@ -142,7 +143,7 @@ export function OnboardingSlide({
         ))}
         <Animated.View style={[styles.photo, frame, artEntry]}>
           <BlurTargetView ref={photoTarget} style={styles.image}>
-            <Image source={slide.image} resizeMode="cover" style={styles.image} />
+            <IntroPhoto source={slide.image} />
           </BlurTargetView>
         </Animated.View>
         <Animated.View
