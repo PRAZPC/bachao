@@ -245,9 +245,11 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
   const navBottom = Math.max(22, insets.bottom + 8);
   const editingHome = keyboardShown && activeTab === 'home' && !tracking;
   const sheetBottom = editingHome ? 10 : navBottom + 74;
+  const requestedHeight = emergencySheetHeight(drawerTabsOpen ? idle : state);
   const { top, compact, sheetHeight } = toolbarLayout(
-    height, insets.top, sheetBottom, emergencySheetHeight(drawerTabsOpen ? idle : state), editingHome,
+    height, insets.top, sheetBottom, review ? reviewHeight : requestedHeight, editingHome,
   );
+  const mapControlsFit = !review || reviewHeight <= sheetHeight;
   const sheetCollapsed = drawerTabsOpen ? tabDrawerCollapsed : collapsed;
 
   function changeDrawerCollapse(next: boolean) {
@@ -305,7 +307,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
         <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
           <HomeToolbar top={top} compact={compact} location={place} accuracy={accuracy} offline={offline} onMode={guest ? undefined : changeConnectionMode}
             reduced={reduced} canAlert={!review && !tracking && !hasReportLink} onAlerts={guest ? undefined : toggleAlerts} alertsExpanded={alertsVisible}
-            showMapButtons={!editingHome} showRecenter={!!review || state.kind !== 'search'}
+            showMapButtons={!editingHome && mapControlsFit} showRecenter={!!review || state.kind !== 'search'}
             onRecenter={() => { setRecenter(value => value + 1); refreshLocation(); }} />
           {!tracking && hasReportLink && <ActiveReporterSos bottom={navBottom} online={!offline}
             requested={typeof reference === 'string' ? reference : ''} onFound={openLinkedTracking} onClose={closeReportLink} />}

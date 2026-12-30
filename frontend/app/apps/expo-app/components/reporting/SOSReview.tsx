@@ -34,6 +34,7 @@ import { SOSService, type DispatchPreview } from '../../app/services/api/sos.ser
 import { keepGuestReview, type GuestReviewDraft } from '../../app/services/guestReviewDraft';
 import { smsFallbackEnabled } from '../../app/services/smsFallbackPreference';
 import { rememberSmsHandoff, updateSmsHandoff } from '../../app/services/smsHandoffStorage';
+import { entryColors, entryFonts } from '../../app/config/entryTheme';
 import { colors } from '../../app/config/theme';
 import { setStringAsync } from 'expo-clipboard';
 import {
@@ -536,7 +537,7 @@ export function SOSReview({ params, home, restoredDraft, allowOnline = false, gu
   const sending = checkingDelivery || sendStatus.kind === 'sending';
   const sendingLabel = sendStatus.kind === 'sending' ? 'Submitting SOS…' : 'Checking location…';
   const changedNotice = locationChanged ? (
-    <Text accessibilityRole="alert" style={smsStyles.body}>
+    <Text accessibilityRole="alert" style={home ? styles.reviewHint : smsStyles.body}>
       {sosLocation?.kind === 'last_known' ? 'Review the last known location before continuing.'
         : 'Your location changed. Review it before continuing.'}
     </Text>
@@ -581,7 +582,7 @@ export function SOSReview({ params, home, restoredDraft, allowOnline = false, gu
         onBack={home.onBack} onChange={home.onChange} onNote={setNote}
         onToggle={value => setSelectedDetails(items => items.includes(value) ? items.filter(item => item !== value) : [...items, value])}>
         {guest && <View style={styles.guestPrompt}>
-          <Text style={smsStyles.body}>Sign in to follow responders. Your draft stays here.</Text>
+          <Text style={styles.reviewHint}>Sign in to follow responders. Your draft stays here.</Text>
           <Button label="Sign in and keep draft" variant="secondary" disabled={sending} onPress={() => {
             Keyboard.dismiss();
             const resumeGuestDraft = keepGuestReview({ category: homeCategory.key, problem: homeReport?.problem?.key,
@@ -590,9 +591,9 @@ export function SOSReview({ params, home, restoredDraft, allowOnline = false, gu
           }} />
         </View>}
         {changedNotice}
-        {failure && <Text accessibilityRole="alert" style={smsStyles.body}>{describeFailure(failure)}</Text>}
+        {failure && <Text accessibilityRole="alert" style={styles.reviewHint}>{describeFailure(failure)}</Text>}
         {!preferOnline && !!description && (
-          <Text style={smsStyles.body}>The SMS includes the emergency type, problem, and location. Details above are shared with online reports.</Text>
+          <Text style={styles.reviewHint}>The SMS includes the emergency type, problem, and location. Details above are shared with online reports.</Text>
         )}
         {hold && (readyToSend ? (
           <SosSendControl key={JSON.stringify([preferOnline, reportCode, reportSubType, smsMessage, note, selectedDetails])}
@@ -752,6 +753,7 @@ export function SOSReview({ params, home, restoredDraft, allowOnline = false, gu
 
 const styles = StyleSheet.create({
   guestPrompt: { gap: 6 },
+  reviewHint: { color: entryColors.ink, fontFamily: entryFonts.body, fontSize: 14, lineHeight: 20 },
   disabledHold: { minHeight: 64, borderRadius: 32, backgroundColor: '#D8381E', opacity: 0.55,
     flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
   disabledLabel: { color: '#fff', fontSize: 16, fontWeight: '700' },

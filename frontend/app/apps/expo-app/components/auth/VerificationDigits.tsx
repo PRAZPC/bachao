@@ -35,7 +35,7 @@ export function VerificationDigits({ value, onChange, input, editable, rejected 
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         keyboardType="number-pad"
-        autoComplete="sms-otp"
+        autoComplete="one-time-code"
         caretHidden
         editable={editable}
       />
@@ -54,7 +54,8 @@ const styles = StyleSheet.create({
   input: {
     ...StyleSheet.absoluteFill,
     color: 'transparent', backgroundColor: 'transparent',
-    borderWidth: 0, padding: 0, fontSize: 24,
+    // The active cell already draws the keyboard focus indicator.
+    borderWidth: 0, outlineColor: 'transparent', outlineStyle: 'solid', outlineWidth: 0, padding: 0, fontSize: 24,
   },
   highlight: { borderColor: authColors.red },
 });
