@@ -222,10 +222,41 @@ function deliveryButton(label) {
 test('a failed initial send stays on Verify and Send again requests a challenge', async () => {
   UserService.requestPhoneCode.mockRejectedValueOnce(new Error('Unavailable'));
   await act(async () => { mount(<Verification />); });
-  expect(verifyButton().disabled).toBe(true);
-  await act(async () => { await deliveryButton('Send again').props.onPress(); });
+  expect(tree.root.findByType(TextInput).props.editable).toBe(true);
+  expect(verifyButton().title).toBe('Send again');
+  expect(verifyButton().disabled).toBe(false);
+  enterCode();
+  await act(async () => { await verifyButton().onPress(); });
+  expect(UserService.verifyPhone).not.toHaveBeenCalled();
+  expect(tree.root.findByType(TextInput).props.value).toBe('246810');
+  expect(verifyButton().title).toBe('Verify');
   expect(UserService.requestPhoneCode).toHaveBeenCalledTimes(2);
   expect(deliveryButton('Resend code in 0:30').props.disabled).toBe(true);
+});
+
+test('typing while the initial request is pending keeps the input mounted and verification gated', async () => {
+  let resolve;
+  UserService.requestPhoneCode.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+  await act(async () => { mount(<Verification />); });
+  const field = tree.root.findByType(TextInput);
+  expect(field.props.editable).toBe(true);
+  enterCode();
+  expect(verifyButton().disabled).toBe(true);
+  await act(async () => { await verifyButton().onPress(); });
+  expect(UserService.verifyPhone).not.toHaveBeenCalled();
+  await act(async () => { resolve({ challenge_id: 'first', retry_after_seconds: 30, expires_in_seconds: 300 }); });
+  expect(tree.root.findByType(TextInput)).toBe(field);
+  expect(field.props.value).toBe('246810');
+  expect(verifyButton().disabled).toBe(false);
+});
+
+test('connection failure leaves an editable field and one clear retry action', async () => {
+  UserService.requestPhoneCode.mockRejectedValueOnce({ statusCode: 0 });
+  await act(async () => { mount(<Verification />); });
+  expect(tree.root.findByType(TextInput).props.editable).toBe(true);
+  expect(tree.root.findByProps({ accessibilityRole: 'alert' }).props.children).toContain('Can’t reach Bachao');
+  expect(verifyButton().title).toBe('Send again');
+  expect(deliveryButton('Send again')).toBeUndefined();
 });
 
 test('resend unlocks at the deadline and only the new challenge is verified', async () => {
@@ -251,11 +282,12 @@ test('an expired challenge requires a fresh send before verification', async () 
   jest.useFakeTimers();
   await act(async () => { mount(<Verification />); });
   act(() => { jest.advanceTimersByTime(300_000); });
-  expect(deliveryButton('Send a new code').props.disabled).toBe(false);
+  expect(verifyButton().title).toBe('Send a new code');
+  expect(verifyButton().disabled).toBe(false);
   enterCode();
   await act(async () => { await verifyButton().onPress(); });
   expect(UserService.verifyPhone).not.toHaveBeenCalled();
-  await act(async () => { await deliveryButton('Send a new code').props.onPress(); });
+  expect(UserService.requestPhoneCode).toHaveBeenCalledTimes(2);
   expect(tree.root.findByType(TextInput).props.value).toBe('');
   expect(deliveryButton('Resend code in 0:30').props.disabled).toBe(true);
 });
