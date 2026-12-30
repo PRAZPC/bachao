@@ -13,6 +13,7 @@ import ActiveReporterSos from '../ActiveReporterSos';
 import ReporterTracking, { type ReporterTrack } from '../ReporterTracking';
 import { CitizenAlerts } from '../alerts/CitizenAlerts';
 import { EmergencySheet, emergencySheetHeight, type EmergencySheetState } from '../home/EmergencySheet';
+import { toolbarLayout } from './toolbarLayout';
 import { HomeNavigation, HomeToolbar, type HomeTab } from '../home/HomeControls';
 import { HomeDrawerTabs, homeDrawerTabHeight, type HomeDrawerTab } from '../home/HomeDrawerTabs';
 import { HomeTabPane } from '../home/HomeTabPane';
@@ -241,12 +242,12 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
   }, [alertsVisible, closeAlerts, closeDirections, closeReportLink, destination, drawerTabsOpen, hasReportLink, review, showTab, showsMapOverlay, state.kind, tracking]));
 
   const offline = manualOffline || !canReachInternet;
-  const top = Math.max(58, insets.top + 12);
   const navBottom = Math.max(22, insets.bottom + 8);
   const editingHome = keyboardShown && activeTab === 'home' && !tracking;
   const sheetBottom = editingHome ? 10 : navBottom + 74;
-  const availableHeight = height - sheetBottom - top - (editingHome ? 76 : 50);
-  const sheetHeight = Math.min(emergencySheetHeight(drawerTabsOpen ? idle : state), Math.max(0, availableHeight));
+  const { top, compact, sheetHeight } = toolbarLayout(
+    height, insets.top, sheetBottom, emergencySheetHeight(drawerTabsOpen ? idle : state), editingHome,
+  );
   const sheetCollapsed = drawerTabsOpen ? tabDrawerCollapsed : collapsed;
 
   function changeDrawerCollapse(next: boolean) {
@@ -302,7 +303,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
       <View style={styles.main} importantForAccessibility={sharingSheet ? 'no-hide-descendants' : 'auto'}>
         <HomeMap state={destination ? directionsMap ?? mapState : mapState} keepLocationActive={activeTab === 'services'} />
         <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
-          <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={guest ? undefined : changeConnectionMode}
+          <HomeToolbar top={top} compact={compact} location={place} accuracy={accuracy} offline={offline} onMode={guest ? undefined : changeConnectionMode}
             reduced={reduced} canAlert={!review && !tracking && !hasReportLink} onAlerts={guest ? undefined : toggleAlerts} alertsExpanded={alertsVisible}
             showMapButtons={!editingHome} showRecenter={!!review || state.kind !== 'search'}
             onRecenter={() => { setRecenter(value => value + 1); refreshLocation(); }} />

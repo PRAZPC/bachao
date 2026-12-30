@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
+import { firstMapButtonOffset, mapButtonSize, secondMapButtonOffset } from './toolbarLayout';
 import { HomeGlass } from './HomeGlass';
 import { HomeIcon, type HomeIconName } from './HomeIcon';
 
@@ -11,12 +12,8 @@ const tabNames: Record<HomeTab, string> = { home: 'Home', services: 'Services', 
 const guestTabs: readonly HomeTab[] = ['home', 'services', 'profile'];
 const segmentEase = Easing.bezier(0.34, 1.3, 0.5, 1);
 
-const mapButtonSize = 44;
-const firstMapButtonOffset = 58;
-const secondMapButtonOffset = 114;
-
-export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts, alertsExpanded, onRecenter, canAlert, showRecenter, showMapButtons = true, reduced }: {
-  top: number; location: string; accuracy: string; offline: boolean; onMode?: (offline: boolean) => void;
+export function HomeToolbar({ top, compact = false, location, accuracy, offline, onMode, onAlerts, alertsExpanded, onRecenter, canAlert, showRecenter, showMapButtons = true, reduced }: {
+  top: number; compact?: boolean; location: string; accuracy: string; offline: boolean; onMode?: (offline: boolean) => void;
   onAlerts?: () => void; alertsExpanded?: boolean; onRecenter: () => void; canAlert: boolean; showRecenter: boolean; showMapButtons?: boolean; reduced: boolean;
 }) {
   const thumb = useRef(new Animated.Value(offline ? 1 : 0)).current;
@@ -29,7 +26,8 @@ export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts
     return () => animation.stop();
   }, [offline, reduced, thumb]);
 
-  const mapButtonOffset = onAlerts ? secondMapButtonOffset : firstMapButtonOffset;
+  const sideBySide = compact && !!onAlerts && showRecenter;
+  const mapButtonOffset = onAlerts && !compact ? secondMapButtonOffset : firstMapButtonOffset;
   const toolbarHeight = showMapButtons && (showRecenter || onAlerts)
     ? (showRecenter ? mapButtonOffset : firstMapButtonOffset) + mapButtonSize : undefined;
   return (
@@ -56,15 +54,15 @@ export function HomeToolbar({ top, location, accuracy, offline, onMode, onAlerts
           <Text style={[styles.modeLabel, styles.modeActive]}>SMS reporting</Text>
         </HomeGlass>}
       </View>
-      <Text style={styles.attribution}>OpenFreeMap {'\u00a9'} OpenMapTiles, data {'\u00a9'} OpenStreetMap</Text>
-      {showMapButtons && onAlerts && <HomeGlass style={[styles.round, styles.alerts]}>
+      <Text style={[styles.attribution, sideBySide && styles.compactAttribution]}>OpenFreeMap {'\u00a9'} OpenMapTiles, data {'\u00a9'} OpenStreetMap</Text>
+      {showMapButtons && onAlerts && <HomeGlass style={[styles.round, styles.alerts, sideBySide && styles.compactAlerts]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Alerts" disabled={!canAlert}
           accessibilityState={{ disabled: !canAlert, expanded: alertsExpanded }} onPress={onAlerts} style={styles.center}>
           <HomeIcon name="alerts" />
         </Pressable>
       </HomeGlass>}
       {showMapButtons && showRecenter && (
-        <HomeGlass style={[styles.round, styles.recenter, !onAlerts && styles.recenterAlone]}>
+        <HomeGlass style={[styles.round, styles.recenter, (!onAlerts || compact) && styles.recenterAlone]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Recenter" onPress={onRecenter} style={styles.center}>
             <HomeIcon name="recenter" />
           </Pressable>
@@ -139,6 +137,8 @@ const styles = StyleSheet.create({
   modeActive: { color: authColors.ink },
   attribution: { marginLeft: 4, marginTop: 6, alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, backgroundColor: 'rgba(255,255,255,0.75)', color: '#555', fontFamily: authFonts.body, fontSize: 9, lineHeight: 11.7, overflow: 'hidden' },
   round: { position: 'absolute', right: 0, width: mapButtonSize, height: mapButtonSize, borderRadius: mapButtonSize / 2 },
+  compactAttribution: { marginRight: mapButtonSize * 2 + 20 },
+  compactAlerts: { right: mapButtonSize + 12 },
   alerts: { top: firstMapButtonOffset },
   recenter: { top: secondMapButtonOffset },
   recenterAlone: { top: firstMapButtonOffset },
