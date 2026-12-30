@@ -2,7 +2,7 @@
  * User Service
  * Handles multi-step user registration, login, and profile management
  */
-import { Platform } from 'react-native';
+import { appendImage } from '../../../lib/appendImage';
 import { API_ENDPOINTS } from '../../config/api.config';
 import ApiClient from './client';
 import type {
@@ -110,24 +110,8 @@ export class UserService {
     const formData = new FormData();
     formData.append('session_id', sessionId);
 
-    const appendFile = async (
-      field: string,
-      file: { uri: string; name: string; type: string },
-    ) => {
-      if (Platform.OS === 'web') {
-        // Web: turn the picked uri into a real file part with a filename and type.
-        const blob = await (await fetch(file.uri)).blob();
-        formData.append(
-          field,
-          new Blob([blob], { type: file.type || 'image/jpeg' }),
-          file.name,
-        );
-      } else {
-        // React Native: FormData accepts this uri/name/type shape.
-        // @ts-ignore
-        formData.append(field, { uri: file.uri, name: file.name, type: file.type });
-      }
-    };
+    const appendFile = (field: string, file: typeof userPhoto) =>
+      appendImage(formData, field, file.uri, file.name, file.type || 'image/jpeg');
 
     await appendFile('user_photo', userPhoto);
     await appendFile('citizenship_photo_front', citizenshipFront);

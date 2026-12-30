@@ -3,7 +3,7 @@
  * Holds the in-progress sign-up (phone, session id, photos) in memory while the
  * user moves through the screens, then sends steps 2 and 3 to the backend.
  */
-import { Platform } from 'react-native';
+import { appendImage } from '../../lib/appendImage';
 
 import { API_ENDPOINTS } from '../config/api.config';
 import { UserService } from './api';
@@ -65,21 +65,7 @@ function persistDraft() {
   });
 }
 
-export async function appendImage(
-  form: FormData,
-  field: string,
-  uri: string,
-  name: string,
-): Promise<void> {
-  if (Platform.OS === 'web') {
-    // On web the picker gives a blob/data URL; the form needs a real Blob.
-    const blob = await (await fetch(uri)).blob();
-    form.append(field, blob, name);
-  } else {
-    const type = uri.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
-    form.append(field, { uri, name, type } as any);
-  }
-}
+export { appendImage };
 
 const RegistrationDraft = {
   start(phone: string, sessionId: string, expiresAt = 0) {
