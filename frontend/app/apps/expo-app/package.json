@@ -36,7 +36,7 @@
     "setupFilesAfterEnv": [
       "<rootDir>/jest.setup.js"
     ],
-    "resolver": "react-native-worklets/jest/resolver.js"
+    "resolver": "<rootDir>/jest.resolver.cjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",

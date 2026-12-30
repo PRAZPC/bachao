@@ -27,6 +27,7 @@ jest.mock('../../app/services/locationService', () => {
 });
 beforeEach(() => {
   jest.resetAllMocks();
+  jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
   clearDevicePosition();
 });
 jest.mock('../services/serviceDirections', () => ({ getServiceRoute: jest.fn() }));
