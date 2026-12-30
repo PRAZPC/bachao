@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, BackHandler, Easing, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions,
+  Animated, BackHandler, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { entryColors, entryFonts } from '../../app/config/entryTheme';
 import { EnglishLanguageIndicator } from './EnglishLanguageIndicator';
+import { introLayout } from './entryLayout';
 import { EntryButton } from './EntryButton';
 import { OnboardingSlide } from './OnboardingSlide';
 import { introSlides } from './slides';
@@ -35,10 +36,7 @@ export function OnboardingScreen({
   const rise = useRef(new Animated.Value(0)).current;
   const drift = useRef(new Animated.Value(0)).current;
   const lastPage = page === introSlides.length - 1;
-  const pageWidth = Math.min(width, 440);
-  const top = Math.max(92, insets.top + 44);
-  const bottom = Math.max(36, insets.bottom + 12);
-  const imageHeight = Math.max(180, Math.min(360, Math.round(height * 0.427)));
+  const { pageWidth, top, bottom, imageHeight } = introLayout(width, height, insets.top, insets.bottom);
 
   const settleOnPage = useCallback((target: number) => {
     if (reduceMotion) {
@@ -71,6 +69,7 @@ export function OnboardingScreen({
   }, [settleOnPage]);
 
   useEffect(() => {
+    if (Platform.OS !== 'android') return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       if (leaving || page === 0) return false;
       goToPage(page - 1);
@@ -136,9 +135,9 @@ export function OnboardingScreen({
       <StatusBar style="dark" />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         <View style={[styles.layout, { width: pageWidth, paddingBottom: bottom }]}>
-          <View style={[styles.toolbar, { top: top - 39 }]}>
+          <View style={[styles.toolbar, { top: top - 44 }]}>
             <EnglishLanguageIndicator />
-            <Pressable accessibilityRole="button" onPress={() => setLeaving(true)} hitSlop={12} style={styles.skipButton}>
+            <Pressable accessibilityRole="button" onPress={() => setLeaving(true)} hitSlop={{ left: 8, right: 8 }} style={styles.skipButton}>
               <Text style={styles.skip}>Skip</Text>
             </Pressable>
           </View>
@@ -194,7 +193,7 @@ const styles = StyleSheet.create({
     position: 'absolute', left: 24, right: 24, zIndex: 1,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
-  skipButton: { paddingHorizontal: 6, paddingVertical: 1, transform: [{ translateY: 0.75 }] },
+  skipButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6, transform: [{ translateY: 0.75 }] },
   skip: { color: entryColors.ink, opacity: 0.6, fontFamily: entryFonts.semibold, fontSize: 13, lineHeight: 19.5 },
   track: { flexGrow: 1, overflow: 'hidden' },
   row: { flexGrow: 1, flexDirection: 'row', alignItems: 'stretch' },

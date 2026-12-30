@@ -7,7 +7,7 @@ export default function AuthLayout() {
 
   return (
     <Stack screenOptions={{ headerShown: false, animation: reduced ? 'none' : 'default' }}>
-      <Stack.Screen name="sign-up" /> {/* Phone input */}
+      <Stack.Screen name="sign-up" />
       <Stack.Screen name="otp-verify" options={{ animation: reduced ? 'none' : 'fade' }} />
       <Stack.Screen name="user-type-select" />
       <Stack.Screen name="profile-setup" />

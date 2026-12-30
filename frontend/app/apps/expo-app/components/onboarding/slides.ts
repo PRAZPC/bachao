@@ -1,11 +1,11 @@
-import type { ImageSourcePropType } from 'react-native';
+import { loadIntroPhoto } from './loadIntroPhoto';
 
 import { entryColors } from '../../app/config/entryTheme';
 
 export type IntroSlide = {
   title: string;
   description: string;
-  image: ImageSourcePropType;
+  image: number;
   corners: readonly [number, number, number, number];
   layers: readonly [string, string];
   badge: {
@@ -59,3 +59,7 @@ export const introSlides: readonly IntroSlide[] = [
     },
   },
 ];
+
+export function preloadIntroPhotos() {
+  for (const slide of introSlides) void loadIntroPhoto(slide.image);
+}

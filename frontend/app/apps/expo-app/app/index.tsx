@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { preloadIntroPhotos } from '../components/onboarding/slides';
 import { LaunchSplash } from '../components/onboarding/LaunchSplash';
 import { OnboardingScreen } from '../components/onboarding/OnboardingScreen';
 import { RegistrationResumePrompt } from '../components/auth/RegistrationResumePrompt';
@@ -24,6 +25,7 @@ export default function Index() {
     let alive = true;
     void Session.check().then(async status => {
       if (status === 'none' || status === 'invalid') {
+        preloadIntroPhotos();
         const saved = await readRegistrationResume();
         if (alive) setCanResume(!!saved);
       }
