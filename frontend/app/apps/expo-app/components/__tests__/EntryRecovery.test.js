@@ -2,6 +2,7 @@ import React from 'react';
 import { Animated, StyleSheet } from 'react-native';
 import { act, create } from 'react-test-renderer';
 import { Asset } from 'expo-asset';
+import { playVerificationWave } from '../auth/playVerificationWave';
 import { AuthReveal } from '../auth/AuthReveal';
 import { loadIntroPhoto } from '../onboarding/loadIntroPhoto';
 
@@ -10,6 +11,23 @@ jest.mock('expo-asset', () => ({ Asset: { fromModule: jest.fn() } }));
 afterEach(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();
+});
+
+test.each(['finished', 'interrupted', 'stalled', 'blurred'])('the sign-in wave handles a %s transition', mode => {
+  jest.useFakeTimers();
+  let complete;
+  const animation = { start: callback => { complete = callback; }, stop: () => complete({ finished: false }) };
+  jest.spyOn(Animated, 'parallel').mockReturnValue(animation);
+  const navigate = jest.fn();
+  const cancel = playVerificationWave(new Animated.Value(0), new Animated.Value(0), navigate);
+
+  if (mode === 'blurred') cancel();
+  if (mode === 'finished' || mode === 'interrupted') complete({ finished: mode === 'finished' });
+  expect(navigate).toHaveBeenCalledTimes(mode === 'finished' || mode === 'interrupted' ? 1 : 0);
+  jest.advanceTimersByTime(1100);
+  complete({ finished: true });
+  cancel();
+  expect(navigate).toHaveBeenCalledTimes(mode === 'blurred' ? 0 : 1);
 });
 
 test('a stalled first photo releases the queue and shares its in-flight request', async () => {
