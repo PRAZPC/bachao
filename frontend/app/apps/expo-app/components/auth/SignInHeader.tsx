@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { signInHeaderHeight } from '../onboarding/entryLayout';
 import { EnglishLanguageIndicator } from '../onboarding/EnglishLanguageIndicator';
-import { SignInEntrance } from './SignInEntrance';
+import { AuthReveal } from './AuthReveal';
 import { SignInWave } from './SignInWave';
 
 export function SignInHeader({ width, top, active, reduced, returning, onSignUp }: {
@@ -18,26 +18,26 @@ export function SignInHeader({ width, top, active, reduced, returning, onSignUp 
   const skipEntrance = reduced || returning;
 
   return (
-    <SignInEntrance
-      active={active} reduced={skipEntrance} delay={0} headerHeight={height}
+    <AuthReveal
+      active={active} reduced={skipEntrance} delay={0} duration={1100} initialOpacity={1} distance={-height}
       style={[styles.header, { height }]}
     >
       <SignInWave width={width} active={active} reduced={reduced} />
-      <SignInEntrance style={[styles.brandPosition, { top: top + 4 }]} active={active} reduced={skipEntrance} delay={350}>
+      <AuthReveal style={[styles.brandPosition, { top: top + 4 }]} active={active} reduced={skipEntrance} delay={350}>
         <Text style={styles.brand}>Bachau</Text>
-      </SignInEntrance>
-      <SignInEntrance style={[styles.languagePosition, { top: top + 1 }]} active={active} reduced={skipEntrance} delay={430}>
+      </AuthReveal>
+      <AuthReveal style={[styles.languagePosition, { top: top + 1 }]} active={active} reduced={skipEntrance} delay={430}>
         <EnglishLanguageIndicator />
-      </SignInEntrance>
-      <SignInEntrance style={[styles.signUpPosition, { top }]} active={active} reduced={skipEntrance} delay={430}>
+      </AuthReveal>
+      <AuthReveal style={[styles.signUpPosition, { top }]} active={active} reduced={skipEntrance} delay={430}>
         <Pressable accessibilityRole="button" hitSlop={6} onPress={onSignUp} style={styles.signUpButton}>
           <Text style={styles.signUpLabel}>Sign up</Text>
         </Pressable>
-      </SignInEntrance>
-      <SignInEntrance style={styles.titlePosition} active={active} reduced={skipEntrance} delay={510}>
+      </AuthReveal>
+      <AuthReveal style={styles.titlePosition} active={active} reduced={skipEntrance} delay={510}>
         <Text accessibilityRole="header" style={styles.title}>Sign in</Text>
-      </SignInEntrance>
-    </SignInEntrance>
+      </AuthReveal>
+    </AuthReveal>
   );
 }
 

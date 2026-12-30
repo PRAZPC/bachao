@@ -9,7 +9,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuthReturnScreen } from '../../components/auth/AuthReturnScreen';
-import { SignInEntrance } from '../../components/auth/SignInEntrance';
+import { AuthReveal } from '../../components/auth/AuthReveal';
 import { EmergencyEntryCard } from '../../components/auth/EmergencyEntryCard';
 import { SignInHeader } from '../../components/auth/SignInHeader';
 import { EntryButton } from '../../components/onboarding/EntryButton';
@@ -109,10 +109,10 @@ export default function SignInScreen() {
               active={active} reduced={reduced} returning={returning} onSignUp={chooseSignUp}
             />
             <View style={styles.form}>
-              <SignInEntrance active={active} reduced={reduced || returning} delay={590}>
+              <AuthReveal active={active} reduced={reduced || returning} delay={590}>
                 <Text style={styles.label}>Phone number</Text>
-              </SignInEntrance>
-              <SignInEntrance active={active} reduced={reduced || returning} delay={670}>
+              </AuthReveal>
+              <AuthReveal active={active} reduced={reduced || returning} delay={670}>
                 <View style={[styles.field, phoneFocused && styles.fieldFocused]}>
                   <Text style={styles.prefix}>+977</Text>
                   <TextInput
@@ -129,22 +129,22 @@ export default function SignInScreen() {
                     editable={!leaving}
                   />
                 </View>
-              </SignInEntrance>
-              <SignInEntrance active={active} reduced={reduced || returning} delay={750} style={styles.action}>
+              </AuthReveal>
+              <AuthReveal active={active} reduced={reduced || returning} delay={750} style={styles.action}>
                 <EntryButton variant="send-code" title="Send code" onPress={openCode} disabled={phoneNumber.length !== 10 || leaving} />
-              </SignInEntrance>
-              <SignInEntrance active={active} reduced={reduced || returning} delay={830} style={styles.help}>
+              </AuthReveal>
+              <AuthReveal active={active} reduced={reduced || returning} delay={830} style={styles.help}>
                 <Text style={styles.label}>
                   We'll text you a 6-digit code. No password needed.
                 </Text>
-              </SignInEntrance>
+              </AuthReveal>
             </View>
-            <SignInEntrance
+            <AuthReveal
               active={active} reduced={reduced || returning} delay={910}
               style={[styles.footer, { paddingBottom: Math.max(34, insets.bottom + 14) }]}
             >
               <EmergencyEntryCard onPress={() => router.push('/(offline)/emergency-type')} />
-            </SignInEntrance>
+            </AuthReveal>
             {showSignUp && (
               <View pointerEvents="none" style={styles.notice}>
                 <Text accessibilityRole="alert" style={styles.noticeText}>Creating a new account</Text>

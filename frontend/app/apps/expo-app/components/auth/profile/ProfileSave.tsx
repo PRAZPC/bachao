@@ -3,7 +3,7 @@ import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, View 
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { authColors, authFonts } from '../../../app/config/authTheme';
-import { profileEase } from './ProfileSentence';
+import { AuthReveal } from '../AuthReveal';
 
 const message = 'Couldn\u2019t save your profile. Check your connection and try again. Your details and photos are still here.';
 
@@ -11,17 +11,7 @@ export function ProfileSave({ saving, failed, reduced, keyboard, bottomInset, wi
   saving: boolean; failed: boolean; reduced: boolean; keyboard: boolean; bottomInset: number;
   width: number; onSave: () => void;
 }) {
-  const entrance = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   const shine = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (reduced) return;
-    const motion = Animated.timing(entrance, {
-      toValue: 1, delay: 150, duration: 900, easing: profileEase, useNativeDriver: true,
-    });
-    motion.start();
-    return () => motion.stop();
-  }, [entrance, reduced]);
 
   useEffect(() => {
     if (reduced || saving) return;
@@ -41,11 +31,7 @@ export function ProfileSave({ saving, failed, reduced, keyboard, bottomInset, wi
   return (
     <View style={[styles.footer, { paddingBottom: keyboard ? 10 : Math.max(44, bottomInset + 16) }]}>
       {failed && <Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
-      <Animated.View style={[styles.shadow, {
-        opacity: entrance, transform: [{
-          translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }),
-        }],
-      }]}>
+      <AuthReveal active reduced={reduced} duration={900} delay={150} distance={24} style={styles.shadow}>
         <Pressable accessibilityRole="button" accessibilityLabel={label}
           accessibilityState={{ busy: saving, disabled: saving }} disabled={saving} onPress={onSave}>
           {({ pressed }) => (
@@ -77,7 +63,7 @@ export function ProfileSave({ saving, failed, reduced, keyboard, bottomInset, wi
             </View>
           )}
         </Pressable>
-      </Animated.View>
+      </AuthReveal>
     </View>
   );
 }

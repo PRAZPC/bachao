@@ -3,9 +3,9 @@ import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import Svg, { G, Path } from 'react-native-svg';
 
 import { authColors, authFonts } from '../../../app/config/authTheme';
+import { AnimatedPath } from './AnimatedPath';
 import { profileColors, profileEase } from './ProfileSentence';
 
-const TrackPath = Animated.createAnimatedComponent(Path);
 const track = 'M3 10C12 1 21 1 30 10S48 19 57 10 75 1 84 10 102 19 111 9';
 const star = 'M12 1.5c.9 5.6 4.9 9.6 10.5 10.5-5.6.9-9.6 4.9-10.5 10.5C11.1 16.9 7.1 12.9 1.5 12 7.1 11.1 11.1 7.1 12 1.5z';
 
@@ -75,7 +75,7 @@ export function ProfileProgress({ count, hidden, reduced }: {
         <Svg width={96} height={20} viewBox="0 0 118 20">
           <Path d={track} stroke="rgba(17,17,19,0.16)" strokeWidth={2.4} strokeDasharray={[0.5, 6.5]}
             strokeLinecap="round" fill="none" />
-          {count > 0 && <TrackPath d={track} stroke={count === 4 ? profileColors.teal : authColors.ink}
+          {count > 0 && <AnimatedPath d={track} stroke={count === 4 ? profileColors.teal : authColors.ink}
             strokeWidth={3} strokeDasharray={[122, 122]}
             strokeDashoffset={completion.interpolate({ inputRange: [0, 4], outputRange: [122, 0] })}
             strokeLinecap="round" fill="none" />}

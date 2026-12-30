@@ -1,6 +1,6 @@
 import { SheetBackdrop } from '../SheetMotion';
 import { useCallback, type ReactNode } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -18,6 +18,7 @@ export function RoleStatusSheet({ title, onBack, children, gripName = 'applicati
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android') return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;

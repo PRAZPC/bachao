@@ -20,7 +20,7 @@ export type EmergencyContact = { id: string; name: string; phone_number: string 
 export class UserService {
   static requestPhoneCode(phoneNumber: string): Promise<PhoneCodeReceipt> {
     return ApiClient.post<PhoneCodeReceipt>(API_ENDPOINTS.USERS.PHONE_CODE, { phone_number: phoneNumber }, {
-      retries: 0,
+      retries: 0, timeoutMs: 10000,
     });
   }
 

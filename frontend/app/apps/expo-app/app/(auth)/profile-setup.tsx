@@ -96,6 +96,7 @@ export default function ProfileSetupScreen() {
 
   useEffect(() => {
     if (!focused) return;
+    if (Platform.OS !== 'android') return;
     const blockBack = BackHandler.addEventListener('hardwareBackPress', () => submitting.current);
     return () => blockBack.remove();
   }, [focused]);

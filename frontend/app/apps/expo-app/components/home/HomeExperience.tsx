@@ -1,6 +1,6 @@
 import { coordinatesText } from '../../app/services/placeName';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
+import { BackHandler, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -222,6 +222,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
   }, [canReachInternet, guest]));
 
   useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (alertsVisible) return false;
       if (destination) { closeDirections(); return true; }

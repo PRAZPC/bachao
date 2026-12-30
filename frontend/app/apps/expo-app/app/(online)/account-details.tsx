@@ -7,6 +7,7 @@ import {
   ScrollView,
   ActivityIndicator,
   BackHandler,
+  Platform,
   Pressable,
   Image,
   useWindowDimensions,
@@ -194,6 +195,7 @@ export default function AccountProfile() {
   );
 
   useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android') return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       dismiss();
       return true;

@@ -2,7 +2,7 @@ import React from 'react';
 import { Animated, StyleSheet } from 'react-native';
 import { act, create } from 'react-test-renderer';
 import { Asset } from 'expo-asset';
-import { SignInEntrance } from '../auth/SignInEntrance';
+import { AuthReveal } from '../auth/AuthReveal';
 import { loadIntroPhoto } from '../onboarding/loadIntroPhoto';
 
 jest.mock('expo-asset', () => ({ Asset: { fromModule: jest.fn() } }));
@@ -26,23 +26,34 @@ test('a stalled first photo releases the queue and shares its in-flight request'
   await expect(second).resolves.toBe('file:///second.jpg');
 });
 
-test.each([[590, undefined], [0, 250]])('sign-in clears stalled keyframes after delay %i', (delay, headerHeight) => {
+test.each([[590, 800], [0, 1100], [750, 800], [200, 700], [675, 1000]])('entry clears stalled keyframes after delay %i', (delay, duration) => {
   jest.useFakeTimers();
   let tree;
   act(() => {
-    tree = create(<SignInEntrance active reduced={false} delay={delay} headerHeight={headerHeight}>
+    tree = create(<AuthReveal active reduced={false} delay={delay} duration={duration}>
       <Field />
-    </SignInEntrance>);
+    </AuthReveal>);
   });
   function Field() { return null; }
   const field = tree.root.findByType(Field);
-  const style = () => StyleSheet.flatten(tree.root.findByType(SignInEntrance).children[0].props.style) || {};
+  const style = () => StyleSheet.flatten(tree.root.findByType(AuthReveal).children[0].props.style) || {};
   expect(style().animationName).toBeDefined();
   expect(style().opacity).toBeUndefined();
   expect(style().transform).toBeUndefined();
   act(() => jest.advanceTimersByTime(2000));
   expect(style().animationName).toBeUndefined();
   expect(tree.root.findByType(Field)).toBe(field);
+  act(() => tree.unmount());
+});
+
+test.each([[false, false], [true, true]])('inactive or reduced motion entry always shows the form (%s, %s)', (active, reduced) => {
+  let tree;
+  act(() => {
+    tree = create(<AuthReveal active={active} reduced={reduced} delay={750}>{null}</AuthReveal>);
+  });
+  const style = StyleSheet.flatten(tree.root.findByType(AuthReveal).children[0].props.style) || {};
+  expect(style.animationName).toBeUndefined();
+  expect(style.opacity).toBeUndefined();
   act(() => tree.unmount());
 });
 

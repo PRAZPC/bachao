@@ -354,6 +354,7 @@ export function SOSReview({ params, home, restoredDraft, allowOnline = false, gu
 
   useFocusEffect(useCallback(() => {
     if (!closeHomeReview) return;
+    if (Platform.OS !== 'android') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (sendAttempt.current || sendStatus.kind === 'sent') return true;
       if (smsStage !== 'prepared') setSmsStage('prepared');
