@@ -22,7 +22,7 @@ export function HomeTabPane({ active, reduced, name, keepLayout = false, inline 
 
   return <Animated.View testID={'home-pane-' + name} pointerEvents={active ? 'box-none' : 'none'}
     aria-hidden={!active} accessibilityElementsHidden={!active} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
-    style={[inline ? styles.inline : StyleSheet.absoluteFillObject, !active && !keepLayout && styles.hidden, {
+    style={[inline ? styles.inline : StyleSheet.absoluteFill, !active && !keepLayout && styles.hidden, {
       opacity: !active && keepLayout ? 0 : progress.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }),
       transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [4, 0] }) }],
     }]}>

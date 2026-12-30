@@ -15,13 +15,14 @@ const mockRouter = {
   push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(),
 };
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   Redirect: 'Redirect',
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockParams,
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
-jest.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
+
+
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
   SafeAreaView: 'SafeAreaView',

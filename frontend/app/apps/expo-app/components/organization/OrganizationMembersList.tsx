@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { authColors, authFonts } from '../../app/config/authTheme';
 import ApiClient from '../../app/services/api/client';

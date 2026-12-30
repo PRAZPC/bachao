@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused } from 'expo-router';
 import { AppState, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { recentDevicePosition, recentPositionAge, rememberDevicePosition, type DevicePosition } from '../app/services/devicePosition';

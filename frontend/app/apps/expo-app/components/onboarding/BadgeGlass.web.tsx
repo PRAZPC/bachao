@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import type { BlurViewProps } from 'expo-blur';
 
 const backdrop = 'blur(22px) saturate(190%) brightness(1.08)';
 const style: CSSProperties = {
@@ -11,6 +12,6 @@ const style: CSSProperties = {
   boxShadow: 'inset 0 1.5px 0 #fff',
 };
 
-export function BadgeGlass() {
+export function BadgeGlass(_props: Pick<BlurViewProps, 'blurTarget'>) {
   return <div className="onboarding-badge-glass" style={style} aria-hidden="true" />;
 }

@@ -16,7 +16,7 @@ export function HomeGlass({ children, style, sheet = false, panel = false }: {
           <BlurView tint="light" intensity={58}
             style={StyleSheet.absoluteFill} />
         )}
-        <View style={[StyleSheet.absoluteFillObject, panel ? styles.panelFill : sheet ? styles.sheetFill : styles.fill,
+        <View style={[StyleSheet.absoluteFill, panel ? styles.panelFill : sheet ? styles.sheetFill : styles.fill,
           !panel && Platform.OS === 'android' && (sheet ? styles.androidSheet : styles.androidFill)]} />
         {!panel && <Svg width="100%" height="100%">
           <Defs>

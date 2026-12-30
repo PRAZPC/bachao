@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
   },
   saving: { opacity: 0.75 },
   pressed: { transform: [{ scale: 0.97 }] },
-  shine: { ...StyleSheet.absoluteFillObject },
+  shine: { ...StyleSheet.absoluteFill },
   label: { color: authColors.white, fontFamily: authFonts.bold, fontSize: 16, flexShrink: 1 },
   icon: { width: 44, height: 44, borderRadius: 22, backgroundColor: authColors.white, justifyContent: 'center', alignItems: 'center' },
   error: {

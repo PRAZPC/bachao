@@ -3,7 +3,7 @@ import {
   Animated, Easing, Keyboard, KeyboardAvoidingView, Platform,
   ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused } from 'expo-router';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -36,7 +36,7 @@ export default function SignInScreen() {
   const visited = useRef(false);
   const signUp = useRef(false);
   const moving = useRef(false);
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>();
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const wipe = useRef<Animated.CompositeAnimation | null>(null);
   const rise = useRef(new Animated.Value(0)).current;
   const drift = useRef(new Animated.Value(0)).current;
