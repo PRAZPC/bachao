@@ -155,7 +155,7 @@ const GuardianApplicationScreen = () => {
         shiftPreference: formData.shiftPreference,
         specialization: formData.specialization,
       });
-      applicationExit.clearDraft();
+      applicationExit.submitted();
       if (fromAccount) {
         applicationExit.leave();
       } else {

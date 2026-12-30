@@ -260,3 +260,19 @@ test('a rejected Guardian application shows the decision and reopens the form', 
     pathname: '/(auth)/(profile-forms)/guardian', params: { from: 'status' },
   });
 });
+
+test.each([
+  ['guardian', 'guardian'], ['volunteer-kyc', 'volunteer'], ['organization', 'organization'],
+])('leaving %s preserves cached roles, submitting refreshes only its own status', async (role, key) => {
+  let exit;
+  function Application() {
+    exit = useRoleApplicationExit('profile', role, false);
+    return null;
+  }
+  await mount(Application);
+  act(() => exit.leave());
+  expect(mockClient.invalidateQueries).not.toHaveBeenCalled();
+  act(() => exit.submitted());
+  expect(mockClient.invalidateQueries).toHaveBeenCalledTimes(1);
+  expect(mockClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['profile', key, 1] });
+});

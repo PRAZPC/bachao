@@ -147,7 +147,7 @@ const OrganizationRegistrationScreen = () => {
         additionalDetails: formData.additionalDetails,
         contactPhone: formData.primaryContactPhone,
       });
-      applicationExit.clearDraft();
+      applicationExit.submitted();
       if (from === 'status') {
         applicationExit.leave();
       } else if (fromAccount) {

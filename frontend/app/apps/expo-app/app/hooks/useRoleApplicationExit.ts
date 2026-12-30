@@ -1,10 +1,21 @@
 import { useCallback, useState } from 'react';
-import { BackHandler } from 'react-native';
+import { BackHandler, Platform } from 'react-native';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { guardianProfileKey, organizationProfileKey, volunteerProfileKey } from '../../components/profile/useRoleApplicationStatus';
+import ApiClient from '../services/api/client';
 import { RoleApplicationDraft } from '../services/roleApplicationDraft';
 
-export function useRoleApplicationExit(from: string | undefined, role: string, submitting: boolean, statusRoute?: Href) {
+const applicationKeys = {
+  guardian: guardianProfileKey,
+  organization: organizationProfileKey,
+  'volunteer-kyc': volunteerProfileKey,
+};
+
+export function useRoleApplicationExit(from: string | undefined, role: keyof typeof applicationKeys, submitting: boolean, statusRoute?: Href) {
   const router = useRouter();
+  const client = useQueryClient();
+  const session = ApiClient.getSessionVersion();
   const [confirming, setConfirming] = useState(false);
   const fromStatus = from === 'status' && statusRoute !== undefined;
   const fromProfile = from === 'profile' || fromStatus;
@@ -21,7 +32,7 @@ export function useRoleApplicationExit(from: string | undefined, role: string, s
   }, [fromProfile, leave, role, submitting]);
 
   useFocusEffect(useCallback(() => {
-    if (!fromProfile) return;
+    if (!fromProfile || Platform.OS !== 'android') return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       requestLeave();
       return true;
@@ -36,6 +47,10 @@ export function useRoleApplicationExit(from: string | undefined, role: string, s
     stay: () => setConfirming(false),
     keep: () => { setConfirming(false); leave(); },
     discard: () => { RoleApplicationDraft.clear(role); setConfirming(false); leave(); },
-    clearDraft: () => { if (fromProfile) RoleApplicationDraft.clear(role); },
+    submitted: () => {
+      if (fromProfile) RoleApplicationDraft.clear(role);
+      // A successful application makes just this role's cached status stale.
+      void client.invalidateQueries({ queryKey: [...applicationKeys[role], session] });
+    },
   };
 }
