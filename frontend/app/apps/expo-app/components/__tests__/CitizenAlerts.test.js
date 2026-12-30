@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { Animated, AppState, BackHandler, Modal, Platform, Pressable, StyleSheet, Text } from 'react-native';
+import { Animated, BackHandler, Modal, Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { EmergencySheet, emergencySheetHeight } from '../home/EmergencySheet';
 import { HomeDrawerTabs } from '../home/HomeDrawerTabs';
 import { useQuery } from '@tanstack/react-query';
@@ -43,7 +43,6 @@ let session;
 let props;
 
 beforeEach(() => {
-  Object.defineProperty(AppState, 'currentState', { configurable: true, writable: true, value: 'active' });
   session = 1;
   useQuery.mockReturnValue({ isSuccess: true, data: { shares: [] } });
   props = { open: true, visible: true, online: true, focused: true, reduced: true, onClose: jest.fn(), onTrack: jest.fn() };

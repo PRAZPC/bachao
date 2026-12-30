@@ -243,7 +243,7 @@ export function LiveLocationSheet({ reference, offline, onClose }: {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  overlay: { ...StyleSheet.absoluteFill, zIndex: 100, elevation: 100 },
+  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 100, elevation: 100 },
   frame: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10, backgroundColor: '#00000059' },
   anchor: { width: '100%', maxWidth: 520, maxHeight: '86%' },
   sheet: { maxHeight: '100%', flexShrink: 1, borderRadius: 32, padding: 14, paddingTop: 0, overflow: 'hidden', backgroundColor: authColors.paper },

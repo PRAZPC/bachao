@@ -1,11 +1,12 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { act, create } from 'react-test-renderer';
-import { useIsFocused } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
 
 import { RoleStatusSheet } from '../profile/RoleStatusSheet';
 
-jest.mock('expo-router', () => ({ useIsFocused: jest.fn(), useFocusEffect: jest.fn() }));
+jest.mock('@react-navigation/native', () => ({ useIsFocused: jest.fn() }));
+jest.mock('expo-router', () => ({ useFocusEffect: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));

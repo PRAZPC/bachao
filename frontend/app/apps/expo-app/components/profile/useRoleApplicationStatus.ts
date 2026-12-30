@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { useIsFocused } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import ApiClient from '../../app/services/api/client';
 import { useNetworkStatus } from '../../app/hooks/useNetworkStatus';

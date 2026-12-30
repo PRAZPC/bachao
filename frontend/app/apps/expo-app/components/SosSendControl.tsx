@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
     shadowColor: authColors.red, shadowOffset: { width: 0, height: 12 }, shadowRadius: 12, shadowOpacity: 0.28, elevation: 4 },
   homeFill: { backgroundColor: '#AA2518' },
   homeLabel: { fontFamily: authFonts.bold, color: '#fff', fontSize: 16 },
-  fill: { ...StyleSheet.absoluteFill, transformOrigin: 'left center', backgroundColor: colors.beaconPressed },
+  fill: { ...StyleSheet.absoluteFillObject, transformOrigin: 'left center', backgroundColor: colors.beaconPressed },
   label: { ...typography.label, color: colors.text },
   text: { ...typography.body, color: colors.text },
   feedback: { fontFamily: authFonts.semibold, color: '#6B4700', backgroundColor: '#FDF1D8',

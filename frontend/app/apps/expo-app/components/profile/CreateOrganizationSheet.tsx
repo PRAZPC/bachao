@@ -34,7 +34,7 @@ export function CreateOrganizationSheet({ reduced, offline, session, onClose, on
   const [notice, setNotice] = useState('');
   const areaField = useRef<TextInput>(null);
   const mutation = useRef(false);
-  const destination = useRef<number>(undefined);
+  const destination = useRef<number>();
   const { dismiss, slide, gesture, closing } = useSheetDismiss(() => {
     if (destination.current !== undefined) onCreated(destination.current);
     else onClose();

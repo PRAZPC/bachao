@@ -3,7 +3,7 @@
 // something an <Image> can show: a blob URL on web, a cache file on native.
 // The caller must call release() when the picture is no longer on screen.
 import { Platform } from 'react-native';
-import * as FileSystem from 'expo-file-system/legacy';
+import * as FileSystem from 'expo-file-system';
 
 import { API_CONFIG } from '../config/api.config';
 import { ApiClient } from './api/client';

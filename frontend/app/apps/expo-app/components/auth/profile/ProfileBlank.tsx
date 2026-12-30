@@ -1,5 +1,5 @@
 import { type Ref, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, Text, TextInput, type TextInputProps, type TextStyle, View } from 'react-native';
 
 import { authColors, authFonts } from '../../../app/config/authTheme';
 import { profileBlankStyles, profileColors, ProfileUnderline } from './ProfileSentence';
@@ -98,7 +98,7 @@ export function ProfileBlank({ inputRef, maximum, active, error, reduced, value,
           selectionColor={authColors.red}
           style={[
             profileBlankStyles.blank, profileBlankStyles.font, styles.input,
-            Platform.OS === 'web' && { outlineWidth: 0 },
+            Platform.OS === 'web' && ({ outlineStyle: 'none' } as TextStyle),
             (!filled || active || error) && profileBlankStyles.highlighted,
             !filled && styles.placeholder,
             error && styles.invalid,
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   input: { width: '100%', paddingVertical: 0, paddingHorizontal: 6, textAlign: 'center' },
   placeholder: { fontFamily: authFonts.semibold },
   invalid: { color: authColors.error },
-  halo: { ...StyleSheet.absoluteFill, margin: -5, borderRadius: 12, backgroundColor: profileColors.coral },
+  halo: { ...StyleSheet.absoluteFillObject, margin: -5, borderRadius: 12, backgroundColor: profileColors.coral },
   sparks: { position: 'absolute', right: -4, top: '55%' },
   spark: { position: 'absolute', left: -1.5, top: -5, width: 3, height: 10, borderRadius: 3 },
 });

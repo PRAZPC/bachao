@@ -69,7 +69,7 @@ export function HomeActivity({ active = true, offline, animateEntrance = true, r
 }
 
 const styles = StyleSheet.create({
-  screen: { ...StyleSheet.absoluteFill, zIndex: 8 },
+  screen: { ...StyleSheet.absoluteFillObject, zIndex: 8 },
   content: { width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: 14 },
   title: { alignSelf: 'flex-start', fontFamily: authFonts.heading, fontSize: 28, lineHeight: 30, color: authColors.ink,
     paddingVertical: 8, paddingHorizontal: 18, marginBottom: 14, marginLeft: 2, borderRadius: 22, overflow: 'hidden', backgroundColor: color },

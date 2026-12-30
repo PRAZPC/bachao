@@ -1,7 +1,7 @@
 import { SheetBackdrop } from '../SheetMotion';
 import { useCallback, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useIsFocused } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useFocusEffect } from 'expo-router';
@@ -122,7 +122,7 @@ export const roleStatusText = StyleSheet.create({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   scrim: { backgroundColor: '#11111326' },
-  bounds: { ...StyleSheet.absoluteFill },
+  bounds: { ...StyleSheet.absoluteFillObject },
   content: { gap: 10, paddingBottom: 2 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   back: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: authColors.line,

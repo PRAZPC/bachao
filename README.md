@@ -86,7 +86,7 @@ flowchart LR
 
 Start with the web preview to check that the app and backend work together. You can then use the same services to test on a physical Android phone running Expo Go.
 
-Run the commands from the Bachao checkout in **Ubuntu WSL 2** or native Linux. You need Git, **Python 3.11+** with `venv`, and **Node.js 22.13+** with Corepack or pnpm 9.12.0 on the Linux PATH. On Ubuntu, install the matching `python3-venv` package. If you use a Node version manager, load it before running the commands.
+Run the commands from the Bachao checkout in **Ubuntu WSL 2** or native Linux. You need Git, **Python 3.11+** with `venv`, and **Node.js 22+** with Corepack or pnpm 9.12.0 on the Linux PATH. On Ubuntu, install the matching `python3-venv` package. If you use a Node version manager, load it before running the commands.
 
 ### Set up and start
 
@@ -118,7 +118,7 @@ Run `python3 scripts/dev.py doctor` to see the active configuration. Inherited o
 
 The phone needs to reach the Expo bundle on port 8081 and the backend on port 8000. Windows ADB forwards those connections to your WSL services. Android shows two addresses during setup. Use the temporary **pairing** address to authorize the computer, then use the address on the **main Wireless debugging** screen to reconnect and run Bachao.
 
-1. In **Windows**, download [SDK Platform-Tools for Windows](https://developer.android.com/tools/releases/platform-tools#downloads). Extract the `platform-tools` folder to `%LOCALAPPDATA%\Android\Sdk`, or use the full path to your existing extraction. Android Studio is optional. Install [Expo Go for Android SDK 58](https://expo.dev/go?device=true&platform=android&sdkVersion=58) on the phone. Use the build that matches SDK 58.
+1. In **Windows**, download [SDK Platform-Tools for Windows](https://developer.android.com/tools/releases/platform-tools#downloads). Extract the `platform-tools` folder to `%LOCALAPPDATA%\Android\Sdk`, or use the full path to your existing extraction. Android Studio is optional. Install [Expo Go for Android SDK 52](https://expo.dev/go?device=true&platform=android&sdkVersion=52) on the phone. Expo Go 2.32.20 is the documented tested build for SDK 52.
 2. Put the unlocked phone and PC on the same reachable network. In **Android Settings → Developer options → Wireless debugging**, turn it on. For first-time pairing, select **Pair device with pairing code**. In **Windows PowerShell**, use the temporary address and enter the six-digit code when prompted. The terminal variable below is only for this PowerShell session.
 
    ```powershell

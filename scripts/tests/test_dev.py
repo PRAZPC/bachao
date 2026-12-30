@@ -402,7 +402,7 @@ class FakeAdb(android.Adb):
         self.calls = []
         self.listed = ""
         self.packages = f"package:{android.EXPO_GO}\n"
-        self.installed = "58.0.5"
+        self.installed = "2.32.20"
         self.forwards = {}
         self.connected = []
 
@@ -451,15 +451,15 @@ class AndroidTests(unittest.TestCase):
 
     def test_expo_go_not_installed_and_unknown_version(self):
         self.adb.packages = ""
-        with self.assertRaisesRegex(DevError, r"missing.*sdkVersion=58"):
-            self.adb.expo("one", 58)
+        with self.assertRaisesRegex(DevError, r"missing.*sdkVersion=52"):
+            self.adb.expo("one", 52)
         self.adb.packages = f"package:{android.EXPO_GO}"
-        self.assertEqual(self.adb.expo("one", 58).status, "PASS")
+        self.assertEqual(self.adb.expo("one", 52).status, "PASS")
         for version in ("2.34.0", ""):
             self.adb.installed = version
-            result = self.adb.expo("one", 58)
+            result = self.adb.expo("one", 52)
             self.assertEqual(result.status, "WARN")
-            self.assertIn("sdkVersion=58", result.fix)
+            self.assertIn("sdkVersion=52", result.fix)
 
     def test_forwarding_is_scoped_idempotent_and_conflicts_are_intact(self):
         self.adb.forwards["tcp:9000"] = "tcp:9001"

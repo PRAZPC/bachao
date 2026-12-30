@@ -63,7 +63,7 @@ const styles = StyleSheet.create({
   bar: { height: 8, borderRadius: 8, overflow: 'hidden', backgroundColor: 'rgba(17,17,19,0.09)' },
   completed: { backgroundColor: authColors.red },
   current: { backgroundColor: 'rgba(216,56,30,0.18)' },
-  sweep: { ...StyleSheet.absoluteFill, transformOrigin: 'left center' },
+  sweep: { ...StyleSheet.absoluteFillObject, transformOrigin: 'left center' },
   stepText: { marginTop: 6, fontFamily: authFonts.semibold, fontSize: 11, lineHeight: 13.2, color: authColors.muted },
   activeStep: { color: authColors.red },
 });

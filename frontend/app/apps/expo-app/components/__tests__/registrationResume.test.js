@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import * as FileSystem from 'expo-file-system/legacy';
+import * as FileSystem from 'expo-file-system';
 import RegistrationDraft from '../../app/services/registrationDraft';
 import { readRegistrationResume, saveRegistrationResume } from '../../app/services/registrationResume';
 
@@ -10,7 +10,7 @@ jest.mock('expo-secure-store', () => ({
   setItemAsync: jest.fn(),
   deleteItemAsync: jest.fn(),
 }));
-jest.mock('expo-file-system/legacy', () => ({ cacheDirectory: 'file:///cache/', getInfoAsync: jest.fn() }));
+jest.mock('expo-file-system', () => ({ cacheDirectory: 'file:///cache/', getInfoAsync: jest.fn() }));
 jest.mock('../../app/services/api', () => ({ UserService: {} }));
 jest.mock('../../app/services/api/client', () => ({ __esModule: true, default: {} }));
 

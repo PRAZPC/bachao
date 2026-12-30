@@ -2,7 +2,7 @@ import { coordinatesText } from '../../app/services/placeName';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useIsFocused } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';

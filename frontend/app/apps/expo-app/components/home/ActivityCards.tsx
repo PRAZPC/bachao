@@ -41,7 +41,7 @@ function ReportSegment({ filled, index, motion }: { filled: boolean; index: numb
   return <Animated.View style={[styles.segment, filled && styles.filledSegment, opacity]}
     onLayout={filled && !motion.reduced ? event => { width.value = event.nativeEvent.layout.width; } : undefined}>
     {filled && !motion.reduced && (
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, shine]}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject, shine]}>
         <Svg width="100%" height="100%">
           <Defs>
             <LinearGradient id={gradient} x2="100%" y2="15%">
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
   inlineNumber: { fontSize: 34, lineHeight: 36, marginTop: 0 },
   ring: { width: 64, height: 64, borderRadius: 32, borderWidth: 6, borderColor: 'rgba(14,143,126,0.15)',
     alignItems: 'center', justifyContent: 'center', marginTop: 10 },
-  ringValue: { ...StyleSheet.absoluteFill, textAlign: 'center', textAlignVertical: 'center',
+  ringValue: { ...StyleSheet.absoluteFillObject, textAlign: 'center', textAlignVertical: 'center',
     color: authColors.ink, backgroundColor: '#fff', borderRadius: 28, overflow: 'hidden', lineHeight: 52, fontFamily: authFonts.bold },
   segments: { flexDirection: 'row', gap: 5, marginTop: 12 },
   segment: { flex: 1, height: 26, borderRadius: 9, overflow: 'hidden', borderWidth: 1.5, borderColor: 'rgba(0,0,0,0.2)', borderStyle: 'dashed' },

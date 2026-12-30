@@ -1,8 +1,7 @@
-import { useAuthEntrance } from './useAuthEntrance';
-import { Animated, Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text } from 'react-native';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
-import { signInHeaderHeight } from '../onboarding/entryLayout';
 import { EnglishLanguageIndicator } from '../onboarding/EnglishLanguageIndicator';
 import { AuthReveal } from './AuthReveal';
 import { SignInWave } from './SignInWave';
@@ -15,14 +14,22 @@ export function SignInHeader({ width, top, active, reduced, returning, onSignUp 
   returning: boolean;
   onSignUp: () => void;
 }) {
-  const height = signInHeaderHeight(useWindowDimensions().height, top);
   const skipEntrance = reduced || returning;
-  const drop = useAuthEntrance(active, skipEntrance, 0, 1100);
+  const drop = useRef(new Animated.Value(skipEntrance ? 1 : 0)).current;
+
+  useEffect(() => {
+    drop.setValue(skipEntrance ? 1 : 0);
+    if (!active || skipEntrance) return;
+    const enter = Animated.timing(drop, {
+      toValue: 1, duration: 1100, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true,
+    });
+    enter.start();
+    return () => enter.stop();
+  }, [active, drop, skipEntrance]);
 
   return (
     <Animated.View style={[styles.header, {
-      height,
-      transform: [{ translateY: drop.interpolate({ inputRange: [0, 1], outputRange: [-height, 0] }) }],
+      transform: [{ translateY: drop.interpolate({ inputRange: [0, 1], outputRange: [-250, 0] }) }],
     }]}>
       <SignInWave width={width} active={active} reduced={reduced} />
       <AuthReveal style={[styles.brandPosition, { top: top + 4 }]} active={active} reduced={skipEntrance} delay={350}>
@@ -32,7 +39,7 @@ export function SignInHeader({ width, top, active, reduced, returning, onSignUp 
         <EnglishLanguageIndicator />
       </AuthReveal>
       <AuthReveal style={[styles.signUpPosition, { top }]} active={active} reduced={skipEntrance} delay={430}>
-        <Pressable accessibilityRole="button" hitSlop={6} onPress={onSignUp} style={styles.signUpButton}>
+        <Pressable accessibilityRole="button" onPress={onSignUp} style={styles.signUpButton}>
           <Text style={styles.signUpLabel}>Sign up</Text>
         </Pressable>
       </AuthReveal>
@@ -44,7 +51,7 @@ export function SignInHeader({ width, top, active, reduced, returning, onSignUp 
 }
 
 const styles = StyleSheet.create({
-  header: { backgroundColor: authColors.white, zIndex: 1 },
+  header: { height: 250, backgroundColor: authColors.white, zIndex: 1 },
   brandPosition: { position: 'absolute', left: 22 },
   brand: { color: authColors.ink, fontFamily: authFonts.brand, fontSize: 20, lineHeight: 24, letterSpacing: -0.8 },
   languagePosition: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },

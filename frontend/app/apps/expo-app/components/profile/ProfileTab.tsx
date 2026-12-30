@@ -1,7 +1,6 @@
 import { GlassBackdrop } from '../ui/GlassBackdrop';
 import { GlassSurface } from '../ui/GlassSurface';
-import { useRef, useState, useSyncExternalStore } from 'react';
-import { BlurTargetView } from 'expo-blur';
+import { useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { ChevronDown } from 'lucide-react-native';
@@ -150,7 +149,6 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
     ? [...new Set([location.area, location.city].filter(Boolean))].join(', ') || location.address
     : '';
 
-  const profileBlurTarget = useRef<View>(null);
   return <View style={styles.screen}>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width="100%" height="100%">
@@ -162,7 +160,6 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
         <Rect width="100%" height="100%" fill="url(#profile-map-tint)" />
       </Svg>
     </View>
-    <BlurTargetView ref={profileBlurTarget} style={{flex: 1}}>
     <ScrollView key={organizationPage ? requestedOrganization ?? mode : mode} accessibilityLabel="Profile tab" showsVerticalScrollIndicator={false}
       contentContainerStyle={[styles.content, { paddingTop: top, paddingBottom: bottom }]}>
       <AuthReveal active reduced={reduced || !animateEntrance} delay={0} duration={800}>
@@ -239,8 +236,7 @@ export function ProfileTab({ top, bottom, reduced, active = true, animateEntranc
       </AuthReveal>
       </>}
     </ScrollView>
-    </BlurTargetView>
-    {active && user && (createOrganization || workspaceConfirmOpen || (rolePickerOpen && canSwitch)) && <GlassBackdrop variant="profileScrim" blurTarget={profileBlurTarget} />}
+    {active && user && (createOrganization || workspaceConfirmOpen || (rolePickerOpen && canSwitch)) && <GlassBackdrop variant="profileScrim" />}
     {active && rolePickerOpen && canSwitch && user && <ProfileSwitcher mode={mode} reduced={reduced}
       name={user.name} photo={photo.status === 'ready' ? { uri: photo.uri } : undefined}
       guardian={guardian?.is_approved ? guardian : null} guardianArea={place} organizations={organizations} organizationId={organization?.id} organizationLogo={logo}

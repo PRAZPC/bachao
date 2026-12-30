@@ -8,7 +8,7 @@ export const CODE_LENGTH = 6;
 export function VerificationDigits({ value, onChange, input, editable, rejected }: {
   value: string;
   onChange: (code: string) => void;
-  input: RefObject<TextInput | null>;
+  input: RefObject<TextInput>;
   editable: boolean;
   rejected: boolean;
 }) {
@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
   },
   digit: { color: authColors.ink, fontFamily: authFonts.digits, fontSize: 24 },
   input: {
-    ...StyleSheet.absoluteFill,
+    ...StyleSheet.absoluteFillObject,
     color: 'transparent', backgroundColor: 'transparent',
     borderWidth: 0, padding: 0, fontSize: 24,
   },

@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { BlurView, type BlurViewProps } from 'expo-blur';
+import { BlurView } from 'expo-blur';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 const android = Platform.OS === 'android';
@@ -9,7 +9,7 @@ const blurRadius = 22;
 // Android's intensity also adds a tint. Control the blur radius independently of the glass tint.
 const androidIntensity = 1;
 
-export function BadgeGlass({ blurTarget }: Pick<BlurViewProps, 'blurTarget'>) {
+export function BadgeGlass() {
   const gradientId = useId().replace(/[^a-zA-Z0-9]/g, '');
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const halfSpan = (width + height) / 4;
@@ -24,8 +24,7 @@ export function BadgeGlass({ blurTarget }: Pick<BlurViewProps, 'blurTarget'>) {
         intensity={android ? androidIntensity : blurRadius}
         blurReductionFactor={androidIntensity / blurRadius}
         tint="default"
-        blurTarget={blurTarget}
-        blurMethod="dimezisBlurViewSdk31Plus"
+        experimentalBlurMethod="dimezisBlurView"
         style={StyleSheet.absoluteFill}
       />
       {width > 0 && height > 0 && (

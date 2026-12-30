@@ -19,17 +19,19 @@ const mockQueries = {};
 const mockClient = { invalidateQueries: jest.fn() };
 
 jest.mock('expo-router', () => ({
-  useIsFocused: () => true,
   useRouter: () => ({ push: mockPush, canGoBack: () => mockCanGoBack, back: mockBack, replace: mockReplace, dismissTo: mockDismissTo }),
   useLocalSearchParams: () => ({ action: mockAction }),
   Redirect: 'Redirect',
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
-
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useIsFocused: () => true,
+}));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
 jest.mock('react-native-reanimated', () => {
-  const actual = jest.requireActual('react-native-reanimated/mock');
+  const actual = jest.requireActual('react-native-reanimated');
   return { ...actual, __esModule: true, default: actual.default, useReducedMotion: () => true };
 });
 jest.mock('@tanstack/react-query', () => ({

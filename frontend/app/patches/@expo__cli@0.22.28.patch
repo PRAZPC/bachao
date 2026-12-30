@@ -1,0 +1,57 @@
+diff --git a/build/src/utils/tar.js b/build/src/utils/tar.js
+--- a/build/src/utils/tar.js
++++ b/build/src/utils/tar.js
+@@ -16,3 +16,3 @@
+ function _tar() {
+-    const data = /*#__PURE__*/ _interopRequireDefault(require("tar"));
++    const data = require("tar");
+     _tar = function() {
+@@ -88,3 +88,3 @@
+     // be slower, so only use it as a backup.
+-    await _tar().default.extract({
++    await _tar().extract({
+         file: input,
+diff --git a/build/src/utils/npm.js b/build/src/utils/npm.js
+--- a/build/src/utils/npm.js
++++ b/build/src/utils/npm.js
+@@ -62,11 +62,4 @@
+ function _tar() {
+-    const data = /*#__PURE__*/ _interopRequireDefault(require("tar"));
++    const data = require("tar");
+     _tar = function() {
+-        return data;
+-    };
+-    return data;
+-}
+-function _util() {
+-    const data = require("util");
+-    _util = function() {
+         return data;
+@@ -143,4 +136,2 @@
+ }
+-// @ts-ignore
+-const pipeline = (0, _util().promisify)(_stream().Stream.pipeline);
+ async function downloadAndExtractNpmModuleAsync(npmName, props) {
+@@ -168,12 +159,15 @@
+     const hash = _crypto().default.createHash(props.checksumAlgorithm ?? "md5");
+-    const transformStream = new (_stream()).PassThrough();
+-    transformStream.on("data", (chunk)=>{
+-        hash.update(chunk);
+-    });
+-    await pipeline(stream, transformStream, _tar().default.extract({
++    async function* hashArchive() {
++        for await (const chunk of stream) {
++            hash.update(chunk);
++            yield chunk;
++        }
++    }
++    await _tar().extract({
++        input: hashArchive(),
+         cwd,
+         filter,
+-        onentry: (0, _createFileTransform.createEntryResolver)(name),
++        onEntry: (0, _createFileTransform.createEntryResolver)(name),
+         strip: strip ?? 1
+-    }, fileList));
++    }, fileList);
+     return hash.digest("hex");
