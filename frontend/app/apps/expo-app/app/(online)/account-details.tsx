@@ -12,7 +12,7 @@ import {
   Image,
   useWindowDimensions,
 } from 'react-native';
-import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
@@ -78,6 +78,7 @@ function AccountLink({ title, description, onPress }: { title: string; descripti
 export default function AccountProfile() {
   const { action } = useLocalSearchParams<{ action?: string }>();
   const router = useRouter();
+  const navigation = useNavigation();
   const { height } = useWindowDimensions();
   const queryClient = useQueryClient();
   const { canReachInternet } = useNetworkStatus();
@@ -147,9 +148,11 @@ export default function AccountProfile() {
   });
 
   const goBack = useCallback(() => {
-    if (router.canGoBack()) router.back();
+    // After a role form, browser history can lead out of the signed-in stack.
+    // Only pop this sheet when there's a signed-in screen beneath it.
+    if ((navigation.getState()?.index ?? 0) > 0) router.back();
     else router.replace({ pathname: '/(online)/home', params: { tab: 'profile' } });
-  }, [router]);
+  }, [navigation, router]);
 
   const logout = async () => {
     if (logoutInFlight.current) return;

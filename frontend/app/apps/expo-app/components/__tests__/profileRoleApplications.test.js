@@ -13,6 +13,7 @@ const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 let mockCanGoBack;
+let mockStackIndex;
 const mockDismissTo = jest.fn();
 let mockAction;
 const mockQueries = {};
@@ -20,6 +21,7 @@ const mockClient = { invalidateQueries: jest.fn() };
 
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
+  useNavigation: () => ({ getState: () => ({ index: mockStackIndex }) }),
   useRouter: () => ({ push: mockPush, canGoBack: () => mockCanGoBack, back: mockBack, replace: mockReplace, dismissTo: mockDismissTo }),
   useLocalSearchParams: () => ({ action: mockAction }),
   Redirect: 'Redirect',
@@ -57,6 +59,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockAction = 'account';
   mockCanGoBack = true;
+  mockStackIndex = 1;
   Object.assign(mockQueries, {
     user: ready({ id: 1, name: 'Test user', role: 'user' }),
     guardian: ready(null),
@@ -174,6 +177,15 @@ test('the Profile sign-out path opens confirmation and can go back without signi
   expect(tree.root.findAll(node => node.props.children === 'Signing out clears unsubmitted role applications. A report in progress stays active.').length).toBeGreaterThan(0);
   act(() => findButton('Stay signed in').props.onPress());
   expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+test('closing Account after returning from a role form cannot reopen a guest screen', async () => {
+  mockStackIndex = 0;
+  mockAction = undefined;
+  await mount();
+  act(() => action('Done').props.onPress());
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(online)/home', params: { tab: 'profile' } });
+  expect(mockBack).not.toHaveBeenCalled();
 });
 
 test('Account keeps independent tabs open and locks documents again when switched away', async () => {
