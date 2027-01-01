@@ -74,7 +74,6 @@ body.directions .fallback::after{content:'Map unavailable';position:absolute;ins
 .guardian-pin img{display:none}
 .guardian-pin.stale-pin{filter:grayscale(1);opacity:.72}
 .guardian-pin.ambulance-pin{width:62px;height:62px;border:0;border-radius:0;background:transparent;box-shadow:none}
-.guardian-pin.ambulance-pin::before{content:'';position:absolute;inset:7px;background:${mapMarkerColors.responder};border-radius:50%;border:2px solid #fff;box-shadow:0 2px 6px #0003}
 .guardian-pin.ambulance-pin img{position:relative;display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 4px #0005)}
 .location{width:18px;height:18px;box-sizing:border-box;border:3px solid #fff;border-radius:50%;background:${mapMarkerColors.reporter}}
 .location::before{content:'';position:absolute;inset:-22px;border-radius:50%;background:rgba(45,108,255,.18);animation:pulse 2.4s infinite}
