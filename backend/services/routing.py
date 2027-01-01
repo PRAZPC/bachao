@@ -15,6 +15,7 @@ import logging
 import math
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from threading import Lock
 from typing import Optional
@@ -27,12 +28,19 @@ OSRM_URL = "https://router.project-osrm.org/route/v1/driving"
 TIMEOUT_S = 4
 CACHE_OK_S = 30
 CACHE_FAIL_S = 10
+REPORTER_ROUTE_GRACE_S = 90
+REPORTER_ROUTE_WORKERS = 2
+REPORTER_ROUTE_PENDING_MAX = 8
 CACHE_MAX = 200
 MAX_POINTS = 150
 MAX_ENDPOINT_OFFSET_M = 350
 
 _cache = {}
 _cache_lock = Lock()
+_pending_reporter_routes = set()
+_reporter_route_executor = ThreadPoolExecutor(
+    max_workers=REPORTER_ROUTE_WORKERS, thread_name_prefix="reporter-road-route",
+)
 _now = time.monotonic
 
 
@@ -103,6 +111,18 @@ class RouteDiagnostic:
     message: Optional[str] = None
 
 
+@dataclass(frozen=True)
+class _CachedRoute:
+    expires_at: float
+    diagnostic: RouteDiagnostic
+    last_good_until: float = 0
+    last_good_route: Optional[dict] = None
+
+
+def _route_key(lat1, lng1, lat2, lng2):
+    return (round(lat1, 3), round(lng1, 3), round(lat2, 4), round(lng2, 4))
+
+
 def _matches_endpoints(route: dict, lat1: float, lng1: float, lat2: float, lng2: float) -> bool:
     first, last = route["points"][0], route["points"][-1]
     return (
@@ -115,11 +135,11 @@ def road_route_diagnostics(lat1, lng1, lat2, lng2, fetch_json=None) -> RouteDiag
     """Return a route or a safe, cacheable diagnostic without the provider's raw response."""
     if not (_valid(lat1, lng1) and _valid(lat2, lng2)):
         return RouteDiagnostic(category="unavailable", message="The route coordinates are invalid.")
-    key = (round(lat1, 3), round(lng1, 3), round(lat2, 4), round(lng2, 4))
+    key = _route_key(lat1, lng1, lat2, lng2)
     with _cache_lock:
         hit = _cache.get(key)
-        if hit is not None and hit[0] > _now():
-            cached = hit[1]
+        if hit is not None and hit.expires_at > _now():
+            cached = hit.diagnostic
             if cached.route is None or _matches_endpoints(cached.route, lat1, lng1, lat2, lng2):
                 return cached
     url = "%s/%.5f,%.5f;%.5f,%.5f?overview=full&geometries=geojson&steps=false" % (OSRM_URL, lng1, lat1, lng2, lat2)
@@ -146,9 +166,20 @@ def road_route_diagnostics(lat1, lng1, lat2, lng2, fetch_json=None) -> RouteDiag
         else:
             result = RouteDiagnostic(category="malformed_response", message="OSRM returned an unusable route response.")
     with _cache_lock:
-        if len(_cache) >= CACHE_MAX:
+        previous = _cache.get(key)
+        now = _now()
+        if result.route is not None:
+            entry = _CachedRoute(now + CACHE_OK_S, result, now + REPORTER_ROUTE_GRACE_S, result.route)
+        else:
+            entry = _CachedRoute(
+                now + CACHE_FAIL_S,
+                result,
+                previous.last_good_until if previous else 0,
+                previous.last_good_route if previous else None,
+            )
+        if previous is None and len(_cache) >= CACHE_MAX:
             _cache.pop(next(iter(_cache)), None)
-        _cache[key] = (_now() + (CACHE_OK_S if result.route else CACHE_FAIL_S), result)
+        _cache[key] = entry
     return result
 
 
@@ -159,3 +190,38 @@ def road_route(lat1, lng1, lat2, lng2, fetch_json=None) -> Optional[dict]:
     except Exception:
         logger.warning("road route lookup failed")
         return None
+
+
+def _refresh_reporter_route(key, coordinates):
+    try:
+        road_route(*coordinates)
+    finally:
+        with _cache_lock:
+            _pending_reporter_routes.discard(key)
+
+
+def reporter_road_route(lat1, lng1, lat2, lng2) -> Optional[dict]:
+    """Return a recent route immediately and refresh it without blocking status polling."""
+    if not (_valid(lat1, lng1) and _valid(lat2, lng2)):
+        return None
+    coordinates = (lat1, lng1, lat2, lng2)
+    key = _route_key(*coordinates)
+    with _cache_lock:
+        hit = _cache.get(key)
+        now = _now()
+        if hit and hit.expires_at > now:
+            cached = hit.diagnostic.route
+            if cached is not None and _matches_endpoints(cached, *coordinates):
+                return cached
+        stale = None
+        if hit and hit.last_good_until > now and hit.last_good_route is not None:
+            if _matches_endpoints(hit.last_good_route, *coordinates):
+                stale = hit.last_good_route
+        retry = not hit or hit.expires_at <= now or hit.diagnostic.route is not None
+        if retry and key not in _pending_reporter_routes and len(_pending_reporter_routes) < REPORTER_ROUTE_PENDING_MAX:
+            _pending_reporter_routes.add(key)
+            try:
+                _reporter_route_executor.submit(_refresh_reporter_route, key, coordinates)
+            except RuntimeError:
+                _pending_reporter_routes.discard(key)
+        return stale
