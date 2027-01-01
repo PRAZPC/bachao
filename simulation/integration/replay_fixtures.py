@@ -89,7 +89,7 @@ def isolated_routes() -> Iterator[ReplayFixture]:
         for module in (sos, guardians, organization_incidents, websocket_publish):
             stack.enter_context(patch.object(module, "publish", _discard_effect))
         stack.enter_context(patch.object(sos, "notify_organizations", _discard_effect))
-        stack.enter_context(patch.object(sos, "road_route", _discard_effect))
+        stack.enter_context(patch.object(sos, "reporter_road_route", _discard_effect))
         stack.enter_context(patch.object(routing, "_http_json", _reject_io))
 
         app = FastAPI()
