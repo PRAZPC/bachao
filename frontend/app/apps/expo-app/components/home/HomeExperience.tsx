@@ -365,7 +365,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
         {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
           onDone={closeTracking} onReturnHome={returnHomeAfterTracking}
           sharingOpen={!!sharingSheet} onShare={() => setSharingSheet({ reference: tracking.reference })} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
-          !editingHome && !destination && !hasReportLink && <HomeNavigation guest={guest} selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
+          !editingHome && !destination && !hasReportLink && <HomeNavigation guest={guest} selected={activeTab} bottom={navBottom} reduced={reduced} disabled={reviewBusy} onSelect={selectTab} />}
 
       </View>
       {sharingSheet && <LiveLocationSheet reference={sharingSheet.reference} offline={offline}

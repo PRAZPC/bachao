@@ -23,7 +23,10 @@ export function tabAtPoint(x: number, y: number, slot: number, count: number) {
     ? Math.floor(x / slot) : -1;
 }
 
-export function useTabLens(slot: number, count: number, reduced: boolean, commit: (index: number) => void) {
+export function useTabLens(
+  slot: number, count: number, reduced: boolean, enabled: boolean,
+  land: (index: number) => void, commit: (index: number) => void,
+) {
   const lensWidth = Math.min(lensSize, slot * 1.1);
   const pointer = useSharedValue(0);
   const lift = useSharedValue(0);
@@ -45,7 +48,10 @@ export function useTabLens(slot: number, count: number, reduced: boolean, commit
       'worklet';
       if (!owner.value) return;
       const index = tabAtPoint(x, y, slot, count);
-      if (index >= 0) scheduleOnRN(finish, index);
+      if (index < 0) return;
+      // Move the selection on the UI thread before dismiss() can reveal it.
+      land(index);
+      scheduleOnRN(finish, index);
     }
 
     function dismiss() {
@@ -55,7 +61,7 @@ export function useTabLens(slot: number, count: number, reduced: boolean, commit
     }
 
     const hold = Gesture.LongPress()
-      .enabled(slot > 0).minDuration(TAB_HOLD_MS).numberOfPointers(1)
+      .enabled(enabled && slot > 0).minDuration(TAB_HOLD_MS).numberOfPointers(1)
       .maxDistance(10000).shouldCancelWhenOutside(false)
       .onTouchesDown((event, manager) => {
         const touch = event.changedTouches[0];
@@ -76,7 +82,7 @@ export function useTabLens(slot: number, count: number, reduced: boolean, commit
       .onFinalize(() => { if (owner.value === 1) dismiss(); });
 
     const slide = Gesture.Pan()
-      .enabled(slot > 0).manualActivation(true).maxPointers(1).shouldCancelWhenOutside(false)
+      .enabled(enabled && slot > 0).manualActivation(true).maxPointers(1).shouldCancelWhenOutside(false)
       .onTouchesDown((event, manager) => {
         const touch = event.changedTouches[0];
         if (!touch || event.numberOfTouches !== 1 || tabAtPoint(touch.x, touch.y, slot, count) < 0) {
@@ -101,7 +107,7 @@ export function useTabLens(slot: number, count: number, reduced: boolean, commit
       .onFinalize(() => { if (owner.value === 2) dismiss(); });
 
     return Gesture.Simultaneous(slide, hold);
-  }, [count, finish, lift, owner, pointer, reduced, slot, startX, startY]);
+  }, [count, enabled, finish, land, lift, owner, pointer, reduced, slot, startX, startY]);
 
   const left = useDerivedValue(() => Math.min(
     Math.max(-5, pointer.value - lensWidth / 2),
@@ -117,7 +123,7 @@ export function useTabLens(slot: number, count: number, reduced: boolean, commit
     transform: [{ translateX: -left.value }],
   }));
   const selectionVisibility = useAnimatedStyle(() => ({ opacity: owner.value ? 0 : 1 }));
-  return { gesture, motion, circleMotion, selectionVisibility };
+  return { gesture, motion, circleMotion, selectionVisibility, owner };
 }
 
 type LensMotion = ReturnType<typeof useTabLens>;
