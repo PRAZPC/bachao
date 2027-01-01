@@ -72,6 +72,8 @@ body.directions .fallback svg{display:none}
 body.directions .fallback::after{content:'Map unavailable';position:absolute;inset:0;display:grid;place-items:center;padding-bottom:30vh;color:#555;font:600 14px system-ui}
 .guardian-pin{width:20px;height:20px;border-radius:50%;background:${mapMarkerColors.responder};border:3px solid #fff;box-shadow:0 2px 6px #0003}
 .guardian-pin img{display:none}
+.guardian-pin[role=button],.location[role=button]{cursor:pointer}
+.maplibregl-popup-content{padding:6px 10px;border-radius:16px;color:#131316;font:600 13px system-ui}
 .guardian-pin.stale-pin{filter:grayscale(1);opacity:.72}
 .guardian-pin.ambulance-pin{width:62px;height:62px;border:0;border-radius:0;background:transparent;box-shadow:none}
 .guardian-pin.ambulance-pin img{position:relative;display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 4px #0005)}
@@ -176,13 +178,28 @@ function initializeHomeMap() {
 
     const guardianElement = document.createElement('div');
     guardianElement.className = 'guardian-pin';
-    guardianElement.setAttribute('role', 'img');
     guardianElement.setAttribute('aria-label', 'Responder');
     const guardianImage = document.createElement('img');
     guardianImage.alt = '';
     guardianImage.draggable = false;
     guardianElement.appendChild(guardianImage);
     const guardianMarker = new maplibregl.Marker({ element: guardianElement });
+    function markerLabel(text, offset) {
+      return new maplibregl.Popup({ offset, closeButton: false, focusAfterOpen: false }).setText(text);
+    }
+    const reportLabel = markerLabel('Reported location', 13);
+    guardianMarker.setPopup(markerLabel('Responder', 28));
+    guardianElement.setAttribute('role', 'button');
+    function setReportMarkerSelectable(selectable) {
+      marker.setPopup(selectable ? reportLabel : null);
+      if (selectable) {
+        markerElement.setAttribute('role', 'button');
+        markerElement.setAttribute('aria-label', 'Reported location');
+      } else {
+        markerElement.removeAttribute('role');
+        markerElement.removeAttribute('aria-label');
+      }
+    }
     let destinationMarker;
     let lastDirectionsFit = '';
     let lastDirectionsRoute;
@@ -359,6 +376,10 @@ function initializeHomeMap() {
 
     updateCamera = ({ point, bottom, recenter, reducedMotion, tracking, directions }) => {
       if (directions) {
+        if (lastReport !== null) {
+          setReportMarkerSelectable(false);
+          lastReport = null;
+        }
         updateDirectionsCamera(point, bottom, recenter, reducedMotion, directions);
         return;
       }
@@ -372,6 +393,7 @@ function initializeHomeMap() {
       const report = tracking?.reference ?? null;
       const trackingChanged = report !== lastReport;
       if (trackingChanged) {
+        setReportMarkerSelectable(!!report);
         framedTracking = false;
         framedLiveUser = false;
         framedRoute = false;

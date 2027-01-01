@@ -256,7 +256,7 @@ test('an incoming location opens its map and hides it when authorization is gone
   useQuery.mockReturnValue({ isSuccess: true, data: { shares: [share] } });
   await act(async () => { tree = create(<CitizenAlerts {...props} />); });
   await act(async () => findButton('Test sender shared a location').props.onPress());
-  expect(tree.root.findByType('IncidentMap').props.view).toEqual({ lat: 27.71, lng: 85.32, zoom: 15 });
+  expect(tree.root.findByType('IncidentMap').props.view).toEqual({ lat: 27.71, lng: 85.32, zoom: 15, token: 12 });
   useQuery.mockReturnValue({ isSuccess: true, data: { shares: [] } });
   await act(async () => { tree.update(<CitizenAlerts {...props} />); });
   expect(rendered()).toContain('This location is no longer available.');

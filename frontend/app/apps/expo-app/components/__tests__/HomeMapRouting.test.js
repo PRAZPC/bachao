@@ -13,6 +13,7 @@ function makeElement() {
     classList: { toggle: (name, visible) => visible ? classes.add(name) : classes.delete(name) },
     getAttribute: name => attributes.get(name),
     setAttribute: (name, value) => attributes.set(name, value),
+    removeAttribute: name => attributes.delete(name),
   };
 }
 
@@ -48,16 +49,23 @@ function mapHarness() {
     constructor({ element }) {
       this.element = element;
       this.setLngLat = jest.fn();
+      this.setPopup = jest.fn();
       this.remove = jest.fn();
       markers.push(this);
     }
     addTo() {}
   }
+  class Popup {
+    setText(text) {
+      this.text = text;
+      return this;
+    }
+  }
   class Bounds {
     constructor(start, end) { this.points = [start, end]; }
     extend(point) { this.points.push(point); }
   }
-  const window = { maplibregl: { Map: function () { return map; }, Marker, LngLatBounds: Bounds } };
+  const window = { maplibregl: { Map: function () { return map; }, Marker, Popup, LngLatBounds: Bounds } };
   window.parent = window;
   const document = {
     getElementById: id => id === 'map' ? element : { media: 'all' },
@@ -102,6 +110,20 @@ const state = {
   point: report, bottom: 420, activity: false, recenter: 0, reducedMotion: true,
   tracking: { reference: 'sample', point: report, guardian, route },
 };
+
+test('tracking labels the two report markers while the regular Home location stays passive', () => {
+  const harness = mapHarness();
+  harness.load();
+  harness.update(state);
+  const [reportMarker, guardianMarker] = harness.markers;
+  expect(reportMarker.setPopup).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Reported location' }));
+  expect(guardianMarker.setPopup).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Responder' }));
+  expect(reportMarker.element.getAttribute('role')).toBe('button');
+
+  harness.update({ ...state, tracking: null });
+  expect(reportMarker.setPopup).toHaveBeenLastCalledWith(null);
+  expect(reportMarker.element.getAttribute('role')).toBeUndefined();
+});
 
 test('draws the queued road geometry on load and replaces it while tiles are busy', () => {
   const harness = mapHarness();

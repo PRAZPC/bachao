@@ -62,18 +62,19 @@ export interface MapView {
 }
 
 /** A usable centre and a whole-number zoom (1 to 19), or null. */
-export function cleanView(view: MapView | null | undefined): { lat: number; lng: number; zoom: number } | null {
+export function cleanView(view: MapView | null | undefined): MapView | null {
   if (!view || typeof view.lat !== 'number' || typeof view.lng !== 'number' || typeof view.zoom !== 'number') return null;
   if (!isFinite(view.lat) || !isFinite(view.lng) || !isFinite(view.zoom)) return null;
   if (Math.abs(view.lat) > 90 || Math.abs(view.lng) > 180) return null;
-  return { lat: view.lat, lng: view.lng, zoom: Math.max(1, Math.min(19, Math.round(view.zoom))) };
+  const zoom = Math.max(1, Math.min(19, Math.round(view.zoom)));
+  return { lat: view.lat, lng: view.lng, zoom, ...(Number.isFinite(view.token) ? { token: view.token } : {}) };
 }
 
 /** Script to run inside the page to move the map centre and zoom. */
 export function viewUpdateScript(view: MapView | null | undefined): string {
   const v = cleanView(view);
   if (!v) return 'true;';
-  return 'if (window.__setView) { window.__setView(' + v.lat + ',' + v.lng + ',' + v.zoom + '); } true;';
+  return 'if (window.__setView) { window.__setView(' + v.lat + ',' + v.lng + ',' + v.zoom + ',' + (v.token ?? 'undefined') + '); } true;';
 }
 
 /** A road path as [lat, lng] pairs: bad points are dropped and a long path is thinned to at most 300 points. */
@@ -129,6 +130,45 @@ export function routeUpdateScript(route: MapRoute | null): string {
 const PAGE_SCRIPT = `// MAP-BEGIN
 var map = null;
 var markers = {};
+var manualFraming = false;
+var currentPins = [];
+var currentView = INITIAL_VIEW;
+var recenter = document.getElementById('recenter');
+function pauseFollowing() {
+  manualFraming = true;
+  recenter.hidden = !currentView && currentPins.length === 0;
+}
+function resumeFollowing() {
+  manualFraming = false;
+  recenter.hidden = true;
+}
+function fitRoute(bounds) {
+  map.fitBounds(bounds, { paddingTopLeft: [32, 40], paddingBottomRight: [32, Math.min(250, box.clientHeight * 0.35)], maxZoom: 16 });
+}
+function showCurrentArea() {
+  resumeFollowing();
+  if (routeLine) {
+    fitRoute(routeLine.getBounds());
+  } else if (currentPins.length > 1) {
+    map.fitBounds(L.latLngBounds(currentPins), { padding: [40, 40], maxZoom: 16 });
+  } else if (currentView) {
+    map.setView([currentView.lat, currentView.lng], currentView.zoom);
+  } else if (currentPins.length === 1) {
+    map.setView(currentPins[0], 15);
+  }
+}
+function updateMarkerTitle(marker, title) {
+  var popup = marker.getPopup();
+  if (!title) {
+    if (popup) marker.unbindPopup();
+    return;
+  }
+  if (popup && popup.getContent().textContent === title) return;
+  var label = document.createElement('span');
+  label.textContent = title;
+  if (popup) marker.setPopupContent(label);
+  else marker.bindPopup(label, { autoPan: false });
+}
 ${mapUserMarkerRuntime}
 var COLORS = { incident: '${mapMarkerColors.reporter}', me: '${mapMarkerColors.responder}', guardian: '${mapMarkerColors.responder}' };
 function pinIcon(kind) {
@@ -148,13 +188,19 @@ window.__setPins = function (pins) {
       if (m) {
         m.setLatLng([p.lat, p.lng]);
       } else {
-        markers[p.id] = L.marker([p.lat, p.lng], { icon: pinIcon(p.kind), title: p.title || '' }).addTo(map);
+        m = markers[p.id] = L.marker([p.lat, p.lng], { icon: pinIcon(p.kind), title: p.title || '' }).addTo(map);
         changed = true;
       }
+      updateMarkerTitle(m, p.title);
     });
     Object.keys(markers).forEach(function (id) {
       if (!seen[id]) { map.removeLayer(markers[id]); delete markers[id]; changed = true; }
     });
+    currentPins = pts;
+    if (manualFraming) {
+      recenter.hidden = !currentView && pts.length === 0;
+      return;
+    }
     if (pts.length === 1) {
       if (changed) { map.setView(pts[0], 15); }
     } else if (pts.length > 1) {
@@ -163,9 +209,11 @@ window.__setPins = function (pins) {
     }
   } catch (e) { }
 };
-window.__setView = function (lat, lng, z) {
+window.__setView = function (lat, lng, zoom, token) {
   if (!map) { return; }
-  try { map.setView([lat, lng], z); } catch (e) { }
+  if (token !== currentView?.token) resumeFollowing();
+  currentView = { lat: lat, lng: lng, zoom: zoom, token: token };
+  if (!manualFraming) map.setView([lat, lng], zoom);
 };
 var routeLine = null;
 var routeTone = null;
@@ -187,9 +235,7 @@ window.__setRoute = function (route) {
         dashArray: route.tone === 'direction' ? '5 7' : null,
       }).addTo(map);
       var bounds = routeLine.getBounds();
-      if (!map.getBounds().contains(bounds)) {
-        map.fitBounds(bounds, { paddingTopLeft: [32, 40], paddingBottomRight: [32, Math.min(250, box.clientHeight * 0.35)], maxZoom: 16 });
-      }
+      if (!manualFraming && !map.getBounds().contains(bounds)) fitRoute(bounds);
     }
     routeTone = route.tone;
   } catch (e) { }
@@ -218,6 +264,19 @@ if (typeof L === 'undefined') {
     });
     window.__setPins(INITIAL);
     if (INITIAL_VIEW) { map.setView([INITIAL_VIEW.lat, INITIAL_VIEW.lng], INITIAL_VIEW.zoom); }
+    map.on('dragstart boxzoomstart', pauseFollowing);
+    box.addEventListener('wheel', pauseFollowing, { passive: true });
+    box.addEventListener('touchstart', function (event) {
+      if (event.touches.length > 1) pauseFollowing();
+    }, { passive: true });
+    box.addEventListener('dblclick', pauseFollowing);
+    box.addEventListener('click', function (event) {
+      if (event.target.closest?.('.leaflet-control-zoom')) pauseFollowing();
+    });
+    box.addEventListener('keydown', function (event) {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-', '='].includes(event.key)) pauseFollowing();
+    });
+    recenter.addEventListener('click', showCurrentArea);
     var resizeFrame;
     function scheduleResize() {
       if (resizeFrame !== undefined) return;
@@ -245,8 +304,8 @@ export function buildMapHtml(pins: readonly MapPin[] | null | undefined, view?: 
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
     '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="' + LEAFLET_CSS_HASH + '" crossorigin=""/>',
     '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="' + LEAFLET_JS_HASH + '" crossorigin=""></script>',
-    '<style>html,body,#map{margin:0;padding:0;width:100%;height:100%}body{font:13px sans-serif;color:#555}#map{background:#F6F2EB}.leaflet-tile-pane{filter:saturate(.8) sepia(.08)}.leaflet-control-attribution{font-size:10px}#route-note{position:absolute;z-index:600;top:42px;left:12px;padding:5px 8px;border-radius:12px;background:#fff;color:#414958;pointer-events:none}.has-user-pose .pin-me{visibility:hidden}body{--map-user-color:' + mapMarkerColors.responder + '}' + mapUserMarkerCss + '</style>',
-    '</head><body><div id="map"></div><div id="route-note" role="status" hidden>Direction only · no road route</div>',
+    '<style>html,body,#map{margin:0;padding:0;width:100%;height:100%}body{font:13px sans-serif;color:#555}#map{background:#F6F2EB}.leaflet-tile-pane{filter:saturate(.8) sepia(.08)}.leaflet-control-attribution{font-size:10px}#route-note{position:absolute;z-index:600;top:42px;left:12px;padding:5px 8px;border-radius:12px;background:#fff;color:#414958;pointer-events:none}#recenter{position:absolute;right:10px;top:10px;z-index:650;min-height:44px;padding:0 12px;border:1px solid #ddd;border-radius:22px;background:#fff;color:#131316;font:600 13px sans-serif}.has-user-pose .pin-me{visibility:hidden}body{--map-user-color:' + mapMarkerColors.responder + '}' + mapUserMarkerCss + '</style>',
+    '</head><body><div id="map"></div><button id="recenter" type="button" hidden>Recenter map</button><div id="route-note" role="status" hidden>Direction only · no road route</div>',
     '<script>',
     'var INITIAL = ' + safeJson(cleanPins(pins)) + ';',
     'var INITIAL_VIEW = ' + safeJson(cleanView(view)) + ';',

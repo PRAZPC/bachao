@@ -169,7 +169,7 @@ function AlertsSheet({
                 ? 'Sharing live location' : 'Last shared position'} · {eventDate(selectedShare.updated_at, true)}</Text>
               <IncidentMap height={196} pins={[{ id: String(selectedShare.id), lat: selectedShare.latitude,
                 lng: selectedShare.longitude, kind: 'incident' }]}
-                view={{ lat: selectedShare.latitude, lng: selectedShare.longitude, zoom: 15 }} />
+                view={{ lat: selectedShare.latitude, lng: selectedShare.longitude, zoom: 15, token: selectedShare.id }} />
             </> : <Text style={styles.muted}>{online ? 'This location is no longer available.' : 'Reconnect to see the shared location.'}</Text>}
           </ScrollView>
         ) : event ? (

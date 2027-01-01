@@ -263,7 +263,7 @@ export default function OrganizationAlertsScreen() {
     <SafeAreaView style={styles.screen}>
       {incidentOpen && selected && <View style={StyleSheet.absoluteFill}>
         <IncidentMap fill pins={incidentPins(selected.latitude, selected.longitude, selected.type, null)}
-          view={{ lat: selected.latitude, lng: selected.longitude, zoom: homeMapDefault.zoom }} />
+          view={{ lat: selected.latitude, lng: selected.longitude, zoom: homeMapDefault.zoom, token: selected.id }} />
       </View>}
       <Animated.View pointerEvents="box-none" style={[styles.anchor, { bottom }, slide]}>
         <HomeGlass sheet style={[styles.sheet, member && { height: panelHeight }]}>
