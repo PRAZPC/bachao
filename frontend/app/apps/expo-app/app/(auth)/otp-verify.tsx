@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Animated, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused } from 'expo-router';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -29,7 +29,7 @@ function VerifyPhone({ phoneNumber, signingUp, resumeGuestDraft }: { phoneNumber
   const active = useIsFocused();
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
-  const { delivery, sending, sendFailed, seconds, expired, send, expire } = usePhoneCode(phoneNumber);
+  const { delivery, sending, sendFailure, seconds, expired, send, expire } = usePhoneCode(phoneNumber);
 
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
@@ -41,10 +41,11 @@ function VerifyPhone({ phoneNumber, signingUp, resumeGuestDraft }: { phoneNumber
   const shake = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (!active || !delivery || expired || sending) return;
+    if (!active || !phoneNumber) return;
+    // A slow code request must not block keyboard focus on the first tap.
     const focus = setTimeout(() => inputRef.current?.focus(), reduced ? 0 : 700);
     return () => clearTimeout(focus);
-  }, [active, delivery, expired, reduced, sending]);
+  }, [active, phoneNumber, reduced]);
 
   useEffect(() => {
     if (!active || !rejected || loading) return;
@@ -54,17 +55,22 @@ function VerifyPhone({ phoneNumber, signingUp, resumeGuestDraft }: { phoneNumber
 
   const complete = /^\d{6}$/.test(pin);
   const ready = !!delivery && !expired && !sending;
-  const feedback = sendFailed ? 'We couldn’t send the code. Check your number or try again.'
+  const needsCode = !!phoneNumber && !sending && (!delivery || expired);
+  const feedback = sendFailure === 'connection'
+    ? 'Can’t reach Bachao. Check your connection and tap Send again.'
+    : sendFailure ? 'We couldn’t send the code. Check your number or try again.'
     : expired ? 'That code expired. Request a new one.' : error;
   const sendLabel = seconds > 0 ? 'Resend code in 0:' + String(seconds).padStart(2, '0')
-    : sendFailed ? 'Send again' : expired ? 'Send a new code' : 'Resend code';
+    : sendFailure ? 'Send again' : expired ? 'Send a new code' : 'Resend code';
 
   async function resend() {
     if (sending || seconds > 0 || loading) return;
     setError('');
     if (await send()) {
-      setPin('');
+      // Only a replacement challenge invalidates a previously entered code.
+      if (delivery) setPin('');
       setRejected(false);
+      inputRef.current?.focus();
     }
   }
 
@@ -171,7 +177,7 @@ function VerifyPhone({ phoneNumber, signingUp, resumeGuestDraft }: { phoneNumber
               }}>
                 <VerificationDigits key={retryKey}
                   value={pin} onChange={update} input={inputRef}
-                  editable={!loading && ready} rejected={rejected}
+                  editable={!!phoneNumber && !loading} rejected={rejected}
                 />
               </Animated.View>
             </AuthReveal>
@@ -179,9 +185,11 @@ function VerifyPhone({ phoneNumber, signingUp, resumeGuestDraft }: { phoneNumber
               <Text accessibilityRole={feedback ? 'alert' : undefined} style={styles.feedbackText}>{feedback}</Text>
             </AuthReveal>
             <AuthReveal active={active} reduced={reduced} delay={0} style={styles.action}>
-              <EntryButton variant="verify" title={sending ? 'Sending code…' : loading ? 'Verifying…' : 'Verify'}
-                onPress={verify} disabled={!complete || !ready || loading} />
-              {!!phoneNumber && !sending && (
+              <EntryButton variant="verify"
+                title={sending ? 'Sending code…' : needsCode ? sendLabel : loading ? 'Verifying…' : 'Verify'}
+                onPress={needsCode ? resend : verify}
+                disabled={loading || (needsCode ? seconds > 0 : !complete || !ready)} />
+              {!!phoneNumber && !sending && !needsCode && (
                 <Pressable accessibilityRole="button" onPress={resend} disabled={seconds > 0 || loading}
                   accessibilityState={{ disabled: seconds > 0 || loading }} style={styles.resend}>
                   <Text style={[styles.resendText, seconds > 0 && styles.resendDisabled]}>{sendLabel}</Text>

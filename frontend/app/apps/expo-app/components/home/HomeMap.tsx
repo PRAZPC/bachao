@@ -2,7 +2,7 @@ import { createElement, memo, useCallback, useEffect, useRef, useState } from 'r
 import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-import { buildHomeMapHtml, homeMapShellReady, homeMapUpdate, type HomeMapState } from '../../app/services/homeMapHtml';
+import { buildHomeMapHtml, homeMapPayload, homeMapShellReady, homeMapUpdate, type HomeMapState } from '../../app/services/homeMapHtml';
 
 import { mapUserPoseScript, type MapUserPose } from '../../app/services/mapUserMarker';
 import { useMapUserPose } from '../useMapUserPose';
@@ -14,7 +14,7 @@ const origins = ['*'];
 const allowMapDocument = ({ url }: { url: string }) => url === 'about:blank';
 
 export const HomeMap = memo(function HomeMap({ state, keepLocationActive = false }: { state: HomeMapState; keepLocationActive?: boolean }) {
-  const native = useRef<WebView>(null);
+  const native = useRef<WebView<object>>(null);
   const browser = useRef<HTMLIFrameElement>(null);
   const [ambulanceImage, setAmbulanceImage] = useState<string>();
   const latestPose = useRef<MapUserPose | null>(null);
@@ -45,9 +45,9 @@ export const HomeMap = memo(function HomeMap({ state, keepLocationActive = false
   const update = useCallback(() => {
     if (Platform.OS === 'web') {
       const frame = browser.current?.contentWindow as (Window & {
-        updateHomeMap?: (state: HomeMapState) => void;
+        updateHomeMap?: (state: ReturnType<typeof homeMapPayload>) => void;
       }) | null | undefined;
-      frame?.updateHomeMap?.(latest.current);
+      frame?.updateHomeMap?.(homeMapPayload(latest.current));
     } else {
       native.current?.injectJavaScript(homeMapUpdate(latest.current));
     }
@@ -73,18 +73,27 @@ export const HomeMap = memo(function HomeMap({ state, keepLocationActive = false
     const onShellReady = (event: MessageEvent) => {
       if (event.source === browser.current?.contentWindow && event.data === homeMapShellReady) initialize();
     };
+    const frame = browser.current;
+    if (!frame) return;
+    // MapLibre can stall before requesting tiles in an about:srcdoc frame.
+    // Give the map a stable document URL for the lifetime of this frame.
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     window.addEventListener('message', onShellReady);
-    return () => window.removeEventListener('message', onShellReady);
+    frame.src = url;
+    return () => {
+      window.removeEventListener('message', onShellReady);
+      URL.revokeObjectURL(url);
+    };
   }, [initialize]);
 
   useEffect(() => { update(); }, [state, ambulanceImage, update]);
   return (
     <View style={styles.map} onLayout={resize} pointerEvents={state.activity ? 'none' : 'auto'}>
       {Platform.OS === 'web' ? createElement('iframe', {
-        ref: browser, srcDoc: html, title: 'Emergency map', onLoad: initialize,
+        ref: browser, title: 'Emergency map', onLoad: initialize,
         style: { width: '100%', height: '100%', border: 0 },
       }) : (
-        <WebView
+        <WebView<object>
           ref={native}
           source={source}
           originWhitelist={origins}
@@ -106,6 +115,6 @@ export const HomeMap = memo(function HomeMap({ state, keepLocationActive = false
 });
 
 const styles = StyleSheet.create({
-  map: { ...StyleSheet.absoluteFillObject, backgroundColor: '#ECE9E2' },
+  map: { ...StyleSheet.absoluteFill, backgroundColor: '#ECE9E2' },
   browser: { flex: 1, backgroundColor: 'transparent' },
 });

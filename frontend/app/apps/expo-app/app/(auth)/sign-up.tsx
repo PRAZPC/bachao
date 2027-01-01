@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
-  Animated, Easing, Keyboard, KeyboardAvoidingView, Platform,
+  Animated, Keyboard, KeyboardAvoidingView, Platform,
   ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
-import { useIsFocused } from '@react-navigation/native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthReturnScreen } from '../../components/auth/AuthReturnScreen';
 import { AuthReveal } from '../../components/auth/AuthReveal';
 import { EmergencyEntryCard } from '../../components/auth/EmergencyEntryCard';
+import { playVerificationWave } from '../../components/auth/playVerificationWave';
 import { SignInHeader } from '../../components/auth/SignInHeader';
 import { EntryButton } from '../../components/onboarding/EntryButton';
 import { Wave } from '../../components/onboarding/Wave';
@@ -36,8 +36,8 @@ export default function SignInScreen() {
   const visited = useRef(false);
   const signUp = useRef(false);
   const moving = useRef(false);
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>();
-  const wipe = useRef<Animated.CompositeAnimation | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelWave = useRef<(() => void) | undefined>(undefined);
   const rise = useRef(new Animated.Value(0)).current;
   const drift = useRef(new Animated.Value(0)).current;
 
@@ -55,7 +55,8 @@ export default function SignInScreen() {
     setShowSignUp(false);
     return () => {
       clearTimeout(noticeTimer.current);
-      wipe.current?.stop();
+      cancelWave.current?.();
+      cancelWave.current = undefined;
     };
   }, [active, drift, rise]);
 
@@ -83,15 +84,7 @@ export default function SignInScreen() {
     }
 
     setLeaving(true);
-    wipe.current = Animated.parallel([
-      Animated.timing(rise, {
-        toValue: 1, duration: 900, easing: Easing.bezier(0.5, 0.05, 0.25, 1), useNativeDriver: false,
-      }),
-      Animated.timing(drift, { toValue: 900 / 1100, duration: 900, easing: Easing.linear, useNativeDriver: false }),
-    ]);
-    wipe.current.start(({ finished }) => {
-      if (finished) navigate();
-    });
+    cancelWave.current = playVerificationWave(rise, drift, navigate);
   }
 
   return (

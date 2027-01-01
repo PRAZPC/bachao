@@ -5,7 +5,7 @@ import { useMapUserPose } from '../useMapUserPose';
 import { clearDevicePosition, recentPositionAge, rememberDevicePosition } from '../../app/services/devicePosition';
 
 let mockFocused = true;
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused }));
+jest.mock('expo-router', () => ({ useIsFocused: () => mockFocused }));
 jest.mock('expo-location', () => ({
   Accuracy: { Balanced: 3 },
   getForegroundPermissionsAsync: jest.fn(),

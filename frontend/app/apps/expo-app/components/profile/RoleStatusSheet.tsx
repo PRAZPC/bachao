@@ -1,7 +1,7 @@
 import { SheetBackdrop } from '../SheetMotion';
 import { useCallback, type ReactNode } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useIsFocused } from '@react-navigation/native';
+import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useIsFocused } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useFocusEffect } from 'expo-router';
@@ -18,6 +18,7 @@ export function RoleStatusSheet({ title, onBack, children, gripName = 'applicati
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android') return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;
@@ -122,7 +123,7 @@ export const roleStatusText = StyleSheet.create({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   scrim: { backgroundColor: '#11111326' },
-  bounds: { ...StyleSheet.absoluteFillObject },
+  bounds: { ...StyleSheet.absoluteFill },
   content: { gap: 10, paddingBottom: 2 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   back: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: authColors.line,

@@ -169,8 +169,8 @@ class Adb:
             raise DevError(f"Expo Go is missing. Install a build compatible with Expo SDK {sdk}: {url}")
         package = self.run("-s", serial, "shell", "dumpsys", "package", EXPO_GO)
         version = re.search(r"^\s*versionName=(\d+(?:\.\d+)+)\s*$", package, re.M)
-        if sdk == 52 and version and version[1] == "2.32.20":
-            return Result("PASS", "Expo Go 2.32.20 is the documented tested build for SDK 52", "No action needed.")
+        if sdk >= 58 and version and version[1].split(".")[0] == str(sdk):
+            return Result("PASS", f"Expo Go {version[1]} matches SDK {sdk}", "No action needed.")
         actual = f"Expo Go {version[1]}" if version else "Expo Go (version unavailable)"
         return Result("WARN", f"{actual}; SDK {sdk} compatibility is unknown",
                       f"Open the development URL to confirm, or install the SDK-specific build: {url}")

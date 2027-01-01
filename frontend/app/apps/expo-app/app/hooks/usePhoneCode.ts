@@ -12,7 +12,7 @@ type Delivery = {
 export function usePhoneCode(phone: string) {
   const [delivery, setDelivery] = useState<Delivery | null>(null);
   const [sending, setSending] = useState(!!phone);
-  const [sendFailed, setSendFailed] = useState(false);
+  const [sendFailure, setSendFailure] = useState<'connection' | 'request' | null>(null);
   const [now, setNow] = useState(Date.now);
   const pending = useRef<Promise<boolean> | null>(null);
 
@@ -21,7 +21,7 @@ export function usePhoneCode(phone: string) {
     if (pending.current) return pending.current;
 
     setSending(true);
-    setSendFailed(false);
+    setSendFailure(null);
     const request = UserService.requestPhoneCode(phone).then(receipt => {
       const receivedAt = Date.now();
       setNow(receivedAt);
@@ -31,8 +31,9 @@ export function usePhoneCode(phone: string) {
         expiresAt: receivedAt + receipt.expires_in_seconds * 1000,
       });
       return true;
-    }, () => {
-      setSendFailed(true);
+    }, (error: unknown) => {
+      const status = (error as { statusCode?: number } | null)?.statusCode;
+      setSendFailure(status === 0 ? 'connection' : 'request');
       return false;
     }).finally(() => {
       pending.current = null;
@@ -63,5 +64,5 @@ export function usePhoneCode(phone: string) {
 
   const seconds = delivery ? Math.max(0, Math.ceil((delivery.resendAt - now) / 1000)) : 0;
   const expired = !!delivery && delivery.expiresAt <= now;
-  return { delivery, sending, sendFailed, seconds, expired, send, expire };
+  return { delivery, sending, sendFailure, seconds, expired, send, expire };
 }

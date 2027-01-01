@@ -8,6 +8,7 @@ import {
   ScrollView,
   ActivityIndicator,
   BackHandler,
+  Platform,
   useWindowDimensions,
   Image,
   Pressable,
@@ -228,6 +229,7 @@ export default function OrganizationAlertsScreen() {
 
   useFocusEffect(useCallback(() => {
     if (!showDetails) return;
+    if (Platform.OS !== 'android') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       closeIncident();
       return true;

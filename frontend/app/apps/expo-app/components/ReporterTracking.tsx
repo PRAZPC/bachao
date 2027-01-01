@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, Linking, StyleSheet, View } from 'react-native';
+import { Alert, BackHandler, Linking, Platform, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -94,6 +94,7 @@ export default function ReporterTracking({
   }, []);
 
   useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (sharingOpen) return false;
       if (confirmingSafe || closeError) closeConfirmation();

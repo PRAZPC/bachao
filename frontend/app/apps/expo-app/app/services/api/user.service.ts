@@ -2,7 +2,7 @@
  * User Service
  * Handles multi-step user registration, login, and profile management
  */
-import { Platform } from 'react-native';
+import { appendImage } from '../../../lib/appendImage';
 import { API_ENDPOINTS } from '../../config/api.config';
 import ApiClient from './client';
 import type {
@@ -17,11 +17,17 @@ import type {
 
 export type EmergencyContact = { id: string; name: string; phone_number: string };
 
+// Sending or verifying a one-time code may already have succeeded on the server.
+// Return control to the form instead of replaying the same request automatically.
+const phoneCodeOptions = { retries: 0, timeoutMs: 10_000 };
+
 export class UserService {
   static requestPhoneCode(phoneNumber: string): Promise<PhoneCodeReceipt> {
-    return ApiClient.post<PhoneCodeReceipt>(API_ENDPOINTS.USERS.PHONE_CODE, { phone_number: phoneNumber }, {
-      retries: 0,
-    });
+    return ApiClient.post<PhoneCodeReceipt>(
+      API_ENDPOINTS.USERS.PHONE_CODE,
+      { phone_number: phoneNumber },
+      phoneCodeOptions,
+    );
   }
 
   /**
@@ -33,6 +39,7 @@ export class UserService {
     return ApiClient.post<RegisterStep1Response>(
       API_ENDPOINTS.USERS.REGISTER_STEP1,
       data,
+      phoneCodeOptions,
     );
   }
 
@@ -53,14 +60,14 @@ export class UserService {
     const response = await ApiClient.post<{
       is_new_user: boolean;
       session_id?: string;
-    session_expires_at?: string;
+      session_expires_at?: string;
       access_token?: string;
       message: string;
     }>(API_ENDPOINTS.USERS.VERIFY_PHONE, {
       phone_number: phoneNumber,
       otp,
       challenge_id: challengeId,
-    });
+    }, phoneCodeOptions);
 
     // If login successful, store token
     if (response.access_token) {
@@ -103,24 +110,8 @@ export class UserService {
     const formData = new FormData();
     formData.append('session_id', sessionId);
 
-    const appendFile = async (
-      field: string,
-      file: { uri: string; name: string; type: string },
-    ) => {
-      if (Platform.OS === 'web') {
-        // Web: turn the picked uri into a real file part with a filename and type.
-        const blob = await (await fetch(file.uri)).blob();
-        formData.append(
-          field,
-          new Blob([blob], { type: file.type || 'image/jpeg' }),
-          file.name,
-        );
-      } else {
-        // React Native: FormData accepts this uri/name/type shape.
-        // @ts-ignore
-        formData.append(field, { uri: file.uri, name: file.name, type: file.type });
-      }
-    };
+    const appendFile = (field: string, file: typeof userPhoto) =>
+      appendImage(formData, field, file.uri, file.name, file.type || 'image/jpeg');
 
     await appendFile('user_photo', userPhoto);
     await appendFile('citizenship_photo_front', citizenshipFront);

@@ -9,6 +9,8 @@ const config = getDefaultConfig(currentDir);
 
 module.exports = withNativeWind(config, {
   input: './app/global.css',
+  // Metro 0.88 cannot consume NativeWind 4 virtual file change events.
+  forceWriteFileSystem: true,
   projectRoot,
   inlineRem: false,
   features: {

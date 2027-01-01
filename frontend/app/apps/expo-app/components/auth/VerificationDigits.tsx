@@ -8,7 +8,7 @@ export const CODE_LENGTH = 6;
 export function VerificationDigits({ value, onChange, input, editable, rejected }: {
   value: string;
   onChange: (code: string) => void;
-  input: RefObject<TextInput>;
+  input: RefObject<TextInput | null>;
   editable: boolean;
   rejected: boolean;
 }) {
@@ -35,7 +35,7 @@ export function VerificationDigits({ value, onChange, input, editable, rejected 
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         keyboardType="number-pad"
-        autoComplete="sms-otp"
+        autoComplete="one-time-code"
         caretHidden
         editable={editable}
       />
@@ -52,9 +52,10 @@ const styles = StyleSheet.create({
   },
   digit: { color: authColors.ink, fontFamily: authFonts.digits, fontSize: 24 },
   input: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     color: 'transparent', backgroundColor: 'transparent',
-    borderWidth: 0, padding: 0, fontSize: 24,
+    // The active cell already draws the keyboard focus indicator.
+    borderWidth: 0, outlineColor: 'transparent', outlineStyle: 'solid', outlineWidth: 0, padding: 0, fontSize: 24,
   },
   highlight: { borderColor: authColors.red },
 });

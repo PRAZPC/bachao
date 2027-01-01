@@ -13,25 +13,25 @@ const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 let mockCanGoBack;
+let mockStackIndex;
 const mockDismissTo = jest.fn();
 let mockAction;
 const mockQueries = {};
 const mockClient = { invalidateQueries: jest.fn() };
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  useNavigation: () => ({ getState: () => ({ index: mockStackIndex }) }),
   useRouter: () => ({ push: mockPush, canGoBack: () => mockCanGoBack, back: mockBack, replace: mockReplace, dismissTo: mockDismissTo }),
   useLocalSearchParams: () => ({ action: mockAction }),
   Redirect: 'Redirect',
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
 }));
-jest.mock('@react-navigation/native', () => ({
-  ...jest.requireActual('@react-navigation/native'),
-  useIsFocused: () => true,
-}));
+
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
 jest.mock('react-native-reanimated', () => {
-  const actual = jest.requireActual('react-native-reanimated');
+  const actual = jest.requireActual('react-native-reanimated/mock');
   return { ...actual, __esModule: true, default: actual.default, useReducedMotion: () => true };
 });
 jest.mock('@tanstack/react-query', () => ({
@@ -59,6 +59,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockAction = 'account';
   mockCanGoBack = true;
+  mockStackIndex = 1;
   Object.assign(mockQueries, {
     user: ready({ id: 1, name: 'Test user', role: 'user' }),
     guardian: ready(null),
@@ -178,6 +179,15 @@ test('the Profile sign-out path opens confirmation and can go back without signi
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
+test('closing Account after returning from a role form cannot reopen a guest screen', async () => {
+  mockStackIndex = 0;
+  mockAction = undefined;
+  await mount();
+  act(() => action('Done').props.onPress());
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(online)/home', params: { tab: 'profile' } });
+  expect(mockBack).not.toHaveBeenCalled();
+});
+
 test('Account keeps independent tabs open and locks documents again when switched away', async () => {
   await mount();
   const tab = label => tree.root.findAllByType(Pressable).find(button =>
@@ -261,4 +271,22 @@ test('a rejected Guardian application shows the decision and reopens the form', 
   expect(mockPush).toHaveBeenCalledWith({
     pathname: '/(auth)/(profile-forms)/guardian', params: { from: 'status' },
   });
+});
+
+test.each([
+  ['guardian', 'guardian'], ['volunteer-kyc', 'volunteer'], ['organization', 'organization'],
+])('leaving %s preserves cached roles, submitting refreshes only its own status', async (role, key) => {
+  let exit;
+  function Application() {
+    exit = useRoleApplicationExit('profile', role, false);
+    return null;
+  }
+  await mount(Application);
+  act(() => exit.leave());
+  expect(mockBack).toHaveBeenCalledTimes(1);
+  expect(mockDismissTo).not.toHaveBeenCalled();
+  expect(mockClient.invalidateQueries).not.toHaveBeenCalled();
+  act(() => exit.submitted());
+  expect(mockClient.invalidateQueries).toHaveBeenCalledTimes(1);
+  expect(mockClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['profile', key, 1] });
 });

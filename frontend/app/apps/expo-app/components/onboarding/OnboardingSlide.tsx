@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
+import { BlurTargetView } from 'expo-blur';
 import Svg, { Path } from 'react-native-svg';
 
 import { entryColors, entryFonts } from '../../app/config/entryTheme';
+import { IntroPhoto } from './IntroPhoto';
 import { BadgeGlass } from './BadgeGlass';
 import type { IntroSlide } from './slides';
 
@@ -10,13 +12,16 @@ const enter = Easing.bezier(0.22, 1, 0.36, 1);
 const copyIn = Easing.bezier(0.2, 0.9, 0.25, 1);
 const cardIn = Easing.bezier(0.3, 1.5, 0.4, 1);
 
+// Keep the entrance and idle motion on the same driver for the badge transform.
+const useNativeDriver = Platform.OS !== 'android';
+
 function appear(value: Animated.Value, duration: number, delay: number, easing: (t: number) => number) {
-  return Animated.timing(value, { toValue: 1, duration, delay, easing, useNativeDriver: true });
+  return Animated.timing(value, { toValue: 1, duration, delay, easing, useNativeDriver });
 }
 
 function sway(value: Animated.Value, duration: number) {
   const timing = (toValue: number) => Animated.timing(value, {
-    toValue, duration: duration / 2, easing: Easing.inOut(Easing.ease), useNativeDriver: true,
+    toValue, duration: duration / 2, easing: Easing.inOut(Easing.ease), useNativeDriver,
     isInteraction: false,
   });
 
@@ -49,6 +54,7 @@ export function OnboardingSlide({
   reduceMotion: boolean;
 }) {
   const initialOpacity = animateEntrance && !reduceMotion ? 0 : 1;
+  const [settled, setSettled] = useState(initialOpacity === 1);
   const photo = useRef(new Animated.Value(initialOpacity)).current;
   const heading = useRef(new Animated.Value(initialOpacity)).current;
   const description = useRef(new Animated.Value(initialOpacity)).current;
@@ -59,11 +65,14 @@ export function OnboardingSlide({
   const bob = useRef(new Animated.Value(0)).current;
 
   useLayoutEffect(() => {
-    if (!animateEntrance) return;
+    if (!animateEntrance || reduceMotion) {
+      setSettled(true);
+      return;
+    }
+    setSettled(false);
 
     entrance.current?.stop();
-    for (const value of [photo, heading, description, badge]) value.setValue(reduceMotion ? 1 : 0);
-    if (reduceMotion) return;
+    for (const value of [photo, heading, description, badge]) value.setValue(0);
 
     entrance.current = Animated.parallel([
       appear(photo, 1000, 0, enter),
@@ -71,10 +80,16 @@ export function OnboardingSlide({
       appear(description, 800, 260, copyIn),
       appear(badge, 900, 400, cardIn),
     ]);
-    entrance.current.start();
+    // Visibility must not depend on the animation clock or its completion callback.
+    const timer = setTimeout(() => setSettled(true), 1350);
+    entrance.current.start(({ finished }) => {
+      if (finished) setSettled(true);
+    });
+    return () => {
+      clearTimeout(timer);
+      entrance.current?.stop();
+    };
   }, [animateEntrance, badge, description, heading, photo, reduceMotion]);
-
-  useEffect(() => () => entrance.current?.stop(), []);
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -103,6 +118,8 @@ export function OnboardingSlide({
       { scale: photo.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) },
     ],
   };
+
+  const photoTarget = useRef<View>(null);
 
   return (
     <View style={[styles.slide, { width, paddingTop: top }]}>
@@ -137,19 +154,21 @@ export function OnboardingSlide({
             ]}
           />
         ))}
-        <Animated.View style={[styles.photo, frame, artEntry]}>
-          <Image source={slide.image} resizeMode="cover" style={styles.image} />
+        <Animated.View style={[styles.photo, frame, !settled && artEntry]}>
+          <BlurTargetView ref={photoTarget} style={styles.image}>
+            <IntroPhoto source={slide.image} />
+          </BlurTargetView>
         </Animated.View>
         <Animated.View
           style={[
             styles.badge,
             slide.badge.upperRight ? styles.badgeUpper : styles.badgeLower,
             {
-              opacity: badge,
+              opacity: settled ? 1 : badge,
               transform: [
-                { scale: badge.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) },
+                { scale: settled ? 1 : badge.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) },
                 { translateY: Animated.add(
-                  badge.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }),
+                  settled ? 0 : badge.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }),
                   bob.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }),
                 ) },
               ],
@@ -157,7 +176,7 @@ export function OnboardingSlide({
           ]}
         >
           <View style={styles.badgeContent}>
-            <BadgeGlass />
+            <BadgeGlass blurTarget={photoTarget} />
             <View style={[styles.badgeIcon, { backgroundColor: slide.badge.color }]}>
               <Svg width={18} height={18} viewBox="0 0 24 24">
                 <Path d={slide.badge.path} fill="none" stroke={entryColors.white} strokeWidth={2.4} />
@@ -171,10 +190,10 @@ export function OnboardingSlide({
         </Animated.View>
       </View>
       <View style={styles.copy}>
-        <Animated.Text accessibilityRole="header" style={[styles.heading, copyMotion(heading)]}>
+        <Animated.Text accessibilityRole="header" style={[styles.heading, !settled && copyMotion(heading)]}>
           {slide.title}
         </Animated.Text>
-        <Animated.Text style={[styles.description, copyMotion(description, 0.65)]}>{slide.description}</Animated.Text>
+        <Animated.Text style={[styles.description, settled ? { opacity: 0.65 } : copyMotion(description, 0.65)]}>{slide.description}</Animated.Text>
       </View>
     </View>
   );
@@ -183,8 +202,8 @@ export function OnboardingSlide({
 const styles = StyleSheet.create({
   slide: { flex: 1, paddingHorizontal: 24 },
   art: { marginBottom: 22, marginHorizontal: 20 },
-  layer: { ...StyleSheet.absoluteFillObject },
-  photo: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
+  layer: { ...StyleSheet.absoluteFill },
+  photo: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
   image: { width: '100%', height: '100%' },
   badge: {
     position: 'absolute', maxWidth: '90%', borderRadius: 30, borderBottomLeftRadius: 8,

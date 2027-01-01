@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg from 'react-native-svg';
 
 import { authColors, authFonts } from '../../../app/config/authTheme';
+import { AuthReveal } from '../AuthReveal';
+import { AnimatedPath } from './AnimatedPath';
 
 export const profileColors = {
   sentence: '#8B8B90', focused: '#3A3A3F', blank: '#FCEBE6',
@@ -10,7 +12,6 @@ export const profileColors = {
 };
 
 export const profileEase = Easing.bezier(0.16, 1, 0.3, 1);
-const AnimatedPath = Animated.createAnimatedComponent(Path);
 const underline = 'M1 4.5C9 1 17 1 25 4.5S41 8 49 4.5 65 1 73 4.5 89 8 99 3.5';
 
 export function ProfileSentence({ prefix, suffix, index, active, dimmed, saving, reduced, error, children, options }: {
@@ -25,20 +26,7 @@ export function ProfileSentence({ prefix, suffix, index, active, dimmed, saving,
   children: ReactNode;
   options?: ReactNode;
 }) {
-  const entrance = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   const spotlight = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    if (reduced) {
-      entrance.setValue(1);
-      return;
-    }
-    const animation = Animated.timing(entrance, {
-      toValue: 1, duration: 1000, delay: 200 + index * 95, easing: profileEase, useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [entrance, index, reduced]);
 
   useEffect(() => {
     const opacity = saving ? 0.55 : dimmed ? 0.28 : 1;
@@ -55,21 +43,20 @@ export function ProfileSentence({ prefix, suffix, index, active, dimmed, saving,
 
   const tone = active ? styles.focused : undefined;
   return (
-    <Animated.View style={{
-      opacity: Animated.multiply(entrance, spotlight),
-      transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [26, 0] }) }],
-    }}>
-      <View style={styles.line}>
-        <Text style={[styles.words, tone]}>{prefix}</Text>
-        <View style={styles.blankWithPeriod}>
-          {children}
-          {suffix === '.' && <Text style={[styles.words, tone]}>.</Text>}
+    <AuthReveal active reduced={reduced} duration={1000} delay={200 + index * 95} distance={26}>
+      <Animated.View style={{ opacity: spotlight }}>
+        <View style={styles.line}>
+          <Text style={[styles.words, tone]}>{prefix}</Text>
+          <View style={styles.blankWithPeriod}>
+            {children}
+            {suffix === '.' && <Text style={[styles.words, tone]}>.</Text>}
+          </View>
+          {suffix !== '.' && <Text style={[styles.words, tone]}>{suffix}</Text>}
         </View>
-        {suffix !== '.' && <Text style={[styles.words, tone]}>{suffix}</Text>}
-      </View>
-      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      {options}
-    </Animated.View>
+        {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        {options}
+      </Animated.View>
+    </AuthReveal>
   );
 }
 

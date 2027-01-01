@@ -214,7 +214,7 @@ const VolunteerKYCScreen = () => {
         phone: formData.phoneNumber,
         documents,
       });
-      applicationExit.clearDraft();
+      applicationExit.submitted();
       if (from === 'status') {
         applicationExit.leave();
       } else if (fromAccount) {

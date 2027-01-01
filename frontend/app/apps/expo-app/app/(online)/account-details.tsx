@@ -7,11 +7,12 @@ import {
   ScrollView,
   ActivityIndicator,
   BackHandler,
+  Platform,
   Pressable,
   Image,
   useWindowDimensions,
 } from 'react-native';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
@@ -77,6 +78,7 @@ function AccountLink({ title, description, onPress }: { title: string; descripti
 export default function AccountProfile() {
   const { action } = useLocalSearchParams<{ action?: string }>();
   const router = useRouter();
+  const navigation = useNavigation();
   const { height } = useWindowDimensions();
   const queryClient = useQueryClient();
   const { canReachInternet } = useNetworkStatus();
@@ -84,11 +86,7 @@ export default function AccountProfile() {
     ApiClient.subscribeSession, ApiClient.getSessionVersion, ApiClient.getSessionVersion,
   );
 
-  useFocusEffect(useCallback(() => {
-    for (const key of [guardianProfileKey, volunteerProfileKey, organizationProfileKey]) {
-      void queryClient.invalidateQueries({ queryKey: [...key, session], exact: true });
-    }
-  }, [queryClient, session]));
+  const focused = useIsFocused();
 
   const [section, setSection] = useState<AccountSection>(action === 'applications' ? 'roles' : 'account');
   const [openPages, setOpenPages] = useState<AccountPage[]>(action === 'applications' ? ['roles'] : []);
@@ -117,7 +115,7 @@ export default function AccountProfile() {
     enabled: canReachInternet && action !== 'sign-out',
   });
 
-  const canLoadRoles = section === 'roles' && canReachInternet &&
+  const canLoadRoles = focused && section === 'roles' && canReachInternet &&
     !!userQuery.data && userQuery.data.is_verified !== false && action !== 'sign-out';
 
   // A 404 here only means the user is not a guardian, which is normal.
@@ -126,6 +124,7 @@ export default function AccountProfile() {
     queryFn: GuardiansService.findMyProfile,
     retry: false,
     enabled: canLoadRoles,
+    staleTime: 15_000,
   });
 
   const [photoAttempt, setPhotoAttempt] = useState(0);
@@ -137,19 +136,23 @@ export default function AccountProfile() {
     queryKey: [...organizationProfileKey, session],
     queryFn: () => OrganizationsService.getMine(),
     enabled: canLoadRoles,
+    staleTime: 15_000,
     retry: false,
   });
   const volunteerQuery = useQuery({
     queryKey: [...volunteerProfileKey, session],
     queryFn: () => VolunteersService.getMine(),
     enabled: canLoadRoles,
+    staleTime: 15_000,
     retry: false,
   });
 
   const goBack = useCallback(() => {
-    if (router.canGoBack()) router.back();
+    // After a role form, browser history can lead out of the signed-in stack.
+    // Only pop this sheet when there's a signed-in screen beneath it.
+    if ((navigation.getState()?.index ?? 0) > 0) router.back();
     else router.replace({ pathname: '/(online)/home', params: { tab: 'profile' } });
-  }, [router]);
+  }, [navigation, router]);
 
   const logout = async () => {
     if (logoutInFlight.current) return;
@@ -194,6 +197,7 @@ export default function AccountProfile() {
   );
 
   useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android') return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       dismiss();
       return true;

@@ -1,8 +1,8 @@
 import { coordinatesText } from '../../app/services/placeName';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
+import { BackHandler, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import ActiveReporterSos from '../ActiveReporterSos';
 import ReporterTracking, { type ReporterTrack } from '../ReporterTracking';
 import { CitizenAlerts } from '../alerts/CitizenAlerts';
 import { EmergencySheet, emergencySheetHeight, type EmergencySheetState } from '../home/EmergencySheet';
+import { toolbarLayout } from './toolbarLayout';
 import { HomeNavigation, HomeToolbar, type HomeTab } from '../home/HomeControls';
 import { HomeDrawerTabs, homeDrawerTabHeight, type HomeDrawerTab } from '../home/HomeDrawerTabs';
 import { HomeTabPane } from '../home/HomeTabPane';
@@ -222,6 +223,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
   }, [canReachInternet, guest]));
 
   useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (alertsVisible) return false;
       if (destination) { closeDirections(); return true; }
@@ -240,12 +242,14 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
   }, [alertsVisible, closeAlerts, closeDirections, closeReportLink, destination, drawerTabsOpen, hasReportLink, review, showTab, showsMapOverlay, state.kind, tracking]));
 
   const offline = manualOffline || !canReachInternet;
-  const top = Math.max(58, insets.top + 12);
   const navBottom = Math.max(22, insets.bottom + 8);
   const editingHome = keyboardShown && activeTab === 'home' && !tracking;
   const sheetBottom = editingHome ? 10 : navBottom + 74;
-  const availableHeight = height - sheetBottom - top - (editingHome ? 76 : 50);
-  const sheetHeight = Math.min(emergencySheetHeight(drawerTabsOpen ? idle : state), Math.max(0, availableHeight));
+  const requestedHeight = emergencySheetHeight(drawerTabsOpen ? idle : state);
+  const { top, compact, sheetHeight } = toolbarLayout(
+    height, insets.top, sheetBottom, review ? reviewHeight : requestedHeight, editingHome,
+  );
+  const mapControlsFit = !review || reviewHeight <= sheetHeight;
   const sheetCollapsed = drawerTabsOpen ? tabDrawerCollapsed : collapsed;
 
   function changeDrawerCollapse(next: boolean) {
@@ -301,9 +305,9 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
       <View style={styles.main} importantForAccessibility={sharingSheet ? 'no-hide-descendants' : 'auto'}>
         <HomeMap state={destination ? directionsMap ?? mapState : mapState} keepLocationActive={activeTab === 'services'} />
         <HomeTabPane name="home" active={activeTab === 'home'} reduced={reduced}>
-          <HomeToolbar top={top} location={place} accuracy={accuracy} offline={offline} onMode={guest ? undefined : changeConnectionMode}
+          <HomeToolbar top={top} compact={compact} location={place} accuracy={accuracy} offline={offline} onMode={guest ? undefined : changeConnectionMode}
             reduced={reduced} canAlert={!review && !tracking && !hasReportLink} onAlerts={guest ? undefined : toggleAlerts} alertsExpanded={alertsVisible}
-            showMapButtons={!editingHome} showRecenter={!!review || state.kind !== 'search'}
+            showMapButtons={!editingHome && mapControlsFit} showRecenter={!!review || state.kind !== 'search'}
             onRecenter={() => { setRecenter(value => value + 1); refreshLocation(); }} />
           {!tracking && hasReportLink && <ActiveReporterSos bottom={navBottom} online={!offline}
             requested={typeof reference === 'string' ? reference : ''} onFound={openLinkedTracking} onClose={closeReportLink} />}
@@ -335,11 +339,11 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
           ))}
         </HomeTabPane>
         {visited.has('activity') && <HomeTabPane name="activity" active={activeTab === 'activity'} reduced={reduced}>
-          <HomeActivity active={activeTab === 'activity'} offline={offline} animateEntrance={false} reduced={reduced} />
+          <HomeActivity active={activeTab === 'activity'} offline={offline} reduced={reduced} />
         </HomeTabPane>}
         {visited.has('services') && <HomeTabPane name="services" active={activeTab === 'services' && !destination} reduced={reduced}>
           <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-            reduced={reduced} animateEntrance={false} location={servicesDemo ? null : location} locating={!servicesDemo && locating}
+            reduced={reduced} location={servicesDemo ? null : location} locating={!servicesDemo && locating}
             locationDenied={!servicesDemo && locationDenied} onRefreshLocation={refreshLocation}
             demo={servicesDemo} offline={manualOffline} onDirections={selectDestination}
             sharing={ownShare.data?.share?.active} onShare={!guest && !servicesDemo ? () => setSharingSheet({}) : undefined}
@@ -351,7 +355,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
         </HomeTabPane>}
         {visited.has('profile') && <HomeTabPane name="profile" active={activeTab === 'profile'} reduced={reduced}>
           <ProfileTab top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-            active={activeTab === 'profile'} animateEntrance={false} reduced={reduced} location={where} offline={offline} demo={profileDemo}
+            active={activeTab === 'profile'} reduced={reduced} location={where} offline={offline} demo={profileDemo}
             onRefreshLocation={refreshLocation}
             onOpenAccount={() => router.push('/(online)/account-details')}
             onSignOut={() => router.push({ pathname: '/(online)/account-details', params: { action: 'sign-out' } })} />
@@ -361,7 +365,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
         {tracking ? <ReporterTracking key={tracking.reference} {...tracking}
           onDone={closeTracking} onReturnHome={returnHomeAfterTracking}
           sharingOpen={!!sharingSheet} onShare={() => setSharingSheet({ reference: tracking.reference })} onMapChange={setTrackingMap} onSheetHeight={setTrackingHeight} /> :
-          !editingHome && !destination && !hasReportLink && <HomeNavigation guest={guest} selected={activeTab} bottom={navBottom} reduced={reduced} onSelect={selectTab} />}
+          !editingHome && !destination && !hasReportLink && <HomeNavigation guest={guest} selected={activeTab} bottom={navBottom} reduced={reduced} disabled={reviewBusy} onSelect={selectTab} />}
 
       </View>
       {sharingSheet && <LiveLocationSheet reference={sharingSheet.reference} offline={offline}

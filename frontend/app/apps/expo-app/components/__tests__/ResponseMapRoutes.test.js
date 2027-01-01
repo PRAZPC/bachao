@@ -1,4 +1,4 @@
-import { homeMapUpdate } from '../../app/services/homeMapHtml';
+import { homeMapPayload, homeMapUpdate } from '../../app/services/homeMapHtml';
 import { incidentMapRoute, incidentPins, mapRouteStyles, responseMapRoute } from '../../app/services/mapHtml';
 
 const reporter = { lat: 27.7, lng: 85.3 };
@@ -32,4 +32,17 @@ test('reports overlay data to Home without putting a hint into the route used fo
   );
   expect(homeMapUpdate({ ...state, tracking: { ...tracking, route: road } })).toContain('"tone":"incoming"');
   expect(homeMapUpdate({ ...state, tracking: { ...tracking, guardian: null } })).toContain('"overlay":null');
+});
+
+test('web receives the same camera, route and marker data as the native map', () => {
+  const state = {
+    point: reporter, bottom: 300, activity: false, recenter: 0, reducedMotion: true,
+    tracking: { reference: 'test-report', point: reporter, guardian: responder, route: road },
+  };
+  const payload = homeMapPayload(state);
+  expect(payload.point.zoom).toBe(16);
+  expect(payload.tracking.overlay).toEqual({ tone: 'incoming', points: road });
+  expect(homeMapUpdate(state)).toContain(JSON.stringify(payload));
+  const directions = { destination: responder, route: [...road].reverse() };
+  expect(homeMapPayload({ ...state, tracking: null, directions }).directions).toMatchObject(directions);
 });

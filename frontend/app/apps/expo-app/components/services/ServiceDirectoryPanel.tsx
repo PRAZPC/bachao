@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   fullImage: { width: '100%', height: '100%' },
   content: { paddingHorizontal: 14, gap: 12 },
-  titlePanel: { borderRadius: 28, paddingVertical: 10, paddingLeft: 20, paddingRight: 12 },
+  titlePanel: { alignSelf: 'flex-start', borderRadius: 24, paddingVertical: 8, paddingHorizontal: 18 },
   title: { fontFamily: authFonts.heading, fontSize: 28, lineHeight: 30, letterSpacing: -.98, color: authColors.ink },
   panel: { borderRadius: 28, padding: 14 },
   panelHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginHorizontal: 2, marginBottom: 12, gap: 6 },

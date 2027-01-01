@@ -1,3 +1,4 @@
+import { File, Paths } from 'expo-file-system';
 import RegistrationDraft, { RegistrationPhotoRejected } from '../../app/services/registrationDraft';
 import { UserService } from '../../app/services/api';
 import ApiClient from '../../app/services/api/client';
@@ -107,6 +108,33 @@ function startWithPhotos() {
 }
 
 const profile = { name: 'Test Citizen', age: 30, email: 'citizen@example.test' };
+
+test('registration sends three readable files through Expo fetch', async () => {
+  const images = [
+    ['photo', 'user_photo', 'selfie.jpg'],
+    ['citizenshipFront', 'citizenship_photo_front', 'front.png'],
+    ['citizenshipBack', 'citizenship_photo_back', 'back.jpg'],
+  ];
+  RegistrationDraft.start('phone-a', 'session-a');
+  const append = jest.spyOn(FormData.prototype, 'append');
+  try {
+    images.forEach(([slot, , name], index) => {
+      const file = new File(Paths.cache, name);
+      file.create({ overwrite: true });
+      file.write(new Uint8Array([index, 42]));
+      RegistrationDraft.selectPhoto(slot)(file.uri);
+    });
+    ApiClient.upload.mockResolvedValueOnce({ message: 'Registered' });
+    await RegistrationDraft.submit(profile);
+    for (const [index, [, field, name]] of images.entries()) {
+      const [, part] = append.mock.calls.find(([key]) => key === field);
+      expect(part.name).toBe(name);
+      expect(await part.bytes()).toEqual(new Uint8Array([index, 42]));
+    }
+  } finally {
+    append.mockRestore();
+  }
+});
 
 test.each([
   ['user_photo', 'photo'],

@@ -4,6 +4,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { FadeInUp, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 export const sheetEnter = FadeInUp.duration(180);
+const dismissDuration = 130;
 
 export function useSheetDismiss(onDismiss: () => void, reduced: boolean, enabled = true, animateExit = false, onGestureDismiss?: () => void) {
   const offset = useSharedValue(0);
@@ -12,7 +13,20 @@ export function useSheetDismiss(onDismiss: () => void, reduced: boolean, enabled
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
 
-  useEffect(() => () => cancelAnimation(visibility), [visibility]);
+  const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const finishDismiss = useCallback(() => {
+    if (dismissTimer.current === null) return;
+    clearTimeout(dismissTimer.current);
+    dismissTimer.current = null;
+    onDismiss();
+  }, [onDismiss]);
+
+  useEffect(() => () => {
+    if (dismissTimer.current !== null) clearTimeout(dismissTimer.current);
+    dismissTimer.current = null;
+    cancelAnimation(visibility);
+  }, [visibility]);
 
   const dismiss = useCallback(() => {
     if (!enabled || closingRef.current) return;
@@ -22,10 +36,12 @@ export function useSheetDismiss(onDismiss: () => void, reduced: boolean, enabled
     }
     closingRef.current = true;
     setClosing(true);
-    visibility.value = withTiming(0, { duration: 130 }, finished => {
-      if (finished) runOnJS(onDismiss)();
+    // Remove the modal backdrop even when native completion is interrupted.
+    dismissTimer.current = setTimeout(finishDismiss, dismissDuration + 90);
+    visibility.value = withTiming(0, { duration: dismissDuration }, finished => {
+      if (finished) runOnJS(finishDismiss)();
     });
-  }, [animateExit, enabled, onDismiss, reduced, visibility]);
+  }, [animateExit, enabled, finishDismiss, onDismiss, reduced, visibility]);
   const finishGesture = onGestureDismiss ?? dismiss;
   const gesture = useMemo(() => Gesture.Pan()
     .enabled(enabled && !closing)

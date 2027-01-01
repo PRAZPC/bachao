@@ -31,7 +31,7 @@ export type HomeMapState = {
   reducedMotion: boolean;
 };
 
-export function homeMapUpdate(state: HomeMapState) {
+export function homeMapPayload(state: HomeMapState) {
   const point = cleanView(state.point ? { ...state.point, zoom: homeMapDefault.zoom } : null);
   const tracking = state.tracking && {
     reference: state.tracking.reference,
@@ -45,8 +45,12 @@ export function homeMapUpdate(state: HomeMapState) {
   const directions = destination && state.directions
     ? { destination, route: cleanRoute(state.directions.route) }
     : undefined;
+  return { ...state, point, tracking, directions };
+}
+
+export function homeMapUpdate(state: HomeMapState) {
   return 'window.updateHomeMap && window.updateHomeMap(' +
-    JSON.stringify({ ...state, point, tracking, directions }) + '); true;';
+    JSON.stringify(homeMapPayload(state)) + '); true;';
 }
 
 export function buildHomeMapHtml(android: boolean) {

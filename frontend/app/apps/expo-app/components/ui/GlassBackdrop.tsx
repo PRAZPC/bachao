@@ -1,12 +1,12 @@
 import { useId, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { BlurView, type BlurViewProps } from 'expo-blur';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { getGlassMaterial, glassCardTints, mapGlassTint, white, type GlassCardTint, type GlassVariant } from './glassMaterial';
 
 const android = Platform.OS === 'android';
 
-export function GlassBackdrop({ variant, tone, overMap = false }: { variant: GlassVariant; tone?: GlassCardTint; overMap?: boolean }) {
+export function GlassBackdrop({ variant, tone, overMap = false, blurTarget }: { variant: GlassVariant; tone?: GlassCardTint; overMap?: boolean } & Pick<BlurViewProps, 'blurTarget'>) {
   const material = getGlassMaterial(variant);
   const id = 'glass-' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -27,17 +27,17 @@ export function GlassBackdrop({ variant, tone, overMap = false }: { variant: Gla
         });
       } : undefined}
     >
-      {/* Android's window capture omits the hardware WebView used by the map. */}
-      {(!android || material.androidBlur) && (
+      {(!android || (material.androidBlur && blurTarget)) && (
         <BlurView
           intensity={android ? 1 : material.blur}
           blurReductionFactor={1 / material.blur}
           tint={android ? 'default' : 'regular'}
-          experimentalBlurMethod="dimezisBlurView"
+          blurTarget={blurTarget}
+          blurMethod="dimezisBlurViewSdk31Plus"
           style={StyleSheet.absoluteFill}
         />
       )}
-      <View style={[StyleSheet.absoluteFillObject, { backgroundColor: tone ? glassCardTints[tone] : white(overMap ? mapGlassTint.fill : material.fill) }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: tone ? glassCardTints[tone] : white(overMap ? mapGlassTint.fill : material.fill) }]} />
       {material.stops && width > 0 && height > 0 && (
         <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
           <Defs>
@@ -53,7 +53,7 @@ export function GlassBackdrop({ variant, tone, overMap = false }: { variant: Gla
         </Svg>
       )}
       {variant !== 'profileSheet' && variant !== 'profileScrim' && (
-        <View style={[StyleSheet.absoluteFillObject, styles.highlight, material.bottomHighlight && styles.bottom]} />
+        <View style={[StyleSheet.absoluteFill, styles.highlight, material.bottomHighlight && styles.bottom]} />
       )}
     </View>
   );

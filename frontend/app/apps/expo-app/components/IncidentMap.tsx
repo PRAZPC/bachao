@@ -24,7 +24,7 @@ type IncidentMapWindow = Window & {
 };
 
 export default function IncidentMap({ pins, height = 220, view = null, fill = false, route = null }: IncidentMapProps) {
-  const webRef = useRef<WebView>(null);
+  const webRef = useRef<WebView<object>>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const latestPose = useRef<MapUserPose | null>(null);
   const pushPose = useCallback((pose: MapUserPose | null) => {
@@ -121,7 +121,7 @@ export default function IncidentMap({ pins, height = 220, view = null, fill = fa
           style: { width: '100%', height: '100%', border: 0 },
         })
       ) : (
-        <WebView
+        <WebView<object>
           ref={webRef}
           source={{ html }}
           originWhitelist={['*']}

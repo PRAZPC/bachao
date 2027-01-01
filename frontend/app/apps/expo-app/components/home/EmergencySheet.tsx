@@ -130,7 +130,7 @@ export function EmergencySheet({ bottom, height, state, collapsed, reduced, tile
                       <Text accessibilityRole="header" style={styles.heading}>What&apos;s your emergency?</Text>
                       <Pressable accessibilityRole="button" accessibilityLabel="Search problems"
                         onPress={() => go({ kind: 'search' })} style={styles.searchButton}>
-                        <HomeIcon name="search" />
+                        <HomeIcon name="search" size={19} />
                       </Pressable>
                     </View>
                   ) : (
@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, minHeight: 0 },
   headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: headingHeight, marginBottom: headingMarginBottom, paddingHorizontal: 4, gap: 6 },
   heading: { fontFamily: authFonts.heading, fontSize: 22, letterSpacing: -0.44, color: authColors.ink, flexShrink: 1 },
-  searchButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  searchButton: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.70)', borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
   searchCircle: { height: 40, width: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: 1, borderColor: authColors.line, alignItems: 'center', justifyContent: 'center' },
   grid: { gap: gridGap, paddingBottom: gridPaddingBottom },
   tileRow: { flexDirection: 'row', gap: gridGap },
