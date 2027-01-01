@@ -1,7 +1,6 @@
-"""Road route between a guardian and an alert, from the public OSRM demo server.
+"""Road route between a guardian and an alert from the configured OSRM endpoint.
 
-Development use only: the demo server has no guarantees and a usage policy. Before deployment switch to a
-keyed free-tier provider and check its terms. The positions go to that third party.
+The default public demo is for development. The route endpoint receives both positions.
 
 - Uses urllib only (the backend has no HTTP client library), with a short timeout.
 - Never raises: any failure (offline, timeout, bad answer) returns None and the caller keeps its straight-line estimate.
@@ -20,11 +19,11 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import Optional
 
+from core.config import settings
 from services.guardian_tracking import distance_m
 
 logger = logging.getLogger("bachao.routing")
 
-OSRM_URL = "https://router.project-osrm.org/route/v1/driving"
 TIMEOUT_S = 4
 CACHE_OK_S = 30
 CACHE_FAIL_S = 10
@@ -142,7 +141,7 @@ def road_route_diagnostics(lat1, lng1, lat2, lng2, fetch_json=None) -> RouteDiag
             cached = hit.diagnostic
             if cached.route is None or _matches_endpoints(cached.route, lat1, lng1, lat2, lng2):
                 return cached
-    url = "%s/%.5f,%.5f;%.5f,%.5f?overview=full&geometries=geojson&steps=false" % (OSRM_URL, lng1, lat1, lng2, lat2)
+    url = "%s/%.5f,%.5f;%.5f,%.5f?overview=full&geometries=geojson&steps=false" % (str(settings.OSRM_ROUTE_URL).rstrip("/"), lng1, lat1, lng2, lat2)
     try:
         body = (fetch_json or _http_json)(url, TIMEOUT_S)
     except (json.JSONDecodeError, UnicodeError):

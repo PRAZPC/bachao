@@ -105,7 +105,9 @@ stateDiagram-v2
 
 ## Live guardian tracking
 
-The phone sends its position to `POST /api/guardians/location`. While the guardian's alert is in the ACCEPTED stage the answer carries `next_update_in_s` (between 5 and 60 seconds, from the distance and an assumed speed of 10 m/s; 60 when the guardian barely moved), and the server publishes `GUARDIAN_LOCATION` to staff. Only the latest position is stored. The numbers are untuned assumptions (`services/guardian_tracking.py`, I-79). The road route comes from `services/routing.py` (public OSRM demo server, development only, I-96).
+The phone sends its position to `POST /api/guardians/location`. While the guardian's alert is in the ACCEPTED stage the answer carries `next_update_in_s` (between 5 and 60 seconds, from the distance and an assumed speed of 10 m/s; 60 when the guardian barely moved), and the server publishes `GUARDIAN_LOCATION` to staff. Only the latest position is stored. The numbers are untuned assumptions (`services/guardian_tracking.py`, I-79). The reporter receives the position before the road route is ready. The route and driving estimate can arrive on a later status poll. #110
+
+`services/routing.py` reads `OSRM_ROUTE_URL` from the backend environment. Set it to the full route endpoint, such as `http://osrm:5000/route/v1/driving`, when running your own OSRM service. Bachao appends the two coordinates and route options. The URL accepts HTTP or HTTPS and has no credentials, query string, or fragment. When unset, the backend uses the public OSRM demo for development. The configured provider receives both coordinates. [OSRM deployment guide](https://github.com/Project-OSRM/osrm-backend#using-docker) · [Public demo limits](https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server)
 
 ## Severity
 
