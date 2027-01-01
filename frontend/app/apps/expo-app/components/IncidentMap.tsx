@@ -19,7 +19,7 @@ interface IncidentMapProps {
 type IncidentMapWindow = Window & {
   updateUserPose?: (pose: MapUserPose | null) => void;
   __setPins?: (pins: MapPin[]) => void;
-  __setView?: (lat: number, lng: number, zoom: number) => void;
+  __setView?: (lat: number, lng: number, zoom: number, token?: number) => void;
   __setRoute?: (route: MapRoute | null) => void;
 };
 
@@ -55,7 +55,7 @@ export default function IncidentMap({ pins, height = 220, view = null, fill = fa
       try {
         const w = frameRef.current?.contentWindow as IncidentMapWindow | undefined;
         if (w && typeof w.__setPins === 'function') w.__setPins(cleanPins(current.pins));
-        if (w && cv && typeof w.__setView === 'function') w.__setView(cv.lat, cv.lng, cv.zoom);
+        if (w && cv && typeof w.__setView === 'function') w.__setView(cv.lat, cv.lng, cv.zoom, cv.token);
         if (w && typeof w.__setRoute === 'function') w.__setRoute(current.overlay);
       } catch {
         // the page is not ready; it holds the first pins
@@ -86,7 +86,7 @@ export default function IncidentMap({ pins, height = 220, view = null, fill = fa
     if (Platform.OS === 'web') {
       try {
         const w = frameRef.current?.contentWindow as IncidentMapWindow | undefined;
-        if (w && typeof w.__setView === 'function') w.__setView(cv.lat, cv.lng, cv.zoom);
+        if (w && typeof w.__setView === 'function') w.__setView(cv.lat, cv.lng, cv.zoom, cv.token);
       } catch {
         // the page is not ready yet; pushLatest runs when it loads
       }

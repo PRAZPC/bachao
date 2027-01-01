@@ -495,7 +495,7 @@ export default function GuardianIncidentsScreen() {
       {outcome && <GuardianOutcome kind={outcome} onBack={() => { setOutcome(null); setNotice(null); }} />}
       {!outcome && shown && <GuardianResponseSheet title={heading} onBack={closeResponse}
         map={<IncidentMap fill pins={incidentPins(shown.latitude, shown.longitude, shown.type, myPos)}
-          view={{ lat: shown.latitude, lng: shown.longitude, zoom: homeMapDefault.zoom }} route={myAlertRoute(myAlert)} />}>
+          view={{ lat: shown.latitude, lng: shown.longitude, zoom: homeMapDefault.zoom, token: shown.id }} route={myAlertRoute(myAlert)} />}>
         {notice?.kind === 'error' && <Text accessibilityRole="alert" style={styles.responseError}>{notice.text}</Text>}
         {selected ? (
           <>
