@@ -21,7 +21,12 @@ export function useRoleApplicationExit(from: string | undefined, role: keyof typ
   const fromProfile = from === 'profile' || fromStatus;
   const leave = useCallback(() => {
     if (fromStatus && statusRoute) router.dismissTo(statusRoute);
-    else if (fromProfile) router.dismissTo({ pathname: '/(online)/account-details', params: { action: 'applications' } });
+    else if (fromProfile) {
+      // The Account sheet was already open. Pop the form to keep the Profile
+      // screen under that sheet and preserve the selected account tab.
+      if (router.canGoBack()) router.back();
+      else router.dismissTo({ pathname: '/(online)/account-details', params: { action: 'applications' } });
+    }
     else if (router.canGoBack()) router.back();
     else router.replace('/(online)/account-details');
   }, [fromProfile, fromStatus, router, statusRoute]);

@@ -283,6 +283,8 @@ test.each([
   }
   await mount(Application);
   act(() => exit.leave());
+  expect(mockBack).toHaveBeenCalledTimes(1);
+  expect(mockDismissTo).not.toHaveBeenCalled();
   expect(mockClient.invalidateQueries).not.toHaveBeenCalled();
   act(() => exit.submitted());
   expect(mockClient.invalidateQueries).toHaveBeenCalledTimes(1);
