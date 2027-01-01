@@ -339,11 +339,11 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
           ))}
         </HomeTabPane>
         {visited.has('activity') && <HomeTabPane name="activity" active={activeTab === 'activity'} reduced={reduced}>
-          <HomeActivity active={activeTab === 'activity'} offline={offline} animateEntrance={false} reduced={reduced} />
+          <HomeActivity active={activeTab === 'activity'} offline={offline} reduced={reduced} />
         </HomeTabPane>}
         {visited.has('services') && <HomeTabPane name="services" active={activeTab === 'services' && !destination} reduced={reduced}>
           <ServiceDirectory top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-            reduced={reduced} animateEntrance={false} location={servicesDemo ? null : location} locating={!servicesDemo && locating}
+            reduced={reduced} location={servicesDemo ? null : location} locating={!servicesDemo && locating}
             locationDenied={!servicesDemo && locationDenied} onRefreshLocation={refreshLocation}
             demo={servicesDemo} offline={manualOffline} onDirections={selectDestination}
             sharing={ownShare.data?.share?.active} onShare={!guest && !servicesDemo ? () => setSharingSheet({}) : undefined}
@@ -355,7 +355,7 @@ export function HomeExperience({ guest = false, startInServices = false, legacyE
         </HomeTabPane>}
         {visited.has('profile') && <HomeTabPane name="profile" active={activeTab === 'profile'} reduced={reduced}>
           <ProfileTab top={Math.max(60, insets.top + 18)} bottom={navBottom + 108}
-            active={activeTab === 'profile'} animateEntrance={false} reduced={reduced} location={where} offline={offline} demo={profileDemo}
+            active={activeTab === 'profile'} reduced={reduced} location={where} offline={offline} demo={profileDemo}
             onRefreshLocation={refreshLocation}
             onOpenAccount={() => router.push('/(online)/account-details')}
             onSignOut={() => router.push({ pathname: '/(online)/account-details', params: { action: 'sign-out' } })} />

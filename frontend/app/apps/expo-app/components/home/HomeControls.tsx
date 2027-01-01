@@ -1,8 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { GestureDetector } from 'react-native-gesture-handler';
+import Reanimated, { Easing as MotionEasing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { authColors, authFonts } from '../../app/config/authTheme';
 import { firstMapButtonOffset, mapButtonSize, secondMapButtonOffset } from './toolbarLayout';
+import { TabSelectionLens, TAB_HOLD_MS, activeTabVisual, tabHaloSize, useTabLens } from './TabSelectionLens';
 import { HomeGlass } from './HomeGlass';
 import { HomeIcon, type HomeIconName } from './HomeIcon';
 
@@ -11,6 +15,8 @@ export type HomeTab = typeof tabs[number];
 const tabNames: Record<HomeTab, string> = { home: 'Home', services: 'Services', activity: 'Activity', profile: 'Profile' };
 const guestTabs: readonly HomeTab[] = ['home', 'services', 'profile'];
 const segmentEase = Easing.bezier(0.34, 1.3, 0.5, 1);
+const indicatorEase = MotionEasing.bezier(0.22, 1, 0.36, 1);
+const indicatorDuration = 360;
 
 export function HomeToolbar({ top, compact = false, location, accuracy, offline, onMode, onAlerts, alertsExpanded, onRecenter, canAlert, showRecenter, showMapButtons = true, reduced }: {
   top: number; compact?: boolean; location: string; accuracy: string; offline: boolean; onMode?: (offline: boolean) => void;
@@ -77,43 +83,71 @@ export function HomeNavigation({ selected = 'home', bottom, reduced, onSelect, g
 }) {
   const visibleTabs = guest ? guestTabs : tabs;
   const selectedIndex = visibleTabs.indexOf(selected);
-  const position = useRef(new Animated.Value(selectedIndex)).current;
+  const indicatorPosition = useSharedValue(selectedIndex);
   const [slotWidth, setSlotWidth] = useState(0);
+  const glassDestination = useRef<HomeTab | null>(null);
+
+  const commitLens = useCallback((index: number) => {
+    const tab = visibleTabs[index];
+    if (tab && tab !== selected) {
+      glassDestination.current = tab;
+      onSelect(tab);
+    }
+  }, [onSelect, selected, visibleTabs]);
+  const lens = useTabLens(slotWidth, visibleTabs.length, reduced, commitLens);
+
+  function tapTab(tab: HomeTab) {
+    glassDestination.current = null;
+    onSelect(tab);
+  }
 
   useLayoutEffect(() => {
-    if (reduced) {
-      position.setValue(selectedIndex);
-      return;
-    }
-    const animation = Animated.timing(position, {
-      toValue: selectedIndex, duration: 360, easing: segmentEase, useNativeDriver: true,
+    const fromGlass = glassDestination.current === selected;
+    glassDestination.current = null;
+    // Reanimated continues a tap from the current position and snaps a glass selection into place.
+    indicatorPosition.value = fromGlass || reduced ? selectedIndex : withTiming(selectedIndex, {
+      duration: indicatorDuration,
+      easing: indicatorEase,
     });
-    animation.start();
-    return () => animation.stop();
-  }, [position, reduced, selectedIndex]);
+  }, [indicatorPosition, reduced, selected, selectedIndex]);
+
+  const indicatorMotion = useAnimatedStyle(() => ({
+    transform: [{ translateX: indicatorPosition.value * slotWidth }],
+  }));
 
   return (
-    <HomeGlass style={[styles.navigation, { bottom }]}>
-      <View style={styles.navRow} onLayout={event => setSlotWidth(event.nativeEvent.layout.width / visibleTabs.length)}>
-        {slotWidth > 0 && (
-          <Animated.View testID="home-tab-indicator" pointerEvents="none" style={[styles.knobRing, {
-            left: (slotWidth - 62) / 2,
-            transform: [{ translateX: position.interpolate({ inputRange: [0, 1], outputRange: [0, slotWidth] }) }],
-          }]}>
-            <View style={styles.knob} />
-          </Animated.View>
-        )}
-        {visibleTabs.map(tab => (
-          <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={guest && tab === 'profile' ? 'Sign in' : tabNames[tab]}
-            accessibilityState={{ selected: selected === tab }} onPress={() => onSelect(tab)} style={styles.navItem}>
-            <View pointerEvents="none" style={styles.navIcon}>
-              {guest && tab === 'profile' ? <Text style={styles.modeLabel}>Sign in</Text>
-                : <HomeIcon name={tab as HomeIconName} size={22} color={selected === tab ? '#fff' : '#55555A'} />}
-            </View>
-          </Pressable>
-        ))}
-      </View>
-    </HomeGlass>
+    <View pointerEvents="box-none" style={[styles.navigationPosition, { bottom }]}>
+      <HomeGlass style={styles.navigation}>
+        <GestureDetector gesture={lens.gesture} touchAction="none">
+          <View style={styles.navRow} onLayout={event => setSlotWidth(event.nativeEvent.layout.width / visibleTabs.length)}>
+            {slotWidth > 0 && (
+              <Reanimated.View testID="home-tab-indicator" pointerEvents="none"
+                style={[styles.knobRing, { left: (slotWidth - tabHaloSize) / 2 }, activeTabVisual.halo,
+                  indicatorMotion, lens.selectionVisibility]}>
+                <View style={activeTabVisual.circle} />
+              </Reanimated.View>
+            )}
+            {visibleTabs.map(tab => (
+              <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={guest && tab === 'profile' ? 'Sign in' : tabNames[tab]}
+                accessibilityState={{ selected: selected === tab }} onPress={() => tapTab(tab)}
+                delayLongPress={TAB_HOLD_MS} onLongPress={() => undefined} style={styles.navItem}>
+                <View pointerEvents="none" style={styles.navIcon}>
+                  {guest && tab === 'profile' ? <Text style={styles.modeLabel}>Sign in</Text>
+                    : <>
+                      <HomeIcon name={tab as HomeIconName} size={22} color="#55555A" />
+                      {selected === tab && <Reanimated.View style={[StyleSheet.absoluteFill, lens.selectionVisibility]}>
+                        <HomeIcon name={tab as HomeIconName} size={22} color="#fff" />
+                      </Reanimated.View>}
+                    </>}
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        </GestureDetector>
+      </HomeGlass>
+      {slotWidth > 0 && <TabSelectionLens motion={lens.motion} circleMotion={lens.circleMotion} slotWidth={slotWidth}
+        icons={visibleTabs.map(tab => guest && tab === 'profile' ? undefined : tab)} />}
+    </View>
   );
 }
 
@@ -143,10 +177,10 @@ const styles = StyleSheet.create({
   recenter: { top: secondMapButtonOffset },
   recenterAlone: { top: firstMapButtonOffset },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  navigation: { position: 'absolute', left: 22, right: 22, height: 64, borderRadius: 32, paddingHorizontal: 6, zIndex: 9 },
+  navigationPosition: { position: 'absolute', left: 22, right: 22, zIndex: 9 },
+  navigation: { height: 64, borderRadius: 32, paddingHorizontal: 6 },
   navRow: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   navItem: { height: '100%', flex: 1, alignItems: 'center', justifyContent: 'center' },
-  knobRing: { position: 'absolute', width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.5)' },
+  knobRing: { position: 'absolute' },
   navIcon: { zIndex: 3, elevation: 5 },
-  knob: { width: 52, height: 52, borderRadius: 26, backgroundColor: authColors.red, elevation: 4, shadowColor: authColors.red, shadowOpacity: 0.32, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
 });
