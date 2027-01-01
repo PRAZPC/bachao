@@ -1,4 +1,6 @@
+from datetime import datetime, timezone
 from unittest import TestCase
+from unittest.mock import patch
 
 from fastapi import HTTPException
 from sqlalchemy import create_engine
@@ -66,6 +68,23 @@ class ResponderDetailsTests(TestCase):
         for user in (self.admin, self.other, self.assignee):
             with self.assertRaises(HTTPException):
                 self.contact(user)
+
+    def test_reporter_receives_current_position_before_road_geometry(self):
+        self.guardian.current_lat = 27.70012
+        self.guardian.current_lng = 85.31034
+        self.guardian.last_location_update = datetime.now(timezone.utc)
+        self.db.commit()
+
+        with patch("api.sos.reporter_road_route", return_value=None) as route:
+            guardian = get_sos_status(self.report.external_id, self.reporter, self.db)["guardian"]
+            self.assertEqual((guardian["latitude"], guardian["longitude"]), (27.70012, 85.31034))
+            self.assertIsNone(guardian["route"])
+            route.assert_called_once_with(27.70012, 85.31034, 27.71, 85.32)
+
+            staff_guardian = get_sos_status(self.report.external_id, self.admin, self.db)["guardian"]
+            self.assertIsNone(staff_guardian["latitude"])
+            self.assertIsNone(staff_guardian["route"])
+            self.assertEqual(route.call_count, 1)
 
     def test_revocation_verification_and_closure_remove_call_access(self):
         self.save(share_phone=True)
