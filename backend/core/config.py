@@ -1,3 +1,4 @@
+from pydantic import AnyHttpUrl, field_validator
 from pydantic_settings import BaseSettings
 from typing import List
 
@@ -17,6 +18,7 @@ class Settings(BaseSettings):
     # Updated CORS origins to include React Native/Expo development
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:8081,http://localhost:19000,http://localhost:19006,exp://localhost:19000,exp://192.168.1.1:19000,exp://192.168.1.65:8081"
     DATABASE_URL: str = "sqlite:///./bachao.db"
+    OSRM_ROUTE_URL: AnyHttpUrl = AnyHttpUrl("https://router.project-osrm.org/route/v1/driving")
     
 
     SECRET_KEY: str = "your-secret-key-change-in-production"
@@ -27,6 +29,13 @@ class Settings(BaseSettings):
     # Include exception type, message and traceback in 500 responses.
     # Keep False everywhere except short local debugging sessions; debug mode alone does not enable it.
     EXPOSE_ERROR_DETAILS: bool = False
+
+    @field_validator("OSRM_ROUTE_URL")
+    @classmethod
+    def route_url_without_credentials_or_query(cls, url: AnyHttpUrl) -> AnyHttpUrl:
+        if any(part is not None for part in (url.username, url.password, url.query, url.fragment)):
+            raise ValueError("Set the OSRM route endpoint without credentials, a query string or a fragment.")
+        return url
 
     @property
     def allowed_origins_list(self) -> List[str]:

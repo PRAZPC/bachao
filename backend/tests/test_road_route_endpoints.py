@@ -3,6 +3,9 @@ from threading import Event
 from unittest import TestCase
 from unittest.mock import patch
 
+from pydantic import ValidationError
+
+from core.config import Settings
 from services import routing
 from services.routing import clear_cache, reporter_road_route, road_route_diagnostics
 
@@ -24,6 +27,24 @@ class RoadRouteEndpointTests(TestCase):
         ]))
         self.assertIsNone(result.category)
         self.assertEqual(result.route["minutes"], 4)
+
+    def test_uses_the_configured_route_endpoint_for_provider_requests(self):
+        configuration = Settings(OSRM_ROUTE_URL="http://osrm:5000/routes/driving/")
+        with patch.object(routing, "settings", configuration), patch.object(
+            routing, "_http_json", return_value=provider_answer([[85.3, 27.7], [85.31, 27.71]]),
+        ) as provider:
+            self.assertIsNotNone(road_route_diagnostics(27.7, 85.3, 27.71, 85.31).route)
+            provider.assert_called_once_with(
+                "http://osrm:5000/routes/driving/85.30000,27.70000;85.31000,27.71000"
+                "?overview=full&geometries=geojson&steps=false",
+                routing.TIMEOUT_S,
+            )
+
+    def test_rejects_route_endpoints_with_an_unsupported_scheme_or_url_parameters(self):
+        for url in ("file:///route", "https://osrm/route?key=example", "https://osrm/route#profile",
+                    "https://user:password@osrm/route"):
+            with self.subTest(url=url), self.assertRaises(ValidationError):
+                Settings(OSRM_ROUTE_URL=url)
 
     def test_rejects_a_route_snapped_to_a_distant_road(self):
         for points in (
