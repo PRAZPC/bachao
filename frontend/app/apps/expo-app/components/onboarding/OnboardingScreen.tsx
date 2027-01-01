@@ -27,11 +27,17 @@ export function OnboardingScreen({
   const insets = useSafeAreaInsets();
   const [page, setPage] = useState(0);
   const currentPage = useRef(0);
+  const [settledPage, setSettledPage] = useState<number | null>(0);
   const [entrancePage, setEntrancePage] = useState<number | null>(0);
   const visitedPages = useRef(new Set([0]));
   const [waveSize, setWaveSize] = useState({ width, height });
   const [leaving, setLeaving] = useState(false);
   const position = useRef(new Animated.Value(0)).current;
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelSettle = useCallback(() => {
+    if (settleTimer.current !== null) clearTimeout(settleTimer.current);
+    settleTimer.current = null;
+  }, []);
   const swipeStart = useRef<{ page: number; position: number } | null>(null);
   const rise = useRef(new Animated.Value(0)).current;
   const drift = useRef(new Animated.Value(0)).current;
@@ -39,21 +45,31 @@ export function OnboardingScreen({
   const { pageWidth, top, bottom, imageHeight } = introLayout(width, height, insets.top, insets.bottom);
 
   const settleOnPage = useCallback((target: number) => {
+    cancelSettle();
     if (reduceMotion) {
       position.setValue(target);
+      setSettledPage(target);
       return;
     }
 
+    setSettledPage(null);
+    // Expo Go on Android can leave this transform at its previous native value.
     Animated.timing(position, {
-      toValue: target, duration: 600, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true,
-    }).start();
-  }, [position, reduceMotion]);
+      toValue: target, duration: 600, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: Platform.OS !== 'android',
+    }).start(({ finished }) => {
+      if (finished) setSettledPage(target);
+    });
+    settleTimer.current = setTimeout(() => {
+      position.setValue(target);
+      setSettledPage(target);
+    }, 650);
+  }, [cancelSettle, position, reduceMotion]);
 
   useLayoutEffect(() => {
     settleOnPage(page);
   }, [page, settleOnPage]);
 
-  useEffect(() => () => position.stopAnimation(), [position]);
+  useEffect(() => () => { cancelSettle(); position.stopAnimation(); }, [cancelSettle, position]);
 
   const goToPage = useCallback((index: number, playEntrance = false) => {
     const target = limitPage(index);
@@ -84,6 +100,8 @@ export function OnboardingScreen({
     .activeOffsetX([-12, 12])
     .failOffsetY([-12, 12])
     .onStart(() => {
+      cancelSettle();
+      if (!reduceMotion) setSettledPage(null);
       const start = { page: currentPage.current, position: currentPage.current };
       swipeStart.current = start;
       position.stopAnimation((value) => {
@@ -101,7 +119,7 @@ export function OnboardingScreen({
       swipeStart.current = null;
       const moved = success && (Math.abs(translationX) > pageWidth * 0.15 || Math.abs(velocityX) > 450);
       goToPage(moved ? start.page - Math.sign(translationX || velocityX) : start.page);
-    }), [goToPage, leaving, pageWidth, position, reduceMotion]);
+    }), [cancelSettle, goToPage, leaving, pageWidth, position, reduceMotion]);
 
   useEffect(() => {
     if (!leaving) return;
@@ -143,7 +161,7 @@ export function OnboardingScreen({
           </View>
           <GestureDetector gesture={swipe} touchAction="pan-y">
             <View style={styles.track}>
-              <Animated.View style={[styles.row, { transform: [{ translateX: Animated.multiply(position, -pageWidth) }] }]}>
+              <Animated.View style={[styles.row, { transform: [{ translateX: settledPage === null ? Animated.multiply(position, -pageWidth) : -settledPage * pageWidth }] }]}>
                 {introSlides.map((slide, index) => (
                   <View
                     key={slide.title}
